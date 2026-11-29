@@ -21,3 +21,6 @@ Keep durable decisions and their evidence in this directory.
   and the measured used/free-space cross-check.
 
 - [First public alpha](product/release-readiness.md) covers release blockers and acceptance checks.
+
+- [Standalone processing and provider setup](architecture/standalone.md)
+- [On-device model benchmarks](product/whisper-benchmark.md)

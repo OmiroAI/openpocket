@@ -1,0 +1,17 @@
+# Standalone processing
+
+The existing app already captures phone audio, downloads Pocket files, stores local recording metadata in SQLite, and protects credentials with Android Keystore. Previously the API accepted audio and a Python worker coordinated transcription and agent processing. The mobile workflow keeps the existing capture paths and moves chunk checkpoints, transcripts, provider selection and routing into the phone. The legacy audio API remains available for existing destinations.
+
+## Configure providers
+
+In Settings choose **Configure providers**. Pick **On device** and a model or **Remote Whisper** and the full HTTPS transcription endpoint, model name and optional bearer token. On device downloads the quantized model to private storage on first use and verifies its SHA-256 before installation. Use a Tailscale HTTPS endpoint for private remote access. Remote Whisper receives mono 16 kHz WAV chunks as multipart requests with model and response format fields. The response must contain a text string.
+
+Choose the transcript destination independently. **None** keeps the transcript on the phone. **Hermes** accepts a webhook route configured for GitHub-style HMAC signing. Enter its route secret and allow the event `recording.transcribed`. **Grok Bot**, **Muse**, and **Generic webhook** accept an operator-supplied HTTPS receiver using the JSON contract below. Grok Bot and Muse presets require a compatible inbox or adapter. Selecting a preset alone does not connect a vendor account. Secrets and endpoint snapshots are encrypted locally. [Hermes webhook route configuration](https://hermes-agent.nousresearch.com/docs/user-guide/messaging/webhooks)
+
+The receiver gets a JSON object with version, recording ID, creation time, duration in seconds, transcript, and optional approximate location. An HTTP 2xx acknowledges receipt. Deduplicate retries using the Idempotency-Key header. Audio stays on the phone when using local Whisper with a transcript receiver.
+
+## Lifecycle
+
+A SQLite trigger binds new recordings to the current provider profile at insertion. Subsequent settings changes apply to new recordings. Older local audio can be enrolled explicitly in Details. Legacy uploads already attempted retain their original destination. WorkManager runs unique background jobs, retries with backoff, and persists across process exits. The worker decodes audio incrementally, mixes to mono and resamples. Each completed 30-second chunk commits its transcript and cursor in a single update. Routing can retry without repeating inference. Details shows completed chunks, transcript text and retry actions. Android background quotas can delay work.
+
+The transcription provider contract uses ordinary PCM buffers and text. SQLite schema, chunk ordering, webhook payload and the pinned C++ inference library can be used independently of Android. Android adapters own MediaCodec, JNI, WorkManager, permissions, storage and Keystore. An iOS port needs audio decoding, scheduling, Keychain and UI adapters. The current Android Java implementation itself is not an iOS binary.
