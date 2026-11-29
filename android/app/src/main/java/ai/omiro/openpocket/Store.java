@@ -57,7 +57,7 @@ final class Store extends SQLiteOpenHelper {
         String id=UUID.randomUUID().toString();ContentValues v=new ContentValues();
         v.put("id",id);v.put("name",name);v.put("url",url);v.put("remote_id",remoteId);
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
-        try { db.insertOrThrow("destinations",null,v);db.execSQL("UPDATE recordings SET approved=0 WHERE destination_id IS NOT NULL AND state!='delivered'");db.setTransactionSuccessful(); }
+        try { db.insertOrThrow("destinations",null,v);db.execSQL("UPDATE recordings SET approved=0 WHERE destination_id IS NOT NULL AND state!='delivered' AND id NOT IN (SELECT id FROM processing)");db.setTransactionSuccessful(); }
         finally { db.endTransaction(); }
         return new Destination(id,name,url,remoteId);
     }
@@ -98,7 +98,7 @@ final class Store extends SQLiteOpenHelper {
     }
     synchronized void bindUnassigned(String destinationId) {
         if(destinationId==null)return;ContentValues v=new ContentValues();v.put("destination_id",destinationId);v.put("approved",1);
-        getWritableDatabase().update("recordings",v,"destination_id IS NULL",null);
+        getWritableDatabase().update("recordings",v,"destination_id IS NULL AND id NOT IN (SELECT id FROM processing)",null);
     }
     synchronized Recording recording(String id) {
         try(Cursor c=getReadableDatabase().rawQuery("SELECT * FROM recordings WHERE id=?",new String[]{id})) { return c.moveToFirst()?from(c):null; }
@@ -121,7 +121,11 @@ final class Store extends SQLiteOpenHelper {
     synchronized void delivered(String id,String receipt,long acceptedAt) {
         ContentValues v=new ContentValues();v.put("state","delivered");v.put("receipt",receipt);v.put("delivered_at",acceptedAt);v.putNull("error");getWritableDatabase().update("recordings",v,"id=?",new String[]{id});
     }
-    synchronized void clearLocal(String id){ContentValues v=new ContentValues();v.putNull("local_path");getWritableDatabase().update("recordings",v,"id=? AND state='delivered'",new String[]{id});}
+    synchronized boolean canRemoveAudio(String id){
+        return android.database.DatabaseUtils.longForQuery(getReadableDatabase(),
+            "SELECT count(*) FROM processing WHERE id=? AND stage IN ('route','done')",new String[]{id})>0;
+    }
+    synchronized void clearLocal(String id){ContentValues v=new ContentValues();v.putNull("local_path");getWritableDatabase().update("recordings",v,"id=? AND (state='delivered' OR EXISTS(SELECT 1 FROM processing p WHERE p.id=recordings.id AND p.stage IN ('route','done')))",new String[]{id});}
     synchronized void deletedFromPocket(String id){ContentValues v=new ContentValues();v.put("on_pocket",0);getWritableDatabase().update("recordings",v,"id=?",new String[]{id});}
     synchronized void retry(String id){getWritableDatabase().execSQL("UPDATE recordings SET state=CASE WHEN local_path IS NULL THEN 'pending' ELSE 'downloaded' END,error=NULL WHERE id=? AND state='failed'",new Object[]{id});}
     synchronized void approveOriginal(String id){ContentValues v=new ContentValues();v.put("approved",1);getWritableDatabase().update("recordings",v,"id=?",new String[]{id});}
