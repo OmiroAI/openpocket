@@ -12,14 +12,47 @@ import java.time.Instant;
 
 final class Store extends SQLiteOpenHelper {
     final CaptureLocation location;
+    private final Context app;
     Store(Context context) { this(context,"openpocket.db"); }
-    Store(Context context,String name) { super(context,name,null,2); location = new CaptureLocation(context); }
+    Store(Context context,String name) { super(context,name,null,3); app=context.getApplicationContext(); location = new CaptureLocation(context); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE destinations(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,remote_id TEXT NOT NULL)");
         db.execSQL("CREATE TABLE recordings(id TEXT PRIMARY KEY,device TEXT NOT NULL,folder TEXT NOT NULL,file TEXT NOT NULL,state TEXT NOT NULL,local_path TEXT,destination_id TEXT,error TEXT,created_at INTEGER NOT NULL,duration_seconds INTEGER NOT NULL,size INTEGER NOT NULL DEFAULT 0,delivered_at INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,created_iso TEXT NOT NULL,sha256 TEXT,approved INTEGER NOT NULL DEFAULT 1,attempted INTEGER NOT NULL DEFAULT 0,on_pocket INTEGER NOT NULL DEFAULT 1,receipt TEXT,location TEXT)");
         db.execSQL("CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at INTEGER NOT NULL,category TEXT NOT NULL,message TEXT NOT NULL)");
+        createProcessing(db);
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); }
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); }
+    private static void createProcessing(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE processing_config(singleton INTEGER PRIMARY KEY CHECK(singleton=1), profile TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE processing(id TEXT PRIMARY KEY,profile TEXT NOT NULL,stage TEXT NOT NULL DEFAULT 'transcribe',chunks INTEGER NOT NULL DEFAULT 0,transcript TEXT NOT NULL DEFAULT '',error TEXT)");
+        String enqueue=" INSERT OR IGNORE INTO processing(id,profile) SELECT NEW.id,profile FROM processing_config; END";
+        db.execSQL("CREATE TRIGGER queue_recording AFTER INSERT ON recordings BEGIN"+enqueue);
+    }
+    void scheduleProcessing() {
+        try(android.database.Cursor c=getReadableDatabase().rawQuery("SELECT p.id FROM processing p JOIN recordings r ON r.id=p.id WHERE r.local_path IS NOT NULL AND p.stage!='done' AND p.error IS NULL",null)){
+            while(c.moveToNext()) ProcessingWorker.schedule(app,c.getString(0));
+        }
+    }
+    String processingProfile(){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT profile FROM processing_config",null)){
+            return c.moveToFirst()?c.getString(0):null;
+        }
+    }
+    String processingStatus(String id){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT stage,chunks,error FROM processing WHERE id=?",new String[]{id})){
+            if(!c.moveToFirst())return null;
+            if(!c.isNull(2))return c.getString(2);
+            switch(c.getString(0)){
+            case "done":return "Transcript ready";
+            case "route":return "Transcript saved · sending to agent";
+            default:return c.getInt(1)==0?"Queued for transcription":c.getInt(1)+" audio chunks transcribed";
+            }
+        }
+    }
+    boolean processingNeedsAudio(String id){
+        return android.database.DatabaseUtils.longForQuery(getReadableDatabase(),
+            "SELECT count(*) FROM processing WHERE id=? AND stage='transcribe'",new String[]{id})!=0;
+    }
     synchronized Destination saveDestination(String name,String url,String remoteId) {
         String id=UUID.randomUUID().toString();ContentValues v=new ContentValues();
         v.put("id",id);v.put("name",name);v.put("url",url);v.put("remote_id",remoteId);
@@ -61,6 +94,7 @@ final class Store extends SQLiteOpenHelper {
         row.put("sha256", AgentApi.digest(file));
         row.put("updated_at", System.currentTimeMillis());
         getWritableDatabase().insertOrThrow("recordings", null, row);
+        scheduleProcessing();
     }
     synchronized void bindUnassigned(String destinationId) {
         if(destinationId==null)return;ContentValues v=new ContentValues();v.put("destination_id",destinationId);v.put("approved",1);
@@ -82,6 +116,7 @@ final class Store extends SQLiteOpenHelper {
     }
     synchronized void downloaded(String id,String path,long size,String hash) {
         ContentValues v=new ContentValues();v.put("state","downloaded");v.put("local_path",path);v.put("size",size);v.put("sha256",hash);v.putNull("error");v.put("updated_at",System.currentTimeMillis());getWritableDatabase().update("recordings",v,"id=?",new String[]{id});
+        scheduleProcessing();
     }
     synchronized void delivered(String id,String receipt,long acceptedAt) {
         ContentValues v=new ContentValues();v.put("state","delivered");v.put("receipt",receipt);v.put("delivered_at",acceptedAt);v.putNull("error");getWritableDatabase().update("recordings",v,"id=?",new String[]{id});

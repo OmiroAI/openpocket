@@ -1,0 +1,73 @@
+package ai.omiro.openpocket;
+
+import ai.omiro.openpocket.core.Transcriber;
+import org.json.JSONObject;
+import java.io.*;
+import java.net.*;
+import java.nio.*;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+final class ProcessingHttp {
+    private static HttpURLConnection open(String url,String token) throws Exception {
+        HttpURLConnection c=(HttpURLConnection)new URL(AgentApi.validUrl(url)).openConnection();
+        c.setInstanceFollowRedirects(false); c.setConnectTimeout(15000); c.setReadTimeout(180000);
+        c.setRequestMethod("POST"); c.setDoOutput(true);
+        if(!token.isEmpty()) c.setRequestProperty("Authorization","Bearer "+token);
+        return c;
+    }
+    static Transcriber whisper(JSONObject config) {
+        return (samples,count)->{
+            String boundary=UUID.randomUUID().toString();
+            HttpURLConnection c=open(config.getString("whisperUrl"),config.optString("whisperToken"));
+            try {
+                c.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
+                try(DataOutputStream out=new DataOutputStream(c.getOutputStream())){
+                    for(String[] pair:new String[][]{{"model",config.getString("model")},{"response_format","json"}}){
+                        out.writeBytes("--"+boundary+"\r\nContent-Disposition: form-data; name=\""+pair[0]+"\"\r\n\r\n");
+                        out.write(pair[1].getBytes(StandardCharsets.UTF_8));out.writeBytes("\r\n");
+                    }
+                    out.writeBytes("--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"chunk.wav\"\r\nContent-Type: audio/wav\r\n\r\n");
+                    ByteBuffer wav=ByteBuffer.allocate(44+count*2).order(ByteOrder.LITTLE_ENDIAN);
+                    wav.putInt(0x46464952).putInt(36+count*2).putInt(0x45564157).putInt(0x20746d66).putInt(16)
+                       .putShort((short)1).putShort((short)1).putInt(16000).putInt(32000).putShort((short)2).putShort((short)16)
+                       .putInt(0x61746164).putInt(count*2);
+                    for(int i=0;i<count;i++) wav.putShort((short)(samples[i]*32767));
+                    out.write(wav.array());out.writeBytes("\r\n--"+boundary+"--\r\n");
+                }
+                if(c.getResponseCode()/100!=2) throw new IOException("Whisper HTTP "+c.getResponseCode());
+                try(InputStream in=c.getInputStream()){
+                    byte[] data=in.readNBytes(1_000_001);
+                    if(data.length>1_000_000)throw new IOException("Response too large");
+                    Object text=new JSONObject(new String(data,StandardCharsets.UTF_8)).get("text");
+                    if(!(text instanceof String))throw new IOException("Invalid transcript");
+                    return (String)text;
+                }
+            } finally { c.disconnect(); }
+        };
+    }
+    static void send(JSONObject config,Recording r,String transcript) throws Exception {
+        boolean hermes="Hermes".equals(config.getString("agent"));
+        String token=config.optString("agentToken");
+        HttpURLConnection c=open(config.getString("agentUrl"),hermes?"":token);
+        try {
+            String id=AgentApi.recordingId(r);
+            JSONObject body=new JSONObject().put("version",1).put("recording_id",id).put("created_at",r.createdIso)
+                .put("duration_seconds",r.durationSeconds).put("location",r.location).put("transcript",transcript);
+            c.setRequestProperty("Idempotency-Key",id);
+            c.setRequestProperty("Content-Type","application/json");
+            byte[] payload=body.toString().getBytes(StandardCharsets.UTF_8);
+            if(hermes){
+                javax.crypto.Mac mac=javax.crypto.Mac.getInstance("HmacSHA256");
+                mac.init(new javax.crypto.spec.SecretKeySpec(token.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
+                StringBuilder signature=new StringBuilder("sha256=");
+                for(byte b:mac.doFinal(payload))signature.append(String.format(java.util.Locale.ROOT,"%02x",b & 255));
+                c.setRequestProperty("X-Hub-Signature-256",signature.toString());
+                c.setRequestProperty("X-GitHub-Delivery",id);
+                c.setRequestProperty("X-GitHub-Event","recording.transcribed");
+            }
+            try(OutputStream out=c.getOutputStream()){out.write(payload);}
+            if(c.getResponseCode()/100!=2)throw new IOException("Agent HTTP "+c.getResponseCode());
+        } finally {c.disconnect();}
+    }
+}
