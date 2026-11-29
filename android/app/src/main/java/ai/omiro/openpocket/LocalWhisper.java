@@ -12,7 +12,7 @@ final class LocalWhisper implements Transcriber {
         "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
         "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"};
     private static final long[] SIZES = {59707625,190085487,574041195};
-    private static synchronized File model(File directory,String name,java.util.function.IntConsumer progress) throws Exception {
+    static synchronized File model(File directory,String name,java.util.function.IntConsumer progress) throws Exception {
         int index = java.util.Arrays.asList(MODELS).indexOf(name);
         if (index < 0) throw new IOException("Unsupported model");
         File model = new File(directory, name+".bin");

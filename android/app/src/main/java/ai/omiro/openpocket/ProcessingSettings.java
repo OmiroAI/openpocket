@@ -37,6 +37,13 @@ final class ProcessingSettings {
         LinearLayout form=new LinearLayout(activity);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(32,16,32,16);
         Spinner provider=select(form,"Transcription",new String[]{"On device","Remote Whisper","Disable processing for new recordings"},old.optBoolean("local",true)?"On device":"Remote Whisper");
         Spinner localModel=select(form,"Downloadable model",LocalWhisper.MODELS,old.optString("model"));
+        Button download=new Button(activity);download.setText("Download model for offline use");
+        download.setOnClickListener(v->{
+            String modelName=localModel.getSelectedItem().toString();
+            ModelDownloadWorker.enqueue(activity,modelName);
+            Toast.makeText(activity,"Model download queued: "+modelName,Toast.LENGTH_SHORT).show();
+        });
+        form.addView(download);
         EditText remote=field(form,"Whisper transcription URL",old.optString("whisperUrl"),false);
         EditText model=field(form,"Remote model name",old.optString("remoteModel","whisper-1"),false);
         EditText whisperToken=field(form,"Whisper bearer token (optional)",old.optString("whisperToken"),true);
@@ -46,7 +53,7 @@ final class ProcessingSettings {
         Runnable fields=()->{
             boolean local=provider.getSelectedItemPosition()==0;
             boolean remoteProvider=provider.getSelectedItemPosition()==1;
-            localModel.setEnabled(local);
+            localModel.setEnabled(local);download.setVisibility(local?View.VISIBLE:View.GONE);
             remote.setVisibility(remoteProvider?View.VISIBLE:View.GONE);
             model.setVisibility(remoteProvider?View.VISIBLE:View.GONE);
             whisperToken.setVisibility(remoteProvider?View.VISIBLE:View.GONE);
