@@ -2,6 +2,8 @@
 
 Use the Pocket recorder you love without a subscription. Keep audio and transcripts on your Android phone. Choose whether to send finished transcripts to your agent.
 
+![Capture audio → save on Android → transcribe → optional agent](docs/assets/workflow.svg)
+
 1. **Record** with Pocket or the phone microphone. Keep the app open while importing audio from Pocket.
 2. **Choose transcription** in Settings → Configure providers. Start with on-device Base Q5. The first recording downloads the model. You can also use a private Whisper service over Tailscale.
 3. **Read the transcript** in recording details. Processing continues in the background. Choose **None** for local-only use or configure a transcript destination separately. Existing installations can continue delivering audio to the legacy upload service.
