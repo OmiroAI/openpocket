@@ -14,8 +14,14 @@ android {
         ndk { abiFilters 'arm64-v8a' }
         targetSdk 35
         testInstrumentationRunner 'ai.omiro.openpocket.BenchInstrumentation'
+        manifestPlaceholders = [cleartextBench: 'false']
         versionCode 1
         versionName '0.5.0-dev'
+    }
+    buildTypes {
+        debug {
+            if (project.hasProperty('standaloneBench')) manifestPlaceholders = [cleartextBench: 'true']
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

@@ -28,9 +28,13 @@ public class BenchInstrumentation extends Instrumentation {
     private String safe(Throwable e){if(e instanceof AssertionError)return e.getMessage();if(e instanceof AgentApi.Failure)return e.getMessage();return "Inspect app behavior; private configuration withheld";}
     private void standalone(Context context)throws Exception{
         check(context.getPackageName().endsWith(".standalonebench"),"Use an isolated benchmark installation");
-        String key="synthetic-local";
-        new SecureStore(context).put("processing:"+key,new JSONObject().put("local",true)
-            .put("model","base-q5_1").put("agent","None").toString());
+        boolean remote=args.containsKey("fixturePort");
+        String key=remote?"synthetic-remote":"synthetic-local";
+        int port=Integer.parseInt(args.getString("fixturePort","0"));
+        String fixture="http://127.0.0.1:"+port;
+        new SecureStore(context).put("processing:"+key,new JSONObject().put("local",!remote)
+            .put("model","base-q5_1").put("agent",remote?"Hermes":"None")
+            .put("whisperUrl",fixture+"/whisper").put("agentUrl",fixture+"/agent").put("agentToken","fixture-secret").toString());
         try(Store store=new Store(context)){
             store.getWritableDatabase().execSQL("INSERT OR REPLACE INTO processing_config VALUES(1,?)",new Object[]{key});
             File audio=new File(context.getFilesDir(),"bench.m4a");
