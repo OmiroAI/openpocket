@@ -33,3 +33,4 @@ runtime/
 *.apk
 *.dex
 *.class
+.cxx/
