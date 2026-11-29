@@ -12,7 +12,7 @@ final class LocalWhisper implements Transcriber {
         "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
         "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"};
     private static final long[] SIZES = {59707625,190085487,574041195};
-    private static synchronized File model(File directory,String name) throws Exception {
+    private static synchronized File model(File directory,String name,java.util.function.IntConsumer progress) throws Exception {
         int index = java.util.Arrays.asList(MODELS).indexOf(name);
         if (index < 0) throw new IOException("Unsupported model");
         File model = new File(directory, name+".bin");
@@ -24,10 +24,12 @@ final class LocalWhisper implements Transcriber {
         try {
             try (var in=connection.getInputStream(); var out=new FileOutputStream(part)) {
                 byte[] buffer=new byte[65536];
-                long count=0;
+                long count=0;int previous=-1;
                 for(int n;(n=in.read(buffer))!=-1;) {
                     if ((count+=n)>SIZES[index]) throw new IOException("Invalid model size");
                     out.write(buffer,0,n);
+                    int step=(int)(10*count/SIZES[index]);
+                    if(step!=previous){progress.accept(step*10);previous=step;}
                 }
             }
             if(part.length()!=SIZES[index] || !HASHES[index].equals(AgentApi.digest(part)) || !part.renameTo(model))
@@ -36,9 +38,9 @@ final class LocalWhisper implements Transcriber {
         } finally { part.delete(); }
     }
     private final long handle;
-    LocalWhisper(File directory,String name) throws Exception {
+    LocalWhisper(File directory,String name,java.util.function.IntConsumer progress) throws Exception {
         System.loadLibrary("pocket_whisper");
-        handle=open(model(directory,name).getAbsolutePath());
+        handle=open(model(directory,name,progress).getAbsolutePath());
         if(handle==0) throw new IOException("Could not load model");
     }
     public String transcribe(float[] samples,int length) throws Exception {

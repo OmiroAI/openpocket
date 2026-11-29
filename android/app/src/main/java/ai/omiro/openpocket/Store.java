@@ -14,17 +14,17 @@ final class Store extends SQLiteOpenHelper {
     final CaptureLocation location;
     private final Context app;
     Store(Context context) { this(context,"openpocket.db"); }
-    Store(Context context,String name) { super(context,name,null,3); app=context.getApplicationContext(); location = new CaptureLocation(context); }
+    Store(Context context,String name) { super(context,name,null,4); app=context.getApplicationContext(); location = new CaptureLocation(context); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE destinations(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,remote_id TEXT NOT NULL)");
         db.execSQL("CREATE TABLE recordings(id TEXT PRIMARY KEY,device TEXT NOT NULL,folder TEXT NOT NULL,file TEXT NOT NULL,state TEXT NOT NULL,local_path TEXT,destination_id TEXT,error TEXT,created_at INTEGER NOT NULL,duration_seconds INTEGER NOT NULL,size INTEGER NOT NULL DEFAULT 0,delivered_at INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,created_iso TEXT NOT NULL,sha256 TEXT,approved INTEGER NOT NULL DEFAULT 1,attempted INTEGER NOT NULL DEFAULT 0,on_pocket INTEGER NOT NULL DEFAULT 1,receipt TEXT,location TEXT)");
         db.execSQL("CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at INTEGER NOT NULL,category TEXT NOT NULL,message TEXT NOT NULL)");
         createProcessing(db);
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); }
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); }
     private static void createProcessing(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE processing_config(singleton INTEGER PRIMARY KEY CHECK(singleton=1), profile TEXT NOT NULL)");
-        db.execSQL("CREATE TABLE processing(id TEXT PRIMARY KEY,profile TEXT NOT NULL,stage TEXT NOT NULL DEFAULT 'transcribe',chunks INTEGER NOT NULL DEFAULT 0,transcript TEXT NOT NULL DEFAULT '',error TEXT)");
+        db.execSQL("CREATE TABLE processing(id TEXT PRIMARY KEY,profile TEXT NOT NULL,stage TEXT NOT NULL DEFAULT 'transcribe',chunks INTEGER NOT NULL DEFAULT 0,transcript TEXT NOT NULL DEFAULT '',error TEXT,progress TEXT)");
         String enqueue=" INSERT OR IGNORE INTO processing(id,profile) SELECT NEW.id,profile FROM processing_config; END";
         db.execSQL("CREATE TRIGGER queue_recording AFTER INSERT ON recordings BEGIN"+enqueue);
     }
@@ -39,13 +39,13 @@ final class Store extends SQLiteOpenHelper {
         }
     }
     String processingStatus(String id){
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT stage,chunks,error FROM processing WHERE id=?",new String[]{id})){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT stage,chunks,error,progress FROM processing WHERE id=?",new String[]{id})){
             if(!c.moveToFirst())return null;
             if(!c.isNull(2))return c.getString(2);
             switch(c.getString(0)){
-            case "done":return "Transcript ready";
-            case "route":return "Transcript saved · sending to agent";
-            default:return c.getInt(1)==0?"Queued for transcription":c.getInt(1)+" audio chunks transcribed";
+            case "done":return "Transcript delivered".equals(c.getString(3))?"Transcript delivered":"Transcript ready";
+            case "route":return "Waiting to retry agent delivery".equals(c.getString(3))?c.getString(3):"Transcript saved · sending to agent";
+            default:if(!c.isNull(3))return c.getString(3);return c.getInt(1)==0?"Queued for transcription":c.getInt(1)+" audio chunks transcribed";
             }
         }
     }

@@ -35,7 +35,7 @@ final class ProcessingSettings {
             if(profile!=null)old=new JSONObject(secrets.get("processing:"+profile));
         }catch(Exception e){Toast.makeText(activity,"Cannot read saved profile",Toast.LENGTH_LONG).show();return;}
         LinearLayout form=new LinearLayout(activity);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(32,16,32,16);
-        Spinner provider=select(form,"Transcription",new String[]{"On device","Remote Whisper"},old.optBoolean("local",true)?"On device":"Remote Whisper");
+        Spinner provider=select(form,"Transcription",new String[]{"On device","Remote Whisper","Disable processing for new recordings"},old.optBoolean("local",true)?"On device":"Remote Whisper");
         Spinner localModel=select(form,"Downloadable model",LocalWhisper.MODELS,old.optString("model"));
         EditText remote=field(form,"Whisper transcription URL",old.optString("whisperUrl"),false);
         EditText model=field(form,"Remote model name",old.optString("remoteModel","whisper-1"),false);
@@ -43,12 +43,35 @@ final class ProcessingSettings {
         Spinner agent=select(form,"Send finished transcripts to",new String[]{"None","Hermes","Grok Bot","Muse","Generic webhook"},old.optString("agent"));
         EditText url=field(form,"Agent webhook HTTPS URL",old.optString("agentUrl"),false);
         EditText token=field(form,"Hermes signing secret or webhook bearer token",old.optString("agentToken"),true);
+        Runnable fields=()->{
+            boolean local=provider.getSelectedItemPosition()==0;
+            boolean remoteProvider=provider.getSelectedItemPosition()==1;
+            localModel.setEnabled(local);
+            remote.setVisibility(remoteProvider?View.VISIBLE:View.GONE);
+            model.setVisibility(remoteProvider?View.VISIBLE:View.GONE);
+            whisperToken.setVisibility(remoteProvider?View.VISIBLE:View.GONE);
+            boolean routing=agent.getSelectedItemPosition()!=0 && (local||remoteProvider);
+            agent.setEnabled(local||remoteProvider);
+            url.setVisibility(routing?View.VISIBLE:View.GONE);
+            token.setVisibility(routing?View.VISIBLE:View.GONE);
+        };
+        AdapterView.OnItemSelectedListener refresh=new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> parent,View view,int position,long id){fields.run();}
+            public void onNothingSelected(AdapterView<?> parent){fields.run();}
+        };
+        provider.setOnItemSelectedListener(refresh);agent.setOnItemSelectedListener(refresh);fields.run();
         label(form,"Applies to new recordings. On-device models download on first use (60–574 MB). Agent endpoints receive transcripts.");
         ScrollView scroll=new ScrollView(activity);scroll.addView(form);
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Processing providers").setView(scroll)
             .setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();dialog.show();
         dialog.getButton(-1).setOnClickListener(v->{
             try{
+                if(provider.getSelectedItemPosition()==2){
+                    store.getWritableDatabase().delete("processing_config",null,null);
+                    dialog.dismiss();
+                    Toast.makeText(activity,"Future recordings use the existing audio delivery settings",Toast.LENGTH_LONG).show();
+                    return;
+                }
                 boolean local=provider.getSelectedItemPosition()==0, route=agent.getSelectedItemPosition()!=0;
                 String remoteUrl=remote.getText().toString().trim(),agentUrl=url.getText().toString().trim();
                 if(!local)AgentApi.validUrl(remoteUrl);
@@ -75,7 +98,7 @@ final class ProcessingSettings {
                 if(!c.isNull(1))action(view,"Retry processing",()->{
                     store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{recording.id});store.scheduleProcessing();
                 });
-            } else if(recording.localPath!=null && store.processingProfile()!=null && (!recording.attempted||recording.state.equals("delivered"))){
+            } else if(recording.localPath!=null && store.processingProfile()!=null && (recording.destinationId==null||recording.state.equals("delivered"))){
                 action(view,"Process with current providers",()->{
                     store.getWritableDatabase().execSQL("INSERT OR IGNORE INTO processing(id,profile) SELECT ?,profile FROM processing_config",new Object[]{recording.id});store.scheduleProcessing();
                 });
