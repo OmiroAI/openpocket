@@ -18,7 +18,7 @@ final class LocalWhisper implements Transcriber {
         File model = new File(directory, name+".bin");
         if (model.length() == SIZES[index]) return model;
         File part = new File(directory, name+".part");
-        var connection = new URL("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-"+name+".bin").openConnection();
+        var connection = new URL("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-"+name+".bin").openConnection();
         connection.setConnectTimeout(30000);
         connection.setReadTimeout(60000);
         try {

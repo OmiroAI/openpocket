@@ -67,7 +67,9 @@ final class ProcessingHttp {
                 c.setRequestProperty("X-GitHub-Event","recording.transcribed");
             }
             try(OutputStream out=c.getOutputStream()){out.write(payload);}
-            if(c.getResponseCode()/100!=2)throw new IOException("Agent HTTP "+c.getResponseCode());
+            int status=c.getResponseCode();
+            boolean accepted=config.getString("agent").equals("Grok Bot")?status==200:status/100==2;
+            if(!accepted)throw new IOException("Agent HTTP "+status);
         } finally {c.disconnect();}
     }
 }

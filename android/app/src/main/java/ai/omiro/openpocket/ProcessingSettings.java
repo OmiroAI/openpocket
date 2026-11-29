@@ -76,7 +76,7 @@ final class ProcessingSettings {
                 String remoteUrl=remote.getText().toString().trim(),agentUrl=url.getText().toString().trim();
                 if(!local)AgentApi.validUrl(remoteUrl);
                 if(route)AgentApi.validUrl(agentUrl);
-                if(agent.getSelectedItem().equals("Hermes") && token.length()==0)throw new IllegalArgumentException();
+                if((agent.getSelectedItem().equals("Hermes")||agent.getSelectedItem().equals("Grok Bot")) && token.length()==0)throw new IllegalArgumentException();
                 String remoteModel=model.getText().toString().trim();
                 if(!local&&!remoteModel.matches("[A-Za-z0-9_./:-]{1,160}"))throw new IllegalArgumentException();
                 JSONObject profile=new JSONObject().put("local",local).put("model",local?localModel.getSelectedItem():remoteModel)
