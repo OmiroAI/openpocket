@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 project(openpocket LANGUAGES C CXX)
 include(FetchContent)
+# Preview APKs also run inference on the CPU.
+add_compile_options(-O3)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "")
 set(GGML_NATIVE OFF CACHE BOOL "")

@@ -32,14 +32,10 @@ public final class ProcessingWorker extends Worker {
                         if(isStopped())return Result.retry();
                         try(Transcriber provider=config.getBoolean("local")?
                             new LocalWhisper(getApplicationContext().getFilesDir(),config.getString("model")):ProcessingHttp.whisper(config)){
-                            AudioChunks.read(r.localPath,(index,samples,count)->{
-                                if(isStopped())throw new InterruptedException();
-                                if(index<completed)return;
-                                String text=provider.transcribe(samples,count);
-                                if(isStopped())throw new InterruptedException();
-                                db.execSQL("UPDATE processing SET chunks=chunks+1,transcript=trim(transcript || ' ' || ?) WHERE id=? AND chunks=?",
-                                    new Object[]{text,id,index});
-                            });
+                            var pipeline=new ai.omiro.openpocket.core.TranscriptPipeline(provider,completed,
+                                (index,text)->db.execSQL("UPDATE processing SET chunks=chunks+1,transcript=trim(transcript || ' ' || ?) WHERE id=? AND chunks=?",
+                                    new Object[]{text,id,index}),this::isStopped);
+                            AudioChunks.read(r.localPath,pipeline::accept);
                         }
                     }
                     stage=config.optString("agent").equals("None")?"done":"route";
