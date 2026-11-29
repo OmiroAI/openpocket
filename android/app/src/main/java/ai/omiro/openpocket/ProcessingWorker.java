@@ -55,7 +55,9 @@ public final class ProcessingWorker extends Worker {
                 return Result.success();
             } catch(Exception failure){
                 if(isStopped())return Result.retry();
-                if(getRunAttemptCount()<4){
+                boolean networkFailure=failure instanceof java.io.IOException &&
+                    getApplicationContext().getSystemService(android.net.ConnectivityManager.class).getActiveNetwork()==null;
+                if(networkFailure||getRunAttemptCount()<4){
                     progress(db,id,"Waiting to retry "+(stage.equals("route")?"agent delivery":"transcription"));
                     return Result.retry();
                 }
