@@ -17,7 +17,8 @@ public class BenchInstrumentation extends Instrumentation {
     private void check(boolean condition,String description){if(!condition)throw new AssertionError(description);}
     @Override public void onStart(){Bundle result=new Bundle();try{
         Context context=getTargetContext();
-        if("agent".equals(args.getString("mode"))){agent(context,result);}
+        if("standalone".equals(args.getString("mode"))){standalone(context);result.putString("stream","PASS: local transcript committed by background worker");}
+        else if("agent".equals(args.getString("mode"))){agent(context,result);}
         else if("wifi".equals(args.getString("mode"))){wifi(context,result);}
         else if("provision".equals(args.getString("mode"))){provision(context);result.putString("stream","PASS: binding key saved encrypted, read back, and staging file removed\n");}
         else if("device".equals(args.getString("mode"))){device(context,result);}
@@ -25,6 +26,30 @@ public class BenchInstrumentation extends Instrumentation {
         finish(-1,result);
     }catch(Throwable e){result.putString("stream","FAIL: "+e.getClass().getSimpleName()+" "+safe(e)+"\n");finish(0,result);}}
     private String safe(Throwable e){if(e instanceof AssertionError)return e.getMessage();if(e instanceof AgentApi.Failure)return e.getMessage();return "Inspect app behavior; private configuration withheld";}
+    private void standalone(Context context)throws Exception{
+        check(context.getPackageName().endsWith(".standalonebench"),"Use an isolated benchmark installation");
+        String key="synthetic-local";
+        new SecureStore(context).put("processing:"+key,new JSONObject().put("local",true)
+            .put("model","base-q5_1").put("agent","None").toString());
+        try(Store store=new Store(context)){
+            store.getWritableDatabase().execSQL("INSERT OR REPLACE INTO processing_config VALUES(1,?)",new Object[]{key});
+            File audio=new File(context.getFilesDir(),"bench.m4a");
+            store.savePhone(audio,System.currentTimeMillis(),11,null,true);
+            String id=store.recordings().get(0).id;
+            long deadline=android.os.SystemClock.elapsedRealtime()+180000;
+            while(android.os.SystemClock.elapsedRealtime()<deadline){
+                try(android.database.Cursor c=store.getReadableDatabase().rawQuery(
+                    "SELECT stage,transcript FROM processing WHERE id=?",new String[]{id})){
+                    if(c.moveToFirst() && c.getString(0).equals("done")){
+                        check(c.getString(1).toLowerCase(Locale.ROOT).contains("country"),"Reference words missing");
+                        return;
+                    }
+                }
+                Thread.sleep(500);
+            }
+            throw new AssertionError("Background transcription timed out");
+        }
+    }
     private void agent(Context context,Bundle result)throws Exception{
         File input=new File(context.getFilesDir(),"agent-input.json");
         try(Store store=new Store(context)){
