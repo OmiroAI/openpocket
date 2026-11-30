@@ -99,3 +99,23 @@ Each cell below gives **CPU / Vulkan**. Encoder time covers both passes. Charge 
 Full Large V3 ran twice per backend. Its row reports means for time and charge, and the highest peak RSS. In run order, CPU took 157.51 s, GPU 186.58 s, GPU 191.92 s and CPU 166.52 s. The first pair reached Android's Light thermal status and the second reached Moderate. Peak battery temperature was 38.1 °C on the last CPU run. Battery Saver was off during all four. Small and Medium ran once per backend.
 
 GPU elapsed time exceeded CPU by 58% on Small, 39% on Medium and 17% on full Large V3. The full model narrowed the gap, though its encoder still took about 19 seconds longer on GPU and the complete run used 54% more charge. Each model produced identical normalized words across backends. Medium made the fewest errors on this sample. The accuracy ranking and thermal behavior on hour-long recordings need separate measurements.
+
+### Estimating the crossover on other flagships
+
+On this fixture, the encoder accounted for 149 of 162 CPU seconds and 169 of 189 GPU seconds for full Large V3. Its large matrix multiplications offer parallel work. The decoder generates tokens sequentially, making memory bandwidth and kernel launch latency more important. Quantization, driver kernels and sustained clock speeds determine how much of the hardware's throughput either stage can use.
+
+For full Large V3 the GPU wins when its **end-to-end speedup over the Pixel 7 Pro GPU** exceeds the new CPU's **speedup over the Pixel 7 Pro CPU** by a factor of 189.25 / 162.01 = **1.17**. The corresponding thresholds for Medium and Small are 1.39 and 1.58. These ratios apply to this audio and configuration.
+
+The following scenario estimates full Large V3 Q5_0 time for the same 33-second clip. For each backend, multiply the measured Pixel 7 Pro time by its Geekbench 7 score and divide by the target phone's corresponding score. Use multi-core for CPU and Vulkan compute for GPU. Target times are rounded to about five seconds. The method assumes the whole pipeline scales like a generic benchmark. The four-thread CPU workload, quantized kernels, driver overhead and thermal limits can all violate that assumption. Close results can change order. [Geekbench Android device scores](https://browser.geekbench.com/android-benchmarks)
+
+| Phone | CPU / Vulkan scores used | CPU time | Vulkan time | Evidence |
+|---|---:|---:|---:|---|
+| Pixel 7 Pro | 3,354 / 5,318 | 162 s | 189 s | Measured on device |
+| Pixel 9 Pro | 3,855 / 8,112 | ~140 s | ~125 s | Projection, close enough to test both |
+| Pixel 10 Pro | 5,431 / 4,047 | ~100 s | ~250 s | Projection favors CPU, sensitive to GPU driver |
+| Galaxy S25 Ultra | 8,890 / 17,722 | ~60 s | ~55 s | Projection, effectively a tie |
+| Galaxy S26 Ultra | 10,017 / 24,122 | ~55 s | ~40 s | Projection favors testing Vulkan on large models |
+
+A contributor measured a crossover on a Galaxy S25 using a different whisper.cpp build, a 60.59-second clip and larger weight files. Small took 15.48 s on CPU and 16.36 s on warm Vulkan. Large V3 Turbo took 115.05 s on CPU and 87.87 s on warm Vulkan. Running the Small encoder on GPU and its decoder on CPU took 12.93 s in the experimental build. This is evidence for selecting by model and backend on Snapdragon. The Ultra estimates above still require testing with the app's weights. [Contributor's Galaxy S25 benchmark](https://github.com/ggml-org/whisper.cpp/pull/4089)
+
+On iOS, Argmax reports 6.42× real-time on iPhone 15 Pro Max and 7.43× on iPhone 16 Pro for its 632 MB Large V3 Turbo variant on the ten-minute LibriSpeech workload. These correspond to about 93 and 81 seconds per ten minutes. They measure the WhisperKit/Core ML pipeline. A whisper.cpp Metal versus CPU comparison would require separate runs. Use sustained audio and whole-device energy to choose a default for long recordings. [Argmax benchmark records](https://huggingface.co/spaces/argmaxinc/whisperkit-benchmarks/blob/b500a4205355aa64a21eb3a2899f3d71657cca36/dashboard_data/performance_data.json)
