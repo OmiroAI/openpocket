@@ -32,7 +32,7 @@ public final class ProcessingWorker extends Worker {
                     synchronized(MODEL_SLOT){
                         if(isStopped())return Result.retry();
                         try(Transcriber provider=config.getBoolean("local")?
-                            new LocalWhisper(getApplicationContext().getFilesDir(),config.getString("model"),
+                            new LocalWhisper(getApplicationContext(),config.getString("model"),
                                 percent->progress(db,id,"Downloading model · "+percent+"%")):ProcessingHttp.whisper(config)){
                             var pipeline=new ai.omiro.openpocket.core.TranscriptPipeline(provider,completed,
                                 (index,text)->db.execSQL("UPDATE processing SET chunks=chunks+1,transcript=trim(transcript || ' ' || ?) WHERE id=? AND chunks=?",

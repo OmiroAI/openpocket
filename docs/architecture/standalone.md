@@ -22,6 +22,10 @@ The isolated `-PstandaloneBench` debug build installs under its own application 
 
 To reproduce, build both debug APKs with `-PstandaloneBench`, install them, and stage the AAC fixture as `files/bench.m4a` in the isolated app sandbox. Optionally stage the checksum-verified Base model as `files/base-q5_1.bin` to skip downloading it. Run `adb shell am instrument -w -e mode standalone ai.omiro.openpocket.standalonebench.test/ai.omiro.openpocket.BenchInstrumentation`. For HTTP coverage, run `python3 tools/processing_fixture.py PORT` on loopback, use `adb reverse tcp:PORT tcp:PORT`, and add `-e fixturePort PORT`. Cleartext HTTP for this fixture is enabled only in the isolated debug build.
 
+## User-selectable model catalog
+
+Settings reads the bundled `core/models/whisper.json` catalog and shows the runtime, model family, quantization and download size. The Android CPU options include Base Q5, Base Q8, Small Q5 and Large V3 Turbo Q5. The downloader and the recorder's background transcription worker use the same stable variant ID and pinned file digest. Existing profiles keep their IDs. Choose a different model for future recordings in **Settings → Configure providers**.
+
 ## Proposed device-aware model downloads
 
 The user chooses a model family once in Settings. Show the recommended model for this phone, download size, and where transcription will run before the user taps **Download**. After installation, show readiness offline and the execution path, for example **Encoder on Neural Engine · decoder on CPU** when verified. Keep remote Whisper and transcript destinations independent.

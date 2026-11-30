@@ -30,16 +30,23 @@ final class ProcessingSettings {
     }
     void show(){
         JSONObject old=new JSONObject();
+        WhisperModels catalog;
         try{
+            catalog=WhisperModels.load(activity);
             String profile=store.processingProfile();
             if(profile!=null)old=new JSONObject(secrets.get("processing:"+profile));
         }catch(Exception e){Toast.makeText(activity,"Cannot read saved profile",Toast.LENGTH_LONG).show();return;}
         LinearLayout form=new LinearLayout(activity);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(32,16,32,16);
         Spinner provider=select(form,"Transcription",new String[]{"On device","Remote Whisper","Disable processing for new recordings"},old.optBoolean("local",true)?"On device":"Remote Whisper");
-        Spinner localModel=select(form,"Downloadable model",LocalWhisper.MODELS,old.optString("model"));
+        label(form, "On-device model · " + catalog.runtime);
+        Spinner localModel = new Spinner(activity);
+        var models = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, catalog.variants);
+        localModel.setAdapter(models);
+        localModel.setSelection(catalog.selection(old.optString("model")));
+        form.addView(localModel);
         Button download=new Button(activity);download.setText("Download model for offline use");
         download.setOnClickListener(v->{
-            String modelName=localModel.getSelectedItem().toString();
+            String modelName=((WhisperModels.Variant)localModel.getSelectedItem()).id;
             ModelDownloadWorker.enqueue(activity,modelName);
             Toast.makeText(activity,"Model download queued: "+modelName,Toast.LENGTH_SHORT).show();
         });
@@ -86,7 +93,7 @@ final class ProcessingSettings {
                 if((agent.getSelectedItem().equals("Hermes")||agent.getSelectedItem().equals("Grok Bot")) && token.length()==0)throw new IllegalArgumentException();
                 String remoteModel=model.getText().toString().trim();
                 if(!local&&!remoteModel.matches("[A-Za-z0-9_./:-]{1,160}"))throw new IllegalArgumentException();
-                JSONObject profile=new JSONObject().put("local",local).put("model",local?localModel.getSelectedItem():remoteModel)
+                JSONObject profile=new JSONObject().put("local",local).put("model",local?((WhisperModels.Variant)localModel.getSelectedItem()).id:remoteModel)
                     .put("remoteModel",remoteModel).put("whisperUrl",remoteUrl).put("whisperToken",whisperToken.getText().toString())
                     .put("agent",agent.getSelectedItem()).put("agentUrl",agentUrl).put("agentToken",token.getText().toString());
                 String id=UUID.randomUUID().toString();secrets.put("processing:"+id,profile.toString());

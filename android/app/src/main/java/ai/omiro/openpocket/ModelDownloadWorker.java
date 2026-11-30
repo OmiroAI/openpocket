@@ -13,7 +13,7 @@ public final class ModelDownloadWorker extends Worker {
     }
     @Override public Result doWork(){
         try{
-            LocalWhisper.model(getApplicationContext().getFilesDir(),getInputData().getString("model"),
+            LocalWhisper.model(getApplicationContext(),getInputData().getString("model"),
                 percent->setProgressAsync(new Data.Builder().putInt("percent",percent).build()));
             return Result.success();
         }catch(Exception error){return getRunAttemptCount()<4?Result.retry():Result.failure();}
