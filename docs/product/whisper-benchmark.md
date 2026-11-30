@@ -83,3 +83,19 @@ Run `whisper-cli -m MODEL -f AUDIO -l en -t 4 -bs 1 -bo 1 -nt` for Vulkan, then 
 A later Base Q5 run with flash attention (`-fa`) used less peak process memory on both backends, at 175 MiB on CPU and 603 MiB on Vulkan. Times were 9.92 and 14.34 seconds respectively. Both returned the same words as before. The phone was warmer for this pair.
 
 Keep Base Q5 on CPU as the Pixel 7 Pro default. A separate paired 15-minute Base Q5 run also favored CPU for elapsed time, whole-device charge and peak process memory. Vulkan can reuse the same model file across compatible Android GPUs. Select a default for another GPU from measurements on that device. For a future iOS implementation, whisper.cpp also supports Metal. [Upstream platform support](https://github.com/ggml-org/whisper.cpp/blob/v1.7.6/README.md#whispercpp)
+
+### Does the GPU gain ground with larger models?
+
+The size comparison uses the same 33.055-second public audio, tuned Vulkan build and decoding options as above. Small, Medium and full Large V3 each ran on CPU and GPU using identical weights within each pair. Full Large V3 has 32 decoder layers compared with Turbo's four. Verify the Medium and full Large V3 Q5_0 downloads against the SHA-256 digests in the pinned upstream file listing. [Model files](https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1) · [OpenAI model architecture](https://huggingface.co/openai/whisper-large-v3-turbo)
+
+Each cell below gives **CPU / Vulkan**. Encoder time covers both passes. Charge integrates whole-phone discharge current over the run. Fuel-gauge sampling makes the shortest runs especially sensitive to rounding and background activity.
+
+| Model | Wall time (s) | RTF | Encoder (s) | Peak RSS (MiB) | Charge (mAh) | Word errors out of 83 |
+|---|---:|---:|---:|---:|---:|---:|
+| Small Q5_1 | 20.91 / 33.13 | 0.63 / 1.00 | 16.23 / 27.31 | 505 / 1,085 | 12.6 / 8.7 | 4 / 4 |
+| Medium Q5_0 | 67.98 / 94.29 | 2.06 / 2.85 | 59.92 / 84.13 | 1,025 / 1,850 | 22.9 / 26.9 | 2 / 2 |
+| Full Large V3 Q5_0 | 162.01 / 189.25 | 4.90 / 5.73 | 149.44 / 168.91 | 1,739 / 2,750 | 34.3 / 52.9 | 5 / 5 |
+
+Full Large V3 ran twice per backend. Its row reports means for time and charge, and the highest peak RSS. In run order, CPU took 157.51 s, GPU 186.58 s, GPU 191.92 s and CPU 166.52 s. The first pair reached Android's Light thermal status and the second reached Moderate. Peak battery temperature was 38.1 °C on the last CPU run. Battery Saver was off during all four. Small and Medium ran once per backend.
+
+GPU elapsed time exceeded CPU by 58% on Small, 39% on Medium and 17% on full Large V3. The full model narrowed the gap, though its encoder still took about 19 seconds longer on GPU and the complete run used 54% more charge. Each model produced identical normalized words across backends. Medium made the fewest errors on this sample. The accuracy ranking and thermal behavior on hour-long recordings need separate measurements.
