@@ -21,3 +21,20 @@ The reusable C++ entry points live in `core/whisper` and have no JNI or Android 
 The isolated `-PstandaloneBench` debug build installs under its own application ID. On Pixel 7 Pro, its WorkManager job decoded an AAC copy of the public JFK fixture, ran the packaged Base model, checkpointed a chunk and stored a readable transcript in SQLite. The HTTP fixture also verified WAV multipart input, signed Hermes payload and recovery after an initial 503 with one transcription request. These checks use a local receiver. Verify each operator's endpoint and credentials separately.
 
 To reproduce, build both debug APKs with `-PstandaloneBench`, install them, and stage the AAC fixture as `files/bench.m4a` in the isolated app sandbox. Optionally stage the checksum-verified Base model as `files/base-q5_1.bin` to skip downloading it. Run `adb shell am instrument -w -e mode standalone ai.omiro.openpocket.standalonebench.test/ai.omiro.openpocket.BenchInstrumentation`. For HTTP coverage, run `python3 tools/processing_fixture.py PORT` on loopback, use `adb reverse tcp:PORT tcp:PORT`, and add `-e fixturePort PORT`. Cleartext HTTP for this fixture is enabled only in the isolated debug build.
+
+## Proposed device-aware model downloads
+
+The user chooses a model family once in Settings. Show the recommended model for this phone, download size, and where transcription will run before the user taps **Download**. After installation, show readiness offline and the execution path, for example **Encoder on Neural Engine · decoder on CPU** when verified. Keep remote Whisper and transcript destinations independent.
+
+Ship a small, versioned catalog with the app. One family such as Large V3 Turbo can have multiple variants. Each entry identifies the runtime already included in the app, the files required together (including encoder or tokenizer assets where applicable), immutable Hugging Face revisions, sizes, SHA-256 digests, license, and supported hardware and OS/runtime versions. Use public, ungated files for account-free downloads. The phone contacts Hugging Face for the selected files. Audio stays local. The existing Android downloader already verifies new ggml downloads from a pinned revision. [Hugging Face download revisions](https://huggingface.co/docs/huggingface_hub/package_reference/file_download)
+
+Share catalog and selection rules across platforms. Platform adapters report chipset, available runtime, memory and disk budget. Match a tested variant before downloading. Install the complete verified set atomically, load it and run a small known-input check. Recheck on an OS or runtime change. If the check fails, show the available CPU fallback and any additional download size. Keep the last working installation and queue checkpoint. Pin the model variant to each in-progress transcript so a settings change cannot mix variants across chunks.
+
+| Target | Candidate path and evidence required |
+|---|---|
+| Pixel 7 Pro | Keep Base Q5 on CPU as the measured default. A partial Turbo TPU result is recorded in the [benchmark](../product/whisper-benchmark.md). |
+| iPhone | Pair whisper.cpp weights with a compatible Core ML encoder. Verify Neural Engine placement and sustained performance on each supported device class. [whisper.cpp Core ML support](https://github.com/ggml-org/whisper.cpp#core-ml-support) |
+| Samsung Android | Match the specific Snapdragon or Exynos chipset, runtime availability and tested model export. Maintain separate compatibility entries. [LiteRT NPU support](https://developers.google.com/edge/litert/next/npu) |
+| Unlisted device | Offer the portable CPU model when the app supports its architecture and it has sufficient memory and storage. Identify it as the compatibility option. |
+
+To recommend a variant, compare it with the CPU baseline from audio input through saved transcript on public speech, including a sustained 30–60 minute run. Record transcript quality, cold start, elapsed time, peak memory, energy and thermal throttling, along with which stages actually used the accelerator. Keep experimental variants out of automatic selection until the complete path has been verified.
