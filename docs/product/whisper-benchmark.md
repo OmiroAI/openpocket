@@ -61,3 +61,25 @@ The tested LiteRT export failed strict TPU-only execution for both encoder and d
 Two integer conversions used block input activations from the public speech fixtures. With per-channel INT8 weights, Android rejected the dense projection's weight operand at model validation. Its fully connected operation expected signed asymmetric INT8 weights in that position. With per-tensor weights the delegate selected 38 of the block's 45 nodes across six partitions, then failed while compiling the delegated graph. The 38 count measures selection before compilation and establishes no throughput.
 
 Isolated INT8 mean reduction and GELU activation operations required fallback at the tested shapes. The attention score matrix multiplication failed device compilation. Integer addition, squared difference and reciprocal square root executed under strict delegation. These results locate incompatibilities in this export and runtime. They do not establish an accelerator memory limit. Google's newer Tensor SDK lists G5 and G6 as compiler targets. The Pixel 7 Pro uses G2. [Google Tensor SDK supported SoCs](https://developers.google.com/edge/litert/next/tensor-sdk#supported_socs)
+
+## Vulkan GPU on Pixel 7 Pro
+
+The Mali-G710 completed transcription with the same ggml models as the CPU. In a separate Base run on the public JFK clip, the Vulkan profiler recorded encoder matrix multiplications and decoder matrix-vector operations, softmax, layer normalization and GELU. This checks that the transformer workload reached the GPU. [whisper.cpp v1.7.6 Vulkan backend](https://github.com/ggml-org/whisper.cpp/blob/v1.7.6/README.md#vulkan-gpu-support)
+
+The table uses the 33.055-second, 83-word LibriSpeech sample described above. Each cell represents one fresh CLI process on the unplugged phone. Times include loading, two encoder passes and decoding. RTF is elapsed time divided by audio duration. Peak RSS measures process memory and may omit driver allocations.
+
+| Model | CPU elapsed (RTF) | Vulkan elapsed (RTF) | Peak RSS, CPU / GPU | Word errors, CPU / GPU |
+|---|---:|---:|---:|---:|
+| Base Q5_1 | 8.39 s (0.25) | 12.74 s (0.39) | 266 / 694 MiB | 5 / 5 |
+| Base F16 | 10.09 s (0.31) | 19.86 s (0.60) | 351 / 756 MiB | 6 / 6 |
+| Large V3 Turbo Q5_0 | 102.54 s (3.10) | 149.32 s (4.52) | 975 / 1,982 MiB | 6 / 6 |
+
+CPU and GPU produced identical normalized words within each row. Large V3 Turbo spent 143.80 seconds in the encoder on GPU versus 99.93 on CPU. Even excluding initialization and decoding, the GPU encoder took longer on this device.
+
+To reproduce, cross-compile the pinned whisper.cpp v1.7.6 CLI as an arm64 release with NDK 27.2.12479018, Android API 33, `GGML_VULKAN=ON`, `GGML_CPU_ARM_ARCH=armv8.2-a+dotprod` and `GGML_OPENMP=OFF`. Use Vulkan-Headers v1.4.304 and host `glslc` from shaderc 2026.1. Confirm the runtime reports `Mali-G710` and `int dot: 1`. With the NDK-bundled shader compiler, the runtime reported `int dot: 0` and GPU times were 23.09 seconds for Base Q5 and 419.99 seconds for Turbo Q5.
+
+Run `whisper-cli -m MODEL -f AUDIO -l en -t 4 -bs 1 -bo 1 -nt` for Vulkan, then add `-ng` to select CPU. Flash attention is off for the table. Set the environment variable `GGML_VK_PERF_LOGGER=1` on a separate CLI invocation to inspect GPU operator timings without affecting the comparison.
+
+A later Base Q5 run with flash attention (`-fa`) used less peak process memory on both backends, at 175 MiB on CPU and 603 MiB on Vulkan. Times were 9.92 and 14.34 seconds respectively. Both returned the same words as before. The phone was warmer for this pair.
+
+Keep Base Q5 on CPU as the Pixel 7 Pro default. A separate paired 15-minute Base Q5 run also favored CPU for elapsed time, whole-device charge and peak process memory. Vulkan can reuse the same model file across compatible Android GPUs. Select a default for another GPU from measurements on that device. For a future iOS implementation, whisper.cpp also supports Metal. [Upstream platform support](https://github.com/ggml-org/whisper.cpp/blob/v1.7.6/README.md#whispercpp)
