@@ -36,7 +36,7 @@ Share catalog and selection rules across platforms. Platform adapters report chi
 
 | Target | Candidate path and evidence required |
 |---|---|
-| Pixel 7 Pro | Keep Base Q5 on CPU as the measured default. A partial Turbo TPU result is recorded in the [benchmark](../product/whisper-benchmark.md). |
+| Pixel 7 Pro | Keep Base Q5 on CPU as the measured default. The [benchmark](../product/whisper-benchmark.md) covers 15-minute clips with CPU and hybrid Turbo. Base Q8 is an optional faster variant. |
 | iPhone | Pair whisper.cpp weights with a compatible Core ML encoder. Verify Neural Engine placement and sustained performance on each supported device class. [whisper.cpp Core ML support](https://github.com/ggml-org/whisper.cpp#core-ml-support) |
 | Samsung Android | Match the specific Snapdragon or Exynos chipset, runtime availability and tested model export. Maintain separate compatibility entries. [LiteRT NPU support](https://developers.google.com/edge/litert/next/npu) |
 | Unlisted device | Offer the portable CPU model when the app supports its architecture and it has sufficient memory and storage. Identify it as the compatibility option. |
