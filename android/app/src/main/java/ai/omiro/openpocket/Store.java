@@ -14,15 +14,36 @@ final class Store extends SQLiteOpenHelper {
     final CaptureLocation location;
     private final Context app;
     Store(Context context) { this(context,"openpocket.db"); }
-    Store(Context context,String name) { super(context,name,null,5); app=context.getApplicationContext(); location = new CaptureLocation(context); }
+    Store(Context context,String name) { super(context,name,null,6); app=context.getApplicationContext(); location = new CaptureLocation(context); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE destinations(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,remote_id TEXT NOT NULL)");
         db.execSQL("CREATE TABLE recordings(id TEXT PRIMARY KEY,device TEXT NOT NULL,folder TEXT NOT NULL,file TEXT NOT NULL,state TEXT NOT NULL,local_path TEXT,destination_id TEXT,error TEXT,created_at INTEGER NOT NULL,duration_seconds INTEGER NOT NULL,size INTEGER NOT NULL DEFAULT 0,delivered_at INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,created_iso TEXT NOT NULL,sha256 TEXT,approved INTEGER NOT NULL DEFAULT 1,attempted INTEGER NOT NULL DEFAULT 0,on_pocket INTEGER NOT NULL DEFAULT 1,receipt TEXT,location TEXT)");
         db.execSQL("CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at INTEGER NOT NULL,category TEXT NOT NULL,message TEXT NOT NULL)");
         createProcessing(db);
         ProviderBook.create(db, false);
+        createAgentContext(db);
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); }
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); }
+    private static void createAgentContext(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE recordings ADD COLUMN agent_context TEXT NOT NULL DEFAULT ''");
+        db.execSQL("ALTER TABLE processing ADD COLUMN route_context TEXT NOT NULL DEFAULT ''");
+    }
+
+    String recordingContext(String id) {
+        return android.database.DatabaseUtils.stringForQuery(getReadableDatabase(),
+            "SELECT agent_context FROM recordings WHERE id=?",new String[]{id});
+    }
+
+    void saveRecordingContext(String id,String value) {
+        getWritableDatabase().execSQL("UPDATE recordings SET agent_context=? WHERE id=?",new Object[]{value,id});
+    }
+
+    void beginAgentDelivery(String id,String fromStage) {
+        getWritableDatabase().execSQL("UPDATE processing SET stage='route',route_context=" +
+            "(SELECT agent_context FROM recordings WHERE recordings.id=processing.id) WHERE id=? AND stage=?",
+            new Object[]{id,fromStage});
+    }
+
     private static void createProcessing(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE processing_config(singleton INTEGER PRIMARY KEY CHECK(singleton=1), profile TEXT NOT NULL)");
         db.execSQL("CREATE TABLE processing(id TEXT PRIMARY KEY,profile TEXT NOT NULL,stage TEXT NOT NULL DEFAULT 'transcribe',chunks INTEGER NOT NULL DEFAULT 0,transcript TEXT NOT NULL DEFAULT '',error TEXT,progress TEXT)");
@@ -30,7 +51,7 @@ final class Store extends SQLiteOpenHelper {
         db.execSQL("CREATE TRIGGER queue_recording AFTER INSERT ON recordings BEGIN"+enqueue);
     }
     void scheduleProcessing() {
-        try(android.database.Cursor c=getReadableDatabase().rawQuery("SELECT p.id FROM processing p JOIN recordings r ON r.id=p.id WHERE r.local_path IS NOT NULL AND p.stage!='done' AND p.error IS NULL",null)){
+        try(android.database.Cursor c=getReadableDatabase().rawQuery("SELECT p.id FROM processing p JOIN recordings r ON r.id=p.id WHERE (p.stage='route' OR (r.local_path IS NOT NULL AND p.stage='transcribe')) AND p.error IS NULL",null)){
             while(c.moveToNext()) ProcessingWorker.schedule(app,c.getString(0));
         }
     }
@@ -45,6 +66,7 @@ final class Store extends SQLiteOpenHelper {
             if(!c.isNull(2))return c.getString(2);
             switch(c.getString(0)){
             case "done":return "Transcript delivered".equals(c.getString(3))?"Transcript delivered":"Transcript ready";
+            case "review":return "Ready for your review";
             case "route":return "Waiting to retry agent delivery".equals(c.getString(3))?c.getString(3):"Transcript saved · sending to agent";
             default:if(!c.isNull(3))return c.getString(3);return c.getInt(1)==0?"Queued for transcription":c.getInt(1)+" audio chunks transcribed";
             }
@@ -124,9 +146,9 @@ final class Store extends SQLiteOpenHelper {
     }
     synchronized boolean canRemoveAudio(String id){
         return android.database.DatabaseUtils.longForQuery(getReadableDatabase(),
-            "SELECT count(*) FROM processing WHERE id=? AND stage IN ('route','done')",new String[]{id})>0;
+            "SELECT count(*) FROM processing WHERE id=? AND stage IN ('review','route','done')",new String[]{id})>0;
     }
-    synchronized void clearLocal(String id){ContentValues v=new ContentValues();v.putNull("local_path");getWritableDatabase().update("recordings",v,"id=? AND (state='delivered' OR EXISTS(SELECT 1 FROM processing p WHERE p.id=recordings.id AND p.stage IN ('route','done')))",new String[]{id});}
+    synchronized void clearLocal(String id){ContentValues v=new ContentValues();v.putNull("local_path");getWritableDatabase().update("recordings",v,"id=? AND (state='delivered' OR EXISTS(SELECT 1 FROM processing p WHERE p.id=recordings.id AND p.stage IN ('review','route','done')))",new String[]{id});}
     synchronized void deletedFromPocket(String id){ContentValues v=new ContentValues();v.put("on_pocket",0);getWritableDatabase().update("recordings",v,"id=?",new String[]{id});}
     synchronized void retry(String id){getWritableDatabase().execSQL("UPDATE recordings SET state=CASE WHEN local_path IS NULL THEN 'pending' ELSE 'downloaded' END,error=NULL WHERE id=? AND state='failed'",new Object[]{id});}
     synchronized void approveOriginal(String id){ContentValues v=new ContentValues();v.put("approved",1);getWritableDatabase().update("recordings",v,"id=?",new String[]{id});}

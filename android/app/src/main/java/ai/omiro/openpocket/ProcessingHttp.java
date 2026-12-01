@@ -52,7 +52,7 @@ final class ProcessingHttp {
             } finally { c.disconnect(); }
         };
     }
-    static void send(JSONObject config,Recording r,String transcript) throws Exception {
+    static void send(JSONObject config,Recording r,String transcript,String context) throws Exception {
         boolean hermes="Hermes".equals(config.getString("agent"));
         String token=config.optString("agentToken");
         HttpURLConnection c=open(config.getString("agentUrl"),hermes?"":token);
@@ -60,6 +60,9 @@ final class ProcessingHttp {
             String id=AgentApi.recordingId(r);
             JSONObject body=new JSONObject().put("version",1).put("recording_id",id).put("created_at",r.createdIso)
                 .put("duration_seconds",r.durationSeconds).put("location",r.location).put("transcript",transcript);
+            String instructions=config.optString("agentInstructions");
+            if(!instructions.isBlank()) body.put("agent_instructions",instructions);
+            if(!context.isBlank()) body.put("recording_context",context);
             c.setRequestProperty("Idempotency-Key",id);
             c.setRequestProperty("Content-Type","application/json");
             byte[] payload=body.toString().getBytes(StandardCharsets.UTF_8);

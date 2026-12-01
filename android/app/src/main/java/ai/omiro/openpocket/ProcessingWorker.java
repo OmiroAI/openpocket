@@ -12,9 +12,15 @@ public final class ProcessingWorker extends Worker {
     private static final Object MODEL_SLOT=new Object();
     public ProcessingWorker(Context context,WorkerParameters params){super(context,params);}
     static void schedule(Context app,String id){
+        enqueue(app,id,ExistingWorkPolicy.KEEP);
+    }
+    static void queueReviewed(Context app,String id){
+        enqueue(app,id,ExistingWorkPolicy.APPEND_OR_REPLACE);
+    }
+    private static void enqueue(Context app,String id,ExistingWorkPolicy policy){
         OneTimeWorkRequest work=new OneTimeWorkRequest.Builder(ProcessingWorker.class)
             .setInputData(new Data.Builder().putString("id",id).build()).build();
-        WorkManager.getInstance(app).enqueueUniqueWork("process:"+id,ExistingWorkPolicy.KEEP,work);
+        WorkManager.getInstance(app).enqueueUniqueWork("process:"+id,policy,work);
     }
     @Override public Result doWork(){
         String id=getInputData().getString("id");
@@ -43,12 +49,16 @@ public final class ProcessingWorker extends Worker {
                             });
                         }
                     }
-                    stage=config.optString("agent").equals("None")?"done":"route";
-                    db.execSQL("UPDATE processing SET stage=? WHERE id=?",new Object[]{stage,id});
+                    stage=config.optString("agent","None").equals("None") ? "done" :
+                        config.optBoolean("reviewBeforeSend") ? "review" : "route";
+                    if(stage.equals("route")) store.beginAgentDelivery(id,"transcribe");
+                    else db.execSQL("UPDATE processing SET stage=? WHERE id=?",new Object[]{stage,id});
                 }
                 if(stage.equals("route")){
-                    String transcript=android.database.DatabaseUtils.stringForQuery(db,"SELECT transcript FROM processing WHERE id=?",new String[]{id});
-                    ProcessingHttp.send(config,r,transcript);
+                    try(Cursor c=db.rawQuery("SELECT transcript,route_context FROM processing WHERE id=?",new String[]{id})){
+                        if(!c.moveToFirst())return Result.success();
+                        ProcessingHttp.send(config,r,c.getString(0),c.getString(1));
+                    }
                     db.execSQL("UPDATE processing SET stage='done',progress='Transcript delivered' WHERE id=?",new Object[]{id});
                 }
                 updates.postValue(id);

@@ -59,8 +59,9 @@ final class ProviderBook {
             c.moveToFirst();
             JSONObject old = c.isNull(0) ? new JSONObject() : read(c.getString(0));
             JSONObject options = new JSONObject();
-            for (String key : List.of("agent","agentUrl","agentToken","phrases"))
+            for (String key : List.of("agent","agentUrl","agentToken","phrases","agentInstructions"))
                 options.put(key, old.optString(key, key.equals("agent") ? "None" : ""));
+            options.put("reviewBeforeSend",old.optBoolean("reviewBeforeSend"));
             return options;
         }
     }

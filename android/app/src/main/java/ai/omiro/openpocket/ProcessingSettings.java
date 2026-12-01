@@ -142,6 +142,7 @@ final class ProcessingSettings {
                 (d,i) -> edit(null,i==0,false)).show()));
             card.addView(activity.settingRow("Names and common phrases", this::phrases));
             card.addView(activity.settingRow("Send transcripts · " + book.options().optString("agent","None"), this::routing));
+            card.addView(activity.settingRow("Agent instructions", this::agentInstructions));
             for (ProviderBook.Choice choice : choices) if (choice.active()) {
                 Switch automatic = new Switch(activity);
                 automatic.setText("Transcribe new recordings");
@@ -255,6 +256,52 @@ final class ProcessingSettings {
         } catch(Exception e){activity.toast("Could not read spelling hints");}
     }
 
+    private EditText noteInput(LinearLayout form,String caption,String value,String example) {
+        EditText input=activity.field(form,caption,value,false);
+        input.setSingleLine(false);
+        input.setMinLines(2);
+        input.setMaxLines(6);
+        input.getLayoutParams().height=LinearLayout.LayoutParams.WRAP_CONTENT;
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2400)});
+        input.setHint(example);
+        return input;
+    }
+
+    private void agentInstructions() {
+        try {
+            JSONObject options=book.options();
+            LinearLayout form=form();
+            label(form,"These instructions go to your agent with each new recording you send.");
+            EditText input=noteInput(form,"General instructions (optional)",options.optString("agentInstructions"),
+                "List decisions and next steps. Keep the original language.");
+            CheckBox review=new CheckBox(activity);
+            review.setText("Review before sending");
+            review.setChecked(options.optBoolean("reviewBeforeSend"));
+            form.addView(review);
+            label(form,"Hold new transcripts in Library until you add any context and tap Send to agent.");
+            dialog("Agent instructions",form,"Save",()->{
+                try {
+                    options.put("agentInstructions",input.getText().toString().trim());
+                    options.put("reviewBeforeSend",review.isChecked());
+                    book.saveOptions(options);
+                } catch(Exception e){throw new IllegalStateException(e);}
+            });
+        } catch(Exception e){activity.toast("Could not read agent instructions");}
+    }
+
+    private void recordingNote(Recording recording, TextView preview) {
+        LinearLayout form=form();
+        label(form,"This note stays with the recording. Your agent receives the version saved when sending begins. Later edits stay on this phone.");
+        EditText input=noteInput(form,"Context (optional)",store.recordingContext(recording.id),
+            "What was this meeting about? What should the agent focus on?");
+        dialog("Recording context",form,"Save",()->{
+            String value=input.getText().toString().trim();
+            store.saveRecordingContext(recording.id,value);
+            preview.setText(value);
+            preview.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);
+        });
+    }
+
     private void routing() {
         try {
             JSONObject options=book.options();
@@ -283,9 +330,19 @@ final class ProcessingSettings {
         } catch(Exception e){activity.toast("Could not read the transcript destination");}
     }
     void details(LinearLayout view,Recording recording){
-        try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,error FROM processing WHERE id=?",new String[]{recording.id})){
+        TextView preview=new TextView(activity);
+        String note=store.recordingContext(recording.id);
+        preview.setText(note);
+        preview.setVisibility(note.isEmpty()?View.GONE:View.VISIBLE);
+        view.addView(activity.settingRow("Recording context",()->recordingNote(recording,preview)));
+        view.addView(preview);
+        try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,error,stage FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()){
                 label(view,store.processingStatus(recording.id));
+                if("review".equals(c.getString(2))) action(view,"Send to agent",()->{
+                    store.beginAgentDelivery(recording.id,"review");
+                    ProcessingWorker.queueReviewed(activity,recording.id);
+                });
                 if(!c.getString(0).isEmpty()){
                     TextView transcript=new TextView(activity);transcript.setText(c.getString(0));transcript.setTextIsSelectable(true);view.addView(transcript);
                 }

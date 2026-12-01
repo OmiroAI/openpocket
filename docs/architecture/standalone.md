@@ -46,3 +46,9 @@ Share catalog and selection rules across platforms. Platform adapters report chi
 | Unlisted device | Offer the portable CPU model when the app supports its architecture and it has sufficient memory and storage. Identify it as the compatibility option. |
 
 To recommend a variant, compare it with the CPU baseline from audio input through saved transcript on public speech, including a sustained 30–60 minute run. Record transcript quality, cold start, elapsed time, peak memory, energy and thermal throttling, along with which stages actually used the accelerator. Keep experimental variants out of automatic selection until the complete path has been verified.
+
+## Agent instructions and recording context
+
+Settings offers agent setup steps alongside the destination fields. Grok Bot uses a webhook routine. Automatic Muse delivery requires a compatible HTTPS inbox that Muse can read. Users can also open a recording and select its transcript to paste into Muse chat.
+
+**Agent instructions** apply to newly queued jobs. **Recording context** in Library is an optional note for one recording. Turn on **Review before sending** to hold each finished transcript until the user adds any context and taps **Send to agent** in Details. Automatic sending remains the default. The app keeps local notes editable after delivery and freezes the outgoing note when sending begins, so retries use the original content. Agent payloads omit blank fields and otherwise include `agent_instructions` and `recording_context`. Neither field goes to the transcription provider.

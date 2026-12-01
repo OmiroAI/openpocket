@@ -43,6 +43,8 @@ public class BenchInstrumentation extends Instrumentation {
                 db.execSQL("DROP TABLE provider_settings");
                 db.execSQL("INSERT INTO processing_config VALUES(1,?)",new Object[]{legacyId});
                 db.execSQL("INSERT INTO processing(id,profile) VALUES('existing',?)",new Object[]{legacyId});
+                db.execSQL("ALTER TABLE recordings DROP COLUMN agent_context");
+                db.execSQL("ALTER TABLE processing DROP COLUMN route_context");
                 db.setVersion(4);
             }
             try (Store store = new Store(context,database)) {
@@ -53,10 +55,20 @@ public class BenchInstrumentation extends Instrumentation {
                 book.save(null,phone,false);
                 check(legacyId.equals(store.processingProfile()),"Adding a provider changed the default");
                 book.select(book.choices().get(1),true);
-                book.saveOptions(book.options().put("phrases","Lake Wānaka"));
+                book.saveOptions(book.options().put("phrases","Lake Wānaka").put("agentInstructions","List actions").put("reviewBeforeSend",true));
                 JSONObject snapshot = new JSONObject(secrets.get("processing:"+store.processingProfile()));
                 check(snapshot.getBoolean("local") && "Lake Wānaka".equals(snapshot.getString("phrases"))
                     && "Generic webhook".equals(snapshot.getString("agent")),"Default snapshot missing options");
+                check(snapshot.getBoolean("reviewBeforeSend") && "List actions".equals(snapshot.getString("agentInstructions")),"Missing delivery preferences");
+                store.discover("fixture",new PocketFile("2000-01-01","20000101000000",10),null);
+                String id=store.recordings().get(0).id;
+                store.saveRecordingContext(id,"Planning meeting");
+                store.getWritableDatabase().execSQL("UPDATE processing SET stage='review' WHERE id=?",new Object[]{id});
+                store.beginAgentDelivery(id,"review");
+                store.saveRecordingContext(id,"Local revision");
+                store.beginAgentDelivery(id,"review");
+                check("Planning meeting".equals(android.database.DatabaseUtils.stringForQuery(store.getReadableDatabase(),
+                    "SELECT route_context FROM processing WHERE id=? AND stage='route'",new String[]{id})),"Retry lost original context");
                 book.remove(api.id());
                 check(legacyId.equals(android.database.DatabaseUtils.stringForQuery(store.getReadableDatabase(),
                     "SELECT profile FROM processing WHERE id='existing'",null)),"Queued job moved");
