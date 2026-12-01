@@ -262,9 +262,11 @@ public class MainActivity extends Activity {
         }
         if(active) {
             boolean paused=phoneSource ? phonePaused : engine.lastControl==PocketBleClient.Control.PAUSE;
-            if(phoneSource) {
+            long elapsed=phoneSource ? phoneDurationMillis() : engine.captureDurationMillis();
+            if(elapsed>=0) {
                 Chronometer timer=new Chronometer(this);
-                timer.setBase(SystemClock.elapsedRealtime()-phoneDurationMillis());
+                timer.setBase(SystemClock.elapsedRealtime()-elapsed);
+                timer.setGravity(Gravity.CENTER);
                 timer.setTextSize(32);
                 timer.setTextColor(ink);
                 if(!paused)timer.start();
@@ -290,7 +292,16 @@ public class MainActivity extends Activity {
         }
         liveStatus=text(phoneSource?"Phone microphone":friendlyStatus(status),14,muted);
         liveStatus.setGravity(Gravity.CENTER);
-        hero.addView(liveStatus);
+        LinearLayout statusLine=new LinearLayout(this);
+        statusLine.setGravity(Gravity.CENTER);
+        statusLine.addView(liveStatus);
+        if(!phoneSource){
+            ProgressBar check=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
+            boolean checking=status.startsWith("Checking") || status.startsWith("Discovering") || status.startsWith("Connecting");
+            check.setVisibility(checking?View.VISIBLE:View.INVISIBLE);
+            statusLine.addView(check,new LinearLayout.LayoutParams(dp(16),dp(16)));
+        }
+        hero.addView(statusLine);
         if(!phoneSource && !engine.connected()){
             title(hero,settings.device().isBlank()?"Connect your Pocket":"Pocket is out of reach",19);
             Button connect=button(settings.device().isBlank()?"Find Pocket":"Reconnect",()->

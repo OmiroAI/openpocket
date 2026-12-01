@@ -20,7 +20,7 @@ final class SyncEngine {
     private volatile boolean yieldDownloads;private volatile long foregroundVersion;
     private volatile PocketBleClient pocket;private volatile boolean visible;private volatile String playingPath;private long lastProgress;
     SyncEngine(Context context,Store store,AppSettings settings,SecureStore secrets,Listener listener){this.context=context.getApplicationContext();this.store=store;this.settings=settings;this.secrets=secrets;this.listener=listener;worker.execute(store::recoverActive);worker.scheduleWithFixedDelay(this::cycle,2,30,TimeUnit.SECONDS);}
-    void visible(boolean value){visible=value;if(value)syncNow();else{foregroundVersion++;api.cancel();PocketWifiClient w=wifi;if(w!=null)w.close();PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;recorderBusy=false;lastControl=null;}}
+    void visible(boolean value){visible=value;if(value)syncNow();else{foregroundVersion++;api.cancel();PocketWifiClient w=wifi;if(w!=null)w.close();PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;clearCaptureState();}}
     void stop(){visible(false);worker.shutdownNow();}
     void syncNow(){if(!worker.isShutdown())worker.execute(this::cycle);}
     void playing(String path){playingPath=path;}
@@ -121,6 +121,19 @@ final class SyncEngine {
     }
     private volatile boolean recorderBusy;
     volatile PocketBleClient.Control lastControl;
+    private volatile long captureBase, pausedAt;
+
+    long captureDurationMillis() {
+        long base = captureBase;
+        long end = pausedAt;
+        return base == 0 ? -1 : (end == 0 ? android.os.SystemClock.elapsedRealtime() : end) - base;
+    }
+
+    private void clearCaptureState() {
+        captureBase = pausedAt = 0;
+        lastControl = null;
+        recorderBusy = false;
+    }
     boolean connected() { PocketBleClient p = pocket; return p != null && p.isConnected(); }
     boolean recordingActive() { return connected() && recorderBusy; }
 
@@ -140,6 +153,14 @@ final class SyncEngine {
                     throw new IllegalStateException("Pocket is already active");
                 }
                 pocket.control(action);
+                long now = android.os.SystemClock.elapsedRealtime();
+                switch (action) {
+                    case START: captureBase = now; pausedAt = 0; break;
+                    case PAUSE: if (pausedAt == 0) pausedAt = now; break;
+                    case RESUME: if (captureBase != 0 && pausedAt != 0) captureBase += now - pausedAt;
+                        pausedAt = 0; break;
+                    case STOP: clearCaptureState(); break;
+                }
                 lastControl = action;
                 recorderBusy = action != PocketBleClient.Control.STOP;
                 result.done(null);
@@ -148,13 +169,13 @@ final class SyncEngine {
         });
     }
     private void connectPocket(String address) throws Exception {
-        if(pocket==null||!pocket.isConnected()){changed("Connecting to Pocket");PocketBleClient p=new PocketBleClient(context);pocket=p;p.connect(address);p.authenticate(recorderKey(address));store.event("recorder","Pocket connected");}
+        if(pocket==null||!pocket.isConnected()){clearCaptureState();changed("Connecting to Pocket");PocketBleClient p=new PocketBleClient(context);pocket=p;p.connect(address);p.authenticate(recorderKey(address));store.event("recorder","Pocket connected");}
     }
     private void syncPocket(String address)throws Exception{
         connectPocket(address);
         recorderBusy = !pocket.idle();
         if (recorderBusy) { changed("Pocket is recording or paused"); return; }
-        lastControl = null;
+        clearCaptureState();
         wifiThisCycle=System.currentTimeMillis()>=wifiRetryAfter&&settings.preferWifi()&&context.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)==android.content.pm.PackageManager.PERMISSION_GRANTED;
         if(wifiThisCycle){try{wifiThisCycle=pocket.battery()>10;}catch(Exception unavailable){wifiThisCycle=false;}}
         if(!visible)return;try{long[] space=pocket.storage();settings.storage(address,space[0],space[1]);}catch(Exception unavailable){settings.invalidateStorage();}
