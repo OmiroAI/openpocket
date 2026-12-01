@@ -312,10 +312,25 @@ final class ProcessingSettings {
             LinearLayout fields=new LinearLayout(activity);
             fields.setOrientation(LinearLayout.VERTICAL);
             form.addView(fields);
+            Button guide=activity.settingRow("Setup guide",()->AgentSetupGuide.show(activity,(String)agent.getSelectedItem()));
+            fields.addView(guide);
             EditText url=activity.field(fields,"Webhook endpoint",options.optString("agentUrl"),false);
             EditText token=activity.field(fields,"Signing secret or API key",options.optString("agentToken"),true);
+            TextView keyLabel=(TextView)fields.getChildAt(fields.indexOfChild(token)-1);
             agent.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-                public void onItemSelected(AdapterView<?> p,View v,int i,long id){fields.setVisibility(i==0?View.GONE:View.VISIBLE);}
+                private String previous=options.optString("agent","None");
+                public void onItemSelected(AdapterView<?> p,View v,int i,long id){
+                    String kind=agents.get(i);
+                    if(!previous.equals(kind)){
+                        boolean saved=options.optString("agent").equals(kind);
+                        url.setText(saved?options.optString("agentUrl"):"");
+                        token.setText(saved?options.optString("agentToken"):"");
+                    }
+                    previous=kind;
+                    fields.setVisibility(i==0?View.GONE:View.VISIBLE);
+                    guide.setText(kind+" setup guide");
+                    keyLabel.setText(kind.equals("Hermes")?"Signing secret":kind.equals("Grok Bot")?"API key":"API key (if required)");
+                }
                 public void onNothingSelected(AdapterView<?> p){}
             });
             dialog("Send transcripts",form,"Save",()->{
