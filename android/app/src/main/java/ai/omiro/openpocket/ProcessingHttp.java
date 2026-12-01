@@ -27,6 +27,12 @@ final class ProcessingHttp {
                         out.writeBytes("--"+boundary+"\r\nContent-Disposition: form-data; name=\""+pair[0]+"\"\r\n\r\n");
                         out.write(pair[1].getBytes(StandardCharsets.UTF_8));out.writeBytes("\r\n");
                     }
+                    String phrases = config.optString("phrases");
+                    if (!phrases.isBlank()) {
+                        out.writeBytes("--"+boundary+"\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n");
+                        out.write(phrases.getBytes(StandardCharsets.UTF_8));
+                        out.writeBytes("\r\n");
+                    }
                     out.writeBytes("--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"chunk.wav\"\r\nContent-Type: audio/wav\r\n\r\n");
                     ByteBuffer wav=ByteBuffer.allocate(44+count*2).order(ByteOrder.LITTLE_ENDIAN);
                     wav.putInt(0x46464952).putInt(36+count*2).putInt(0x45564157).putInt(0x20746d66).putInt(16)
