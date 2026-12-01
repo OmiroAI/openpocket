@@ -1,6 +1,8 @@
 package ai.omiro.openpocket;
 
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.database.Cursor;
 import android.text.InputFilter;
 import android.view.View;
@@ -302,6 +304,33 @@ final class ProcessingSettings {
         });
     }
 
+    private static final String MUSE_WORKFLOW =
+        "Give each transcript a short title, summarize it, and list any next steps.";
+    private static final String MUSE_MESSAGE =
+        "Help me connect Open Pocket so you can process my new transcripts automatically.\n\n"
+        + MUSE_WORKFLOW + " Use my agent_instructions and recording_context when present.\n\n"
+        + "Open Pocket sends an HTTPS POST with JSON including transcript, recording_id and created_at. "
+        + "Use a private receiver you can read, accept each recording_id once, and return a 2xx response after accepting it. "
+        + "Give me the connection address and tell me where to copy its bearer key if needed. "
+        + "If I need to connect another service first, walk me through it.";
+
+    private LinearLayout museSetup() {
+        LinearLayout steps=new LinearLayout(activity);
+        steps.setOrientation(LinearLayout.VERTICAL);
+        label(steps,"1. Paste this request into your Muse chat");
+        TextView example=new TextView(activity);
+        example.setText("“"+MUSE_WORKFLOW+"”");
+        example.setPadding(0,activity.dp(6),0,activity.dp(4));
+        steps.addView(example);
+        label(steps,"You can edit the request in Muse before sending it to fit your workflow.");
+        steps.addView(activity.button("Copy setup message",()->{
+            ClipboardManager clipboard=activity.getSystemService(ClipboardManager.class);
+            clipboard.setPrimaryClip(ClipData.newPlainText("Open Pocket setup",MUSE_MESSAGE));
+        }));
+        label(steps,"2. Paste the address Muse helps you set up below, add the key if needed, and tap Save.");
+        return steps;
+    }
+
     private void routing() {
         try {
             JSONObject options=book.options();
@@ -314,8 +343,11 @@ final class ProcessingSettings {
             form.addView(fields);
             Button guide=activity.settingRow("Setup guide",()->AgentSetupGuide.show(activity,(String)agent.getSelectedItem()));
             fields.addView(guide);
+            LinearLayout muse=museSetup();
+            fields.addView(muse);
             EditText url=activity.field(fields,"Webhook endpoint",options.optString("agentUrl"),false);
             EditText token=activity.field(fields,"Signing secret or API key",options.optString("agentToken"),true);
+            TextView addressLabel=(TextView)fields.getChildAt(fields.indexOfChild(url)-1);
             TextView keyLabel=(TextView)fields.getChildAt(fields.indexOfChild(token)-1);
             agent.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
                 private String previous=options.optString("agent","None");
@@ -328,6 +360,10 @@ final class ProcessingSettings {
                     }
                     previous=kind;
                     fields.setVisibility(i==0?View.GONE:View.VISIBLE);
+                    boolean isMuse=kind.equals("Muse");
+                    guide.setVisibility(isMuse?View.GONE:View.VISIBLE);
+                    muse.setVisibility(isMuse?View.VISIBLE:View.GONE);
+                    addressLabel.setText(isMuse?"Connection address":"Webhook endpoint");
                     guide.setText(kind+" setup guide");
                     keyLabel.setText(kind.equals("Hermes")?"Signing secret":kind.equals("Grok Bot")?"API key":"API key (if required)");
                 }

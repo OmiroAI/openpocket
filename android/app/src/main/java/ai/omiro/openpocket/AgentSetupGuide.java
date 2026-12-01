@@ -19,11 +19,6 @@ final class AgentSetupGuide {
                 new Step("Find the URL and key on desktop", "Open the bot’s name → Details → Routines. Open the active routine and find Webhook."),
                 new Step("Paste the two values here", "Copy POST to into Webhook endpoint. Copy key into API key. Choose Save."),
                 new Step("Find the result", "Send a new transcript. Open the bot’s chat to read its response. Check Run history if the result hasn’t appeared."));
-            case "Muse" -> new Guide("Use a transcript with Muse", null,
-                new Step("For one recording, use chat", "In Library, open a finished recording. Press and hold the transcript, select the text and copy it. Paste it into your Muse chat with your request."),
-                new Step("For automatic delivery, connect an inbox", "Use an HTTPS inbox or bridge that you control and Muse can read. Ask its owner for the POST address and any bearer key. A Muse chat link cannot receive these uploads."),
-                new Step("Tell Muse what to read", "Connect Muse to that inbox and ask it to check for new recordings, read transcript, agent_instructions and recording_context, and remember each recording_id it has handled."),
-                new Step("Connect Open Pocket", "Paste the inbox address and key in this form and save. A delivered recording has reached the inbox. Open Muse to check the resulting note."));
             case "Hermes" -> new Guide("Connect Hermes", "https://hermes-agent.nousresearch.com/docs/user-guide/messaging/webhooks",
                 new Step("Create a signed webhook", "In your Hermes gateway, enable webhooks and add a route accepting recording.transcribed with a signing secret."),
                 new Step("Choose how Hermes handles the note", "Have the route pass transcript, agent_instructions and recording_context to your agent. Choose where Hermes should deliver the result."),
