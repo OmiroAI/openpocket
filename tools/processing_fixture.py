@@ -15,6 +15,7 @@ class Receiver(BaseHTTPRequestHandler):
         if self.path == "/whisper":
             assert b"RIFF" in body and b"audio/wav" in body and b'name="model"' in body
             assert 'name="prompt"\r\n\r\nLake Wānaka\r\n'.encode() in body
+            assert b"List decisions" not in body and b"Trail planning" not in body
             Receiver.transcriptions += 1
             self.send_response(200)
             self.end_headers()
@@ -25,6 +26,8 @@ class Receiver(BaseHTTPRequestHandler):
             receipt = json.loads(body)
             assert self.headers["Idempotency-Key"] == receipt["recording_id"]
             assert receipt["transcript"] == "A public country fixture."
+            assert receipt["agent_instructions"] == "List decisions"
+            assert receipt["recording_context"] == "Trail planning"
             first = receipt["recording_id"] not in self.deliveries
             self.deliveries.add(receipt["recording_id"])
             assert Receiver.transcriptions == 1, "Routing retried inference"

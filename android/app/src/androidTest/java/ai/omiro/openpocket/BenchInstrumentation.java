@@ -87,6 +87,7 @@ public class BenchInstrumentation extends Instrumentation {
         String fixture="http://127.0.0.1:"+port;
         new SecureStore(context).put("processing:"+key,new JSONObject().put("local",!remote)
             .put("gpu",args.containsKey("gpu")).put("phrases","Lake Wānaka").put("model","base-q5_1").put("agent",remote?"Hermes":"None")
+            .put("agentInstructions","List decisions").put("reviewBeforeSend",remote)
             .put("whisperUrl",fixture+"/whisper").put("agentUrl",fixture+"/agent").put("agentToken","fixture-secret").toString());
         try(Store store=new Store(context)){
             store.getWritableDatabase().execSQL("INSERT OR REPLACE INTO processing_config VALUES(1,?)",new Object[]{key});
@@ -97,7 +98,14 @@ public class BenchInstrumentation extends Instrumentation {
             while(android.os.SystemClock.elapsedRealtime()<deadline){
                 try(android.database.Cursor c=store.getReadableDatabase().rawQuery(
                     "SELECT stage,transcript FROM processing WHERE id=?",new String[]{id})){
-                    if(c.moveToFirst() && c.getString(0).equals("done")){
+                    if(!c.moveToFirst())throw new AssertionError("Missing job");
+                    if(c.getString(0).equals("review")){
+                        store.saveRecordingContext(id,"Trail planning");
+                        store.beginAgentDelivery(id,"review");
+                        store.saveRecordingContext(id,"Edited after approval");
+                        ProcessingWorker.queueReviewed(context,id);
+                    }
+                    if(c.getString(0).equals("done")){
                         check(c.getString(1).toLowerCase(Locale.ROOT).contains("country"),"Reference words missing");
                         return;
                     }
