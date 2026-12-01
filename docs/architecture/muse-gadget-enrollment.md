@@ -41,6 +41,12 @@ The pairing cryptography can run over an in-memory transport. Bluetooth also sup
 
 We also requested the standard root OAuth authorization-server and OpenID Connect discovery documents from `muse.ai`, `api.muse.ai`, `gadgets.muse.ai` and `platform.muse.ai` over HTTPS. All eight anonymous GETs returned 404. This rules out discovery at those specific URLs. Meta could use a different issuer or offer an integration to approved partners.
 
+### Using a desktop once during setup
+
+We also opened the signed-in website's Devices panel with a desktop Chrome user agent and a 1440 × 900 viewport on the test phone. We found no add or pair action. This exercised the desktop web layout without testing a physical desktop radio. A regular Chrome page can initiate connections to BLE peripherals. The Muse phone app is already the initiator and looks for a gadget advertising a GATT service. Web Bluetooth does not expose that peripheral role to the page. [Chrome Web Bluetooth capabilities](https://developer.chrome.com/docs/capabilities/bluetooth/)
+
+A one-time native desktop helper is plausible if the product can require a nearby computer during setup. Open Pocket would create its identity and hold the pairing keys. The helper would advertise for that identity and relay encrypted pairing messages over an authenticated local connection to Open Pocket. The user would approve the gadget in the official Muse phone app. Open Pocket could then retain its own grant and use the internet after the helper exits. An upstream contributor reports successful enrollment and chat with an iPhone, a Mac relay and Linux targets. The equivalent Android flow has not been tested in Open Pocket. Its acceptance test is a synthetic message delivered to the intended Muse after the desktop has disconnected. [Contributor's relay design and live results](https://github.com/facebookincubator/muse-gadget-sdk/pull/64)
+
 ## What the community implementations establish
 
 - **tryAGI/Muse** implements the encrypted network client and a transport-independent pairing endpoint. Its authors report HTTP 401 when trying VM discovery with only an SDK token. They explicitly leave account bootstrap unverified. Their later design retains official app approval and a temporary Apple Bluetooth relay. [SDK and live status](https://github.com/tryAGI/Muse/blob/8f2ab9e0637c7a5eee52ed6e8adedd0a73c672b7/README.md) · [Enrollment design](https://github.com/tryAGI/Muse/blob/8f2ab9e0637c7a5eee52ed6e8adedd0a73c672b7/ENROLLMENT.md)
