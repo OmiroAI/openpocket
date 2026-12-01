@@ -24,3 +24,5 @@ Keep durable decisions and their evidence in this directory.
 
 - [Standalone processing and provider setup](architecture/standalone.md)
 - [On-device model benchmarks](product/whisper-benchmark.md)
+
+- [Pair a Linux gadget and connect Open Pocket to Muse](setup-muse.md)

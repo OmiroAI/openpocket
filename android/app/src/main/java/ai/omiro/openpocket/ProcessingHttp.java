@@ -53,16 +53,33 @@ final class ProcessingHttp {
         };
     }
     static void send(JSONObject config,Recording r,String transcript,String context) throws Exception {
-        boolean hermes="Hermes".equals(config.getString("agent"));
+        String id=AgentApi.recordingId(r);
+        JSONObject body=new JSONObject().put("version",1).put("recording_id",id).put("created_at",r.createdIso)
+            .put("duration_seconds",r.durationSeconds).put("location",r.location).put("transcript",transcript);
+        String instructions=config.optString("agentInstructions");
+        if(!instructions.isBlank()) body.put("agent_instructions",instructions);
+        if(!context.isBlank()) body.put("recording_context",context);
+        post(config,body,false);
+    }
+
+    static void testAgent(String kind,String url,String token) throws Exception {
+        String id=UUID.randomUUID().toString().replace("-","")+UUID.randomUUID().toString().replace("-","");
+        JSONObject config=new JSONObject().put("agent",kind).put("agentUrl",url).put("agentToken",token)
+            .put("museGadget",kind.equals("Muse"));
+        JSONObject sample=new JSONObject().put("version",1).put("recording_id",id)
+            .put("created_at",java.time.Instant.now().toString()).put("duration_seconds",0)
+            .put("transcript","Open Pocket connection test. Please acknowledge receipt.")
+            .put("agent_instructions","This is a setup check. Skip creating notes or tasks.");
+        post(config,sample,true);
+    }
+
+    private static void post(JSONObject config,JSONObject body,boolean testing) throws Exception {
+        String kind=config.getString("agent");
+        boolean hermes="Hermes".equals(kind);
         String token=config.optString("agentToken");
         HttpURLConnection c=open(config.getString("agentUrl"),hermes?"":token);
         try {
-            String id=AgentApi.recordingId(r);
-            JSONObject body=new JSONObject().put("version",1).put("recording_id",id).put("created_at",r.createdIso)
-                .put("duration_seconds",r.durationSeconds).put("location",r.location).put("transcript",transcript);
-            String instructions=config.optString("agentInstructions");
-            if(!instructions.isBlank()) body.put("agent_instructions",instructions);
-            if(!context.isBlank()) body.put("recording_context",context);
+            String id=body.getString("recording_id");
             c.setRequestProperty("Idempotency-Key",id);
             c.setRequestProperty("Content-Type","application/json");
             byte[] payload=body.toString().getBytes(StandardCharsets.UTF_8);
@@ -79,6 +96,16 @@ final class ProcessingHttp {
             int status=c.getResponseCode();
             boolean accepted=config.getString("agent").equals("Grok Bot")?status==200:status/100==2;
             if(!accepted)throw new IOException("Agent HTTP "+status);
+            if((kind.equals("Muse") && config.optBoolean("museGadget")) || (hermes && testing)){
+                try(InputStream in=c.getInputStream()){
+                    byte[] raw=in.readNBytes(8193);
+                    if(raw.length>8192)throw new IOException("Unexpected receipt");
+                    JSONObject receipt=new JSONObject(new String(raw,StandardCharsets.UTF_8));
+                    boolean posted=hermes ? "accepted".equals(receipt.optString("status")) :
+                        "posted_to_muse".equals(receipt.optString("status")) && id.equals(receipt.optString("recording_id"));
+                    if(!posted)throw new IOException("Delivery unconfirmed");
+                }
+            }
         } finally {c.disconnect();}
     }
 }

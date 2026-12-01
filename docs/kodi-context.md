@@ -28,4 +28,4 @@ and agent integration verification remain pending implementation.
 
 ## Muse setup copy
 
-In the Android destination form, show one copyable setup request with an editable example workflow. Put the receiver contract in the copied message for Muse. Mixing manual transcript sharing into automatic setup left users unsure which path to follow. Source: owner feedback on the Muse guide during local preview. Verify by selecting Muse, copying the request and pasting it into an empty field on a test device.
+In the Android destination form, show one copyable setup request with an editable example workflow. Name the paired Linux gadget and Open Pocket bridge in the setup request. Verify the SDK contract separately from phone transport and from a live chat post. Mixing manual transcript sharing into automatic setup left users unsure which path to follow. Source: owner feedback on the Muse guide during local preview. Verify by selecting Muse, copying the request and pasting it into an empty field on a test device.

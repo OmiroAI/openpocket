@@ -61,6 +61,7 @@ final class ProviderBook {
             JSONObject options = new JSONObject();
             for (String key : List.of("agent","agentUrl","agentToken","phrases","agentInstructions"))
                 options.put(key, old.optString(key, key.equals("agent") ? "None" : ""));
+            options.put("museGadget",old.optBoolean("museGadget"));
             options.put("reviewBeforeSend",old.optBoolean("reviewBeforeSend"));
             return options;
         }
