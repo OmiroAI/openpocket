@@ -1,106 +1,275 @@
 package ai.omiro.openpocket;
 
-import android.app.*;
-import android.database.Cursor;
-import android.text.InputType;
+import android.app.AlertDialog;
+import android.text.InputFilter;
 import android.view.View;
 import android.widget.*;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.Observer;
+import androidx.work.WorkInfo;
+import androidx.work.WorkManager;
+import java.io.File;
+import java.util.List;
 import org.json.JSONObject;
-import java.util.*;
 
 final class ProcessingSettings {
-    private final Activity activity;
+    private final MainActivity activity;
     private final Store store;
-    private final SecureStore secrets;
-    ProcessingSettings(Activity activity,Store store){
-        this.activity=activity; this.store=store; secrets=new SecureStore(activity);
+    private final ProviderBook book;
+
+    ProcessingSettings(MainActivity activity, Store store) {
+        this.activity = activity;
+        this.store = store;
+        book = new ProviderBook(activity, store);
     }
-    private void label(LinearLayout form,String value){
-        TextView label=new TextView(activity);label.setText(value);form.addView(label);
+
+    private LinearLayout form() {
+        LinearLayout form = new LinearLayout(activity);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(activity.dp(20), activity.dp(8), activity.dp(20), activity.dp(12));
+        return form;
     }
-    private Spinner select(LinearLayout form,String name,String[] options,String selected){
-        label(form,name); Spinner spinner=new Spinner(activity);
-        ArrayAdapter<String> choices=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,options);
-        spinner.setAdapter(choices);spinner.setSelection(Math.max(0,choices.getPosition(selected)));form.addView(spinner);return spinner;
+
+    private void label(LinearLayout form, String value) {
+        TextView label = new TextView(activity);
+        label.setText(value);
+        label.setTextSize(15);
+        form.addView(label);
     }
-    private EditText field(LinearLayout form,String name,String value,boolean secret){
-        EditText input=new EditText(activity);input.setSingleLine();input.setHint(name);
-        if(secret)input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setText(value);form.addView(input);return input;
-    }
-    void show(){
-        JSONObject old=new JSONObject();
-        WhisperModels catalog;
-        try{
-            catalog=WhisperModels.load(activity);
-            String profile=store.processingProfile();
-            if(profile!=null)old=new JSONObject(secrets.get("processing:"+profile));
-        }catch(Exception e){Toast.makeText(activity,"Cannot read saved profile",Toast.LENGTH_LONG).show();return;}
-        LinearLayout form=new LinearLayout(activity);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(32,16,32,16);
-        Spinner provider=select(form,"Transcription",new String[]{"On device","Remote Whisper","Disable processing for new recordings"},old.optBoolean("local",true)?"On device":"Remote Whisper");
-        label(form, "On-device model · " + catalog.runtime);
-        Spinner localModel = new Spinner(activity);
-        var models = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, catalog.variants);
-        localModel.setAdapter(models);
-        localModel.setSelection(catalog.selection(old.optString("model")));
-        form.addView(localModel);
-        Button download=new Button(activity);download.setText("Download model for offline use");
-        download.setOnClickListener(v->{
-            String modelName=((WhisperModels.Variant)localModel.getSelectedItem()).id;
-            ModelDownloadWorker.enqueue(activity,modelName);
-            Toast.makeText(activity,"Model download queued: "+modelName,Toast.LENGTH_SHORT).show();
+
+    private AlertDialog dialog(String title, LinearLayout form, String positive, Runnable save) {
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(form);
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(title).setView(scroll)
+            .setNegativeButton("Cancel", null);
+        if (positive != null) builder.setPositiveButton(positive, null);
+        AlertDialog dialog = builder.create();
+        dialog.show();
+        if (positive != null) dialog.getButton(-1).setOnClickListener(v -> {
+            try {
+                save.run();
+                dialog.dismiss();
+                activity.refreshScreen();
+            } catch (IllegalArgumentException e) {
+                activity.toast(e.getMessage());
+            } catch (RuntimeException e) {
+                activity.toast("Could not save settings. Try again.");
+            }
         });
-        form.addView(download);
-        EditText remote=field(form,"Whisper transcription URL",old.optString("whisperUrl"),false);
-        EditText model=field(form,"Remote model name",old.optString("remoteModel","whisper-1"),false);
-        EditText whisperToken=field(form,"Whisper bearer token (optional)",old.optString("whisperToken"),true);
-        Spinner agent=select(form,"Send finished transcripts to",new String[]{"None","Hermes","Grok Bot","Muse","Generic webhook"},old.optString("agent"));
-        EditText url=field(form,"Agent webhook HTTPS URL",old.optString("agentUrl"),false);
-        EditText token=field(form,"Hermes signing secret or webhook bearer token",old.optString("agentToken"),true);
-        Runnable fields=()->{
-            boolean local=provider.getSelectedItemPosition()==0;
-            boolean remoteProvider=provider.getSelectedItemPosition()==1;
-            localModel.setEnabled(local);download.setVisibility(local?View.VISIBLE:View.GONE);
-            remote.setVisibility(remoteProvider?View.VISIBLE:View.GONE);
-            model.setVisibility(remoteProvider?View.VISIBLE:View.GONE);
-            whisperToken.setVisibility(remoteProvider?View.VISIBLE:View.GONE);
-            boolean routing=agent.getSelectedItemPosition()!=0 && (local||remoteProvider);
-            agent.setEnabled(local||remoteProvider);
-            url.setVisibility(routing?View.VISIBLE:View.GONE);
-            token.setVisibility(routing?View.VISIBLE:View.GONE);
-        };
-        AdapterView.OnItemSelectedListener refresh=new AdapterView.OnItemSelectedListener(){
-            public void onItemSelected(AdapterView<?> parent,View view,int position,long id){fields.run();}
-            public void onNothingSelected(AdapterView<?> parent){fields.run();}
-        };
-        provider.setOnItemSelectedListener(refresh);agent.setOnItemSelectedListener(refresh);fields.run();
-        label(form,"Applies to new recordings. On-device models download on first use (60–574 MB). Agent endpoints receive transcripts.");
-        ScrollView scroll=new ScrollView(activity);scroll.addView(form);
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Processing providers").setView(scroll)
-            .setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();dialog.show();
-        dialog.getButton(-1).setOnClickListener(v->{
-            try{
-                if(provider.getSelectedItemPosition()==2){
-                    store.getWritableDatabase().delete("processing_config",null,null);
-                    dialog.dismiss();
-                    Toast.makeText(activity,"Future recordings use the existing audio delivery settings",Toast.LENGTH_LONG).show();
-                    return;
-                }
-                boolean local=provider.getSelectedItemPosition()==0, route=agent.getSelectedItemPosition()!=0;
-                String remoteUrl=remote.getText().toString().trim(),agentUrl=url.getText().toString().trim();
-                if(!local)AgentApi.validUrl(remoteUrl);
-                if(route)AgentApi.validUrl(agentUrl);
-                if((agent.getSelectedItem().equals("Hermes")||agent.getSelectedItem().equals("Grok Bot")) && token.length()==0)throw new IllegalArgumentException();
-                String remoteModel=model.getText().toString().trim();
-                if(!local&&!remoteModel.matches("[A-Za-z0-9_./:-]{1,160}"))throw new IllegalArgumentException();
-                JSONObject profile=new JSONObject().put("local",local).put("model",local?((WhisperModels.Variant)localModel.getSelectedItem()).id:remoteModel)
-                    .put("remoteModel",remoteModel).put("whisperUrl",remoteUrl).put("whisperToken",whisperToken.getText().toString())
-                    .put("agent",agent.getSelectedItem()).put("agentUrl",agentUrl).put("agentToken",token.getText().toString());
-                String id=UUID.randomUUID().toString();secrets.put("processing:"+id,profile.toString());
-                store.getWritableDatabase().execSQL("INSERT OR REPLACE INTO processing_config VALUES(1,?)",new Object[]{id});
-                dialog.dismiss(); Toast.makeText(activity,"Processing preferences saved",Toast.LENGTH_SHORT).show();
-            } catch(Exception e){Toast.makeText(activity,"Check provider URLs and model name",Toast.LENGTH_LONG).show();}
+        return dialog;
+    }
+
+    private Spinner select(LinearLayout form, String title, List<?> values, int selected) {
+        TextView caption = new TextView(activity);
+        caption.setText(title);
+        form.addView(caption);
+        Spinner spinner = new Spinner(activity);
+        spinner.setId(View.generateViewId());
+        caption.setLabelFor(spinner.getId());
+        spinner.setAdapter(new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, values));
+        spinner.setSelection(Math.max(0, selected));
+        spinner.setMinimumHeight(activity.dp(48));
+        form.addView(spinner);
+        return spinner;
+    }
+
+    void setup() {
+        if (!book.needsSetup()) return;
+        LinearLayout form = form();
+        label(form, "Record with Pocket or this phone. Choose where to turn speech into text.");
+        Button local = activity.button("Use this phone", () -> {});
+        activity.primary(local);
+        form.addView(local);
+        label(form, "Your audio stays here. Download the 57 MiB speech model once from Hugging Face, then use it offline.");
+        Button api = activity.button("Use a Whisper API", () -> {});
+        form.addView(api);
+        label(form, "Send audio to a service you choose. You’ll need its web address.");
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(form);
+        AlertDialog welcome = new AlertDialog.Builder(activity).setTitle("Set up transcription").setView(scroll)
+            .setNegativeButton("Maybe later", (d,w) -> book.finishSetup()).create();
+        welcome.setCancelable(false);
+        welcome.show();
+        local.setOnClickListener(v -> {
+            try {
+                var catalog = WhisperModels.load(activity);
+                var model = catalog.variants.get(catalog.selection(""));
+                book.save(null, localConfig("On this phone", model.id, false), true);
+                ModelDownloadWorker.enqueue(activity, model.id);
+                welcome.dismiss();
+                activity.refreshScreen();
+                activity.toast("Model download queued. You can record now.");
+            } catch (Exception e) { activity.toast("Could not set up transcription. Try again."); }
         });
+        api.setOnClickListener(v -> {
+            welcome.dismiss();
+            edit(null, false, true);
+        });
+    }
+
+    private static JSONObject localConfig(String name, String model, boolean gpu) throws Exception {
+        return new JSONObject().put("name",name).put("local",true).put("model",model).put("gpu",gpu);
+    }
+
+    void settings(LinearLayout card) {
+        try {
+            List<ProviderBook.Choice> choices = book.choices();
+            label(card, choices.isEmpty() ? "Choose where recordings become text." :
+                "New recordings use the default. Queued recordings keep their settings.");
+            for (ProviderBook.Choice choice : choices) {
+                LinearLayout row = new LinearLayout(activity);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                RadioButton radio = new RadioButton(activity);
+                radio.setText(choice.name() + (choice.active() ? " · Default" : ""));
+                radio.setChecked(choice.active());
+                radio.setMinHeight(activity.dp(48));
+                radio.setOnClickListener(v -> {
+                    try { if (!choice.active()) book.select(choice); }
+                    catch (Exception e) { activity.toast("Could not change the default"); }
+                    activity.refreshScreen();
+                });
+                row.addView(radio,new LinearLayout.LayoutParams(0,-2,1));
+                Button change = activity.button("Edit", () -> edit(choice, choice.config().optBoolean("local"), false));
+                change.setContentDescription("Edit " + choice.name());
+                row.addView(change,new LinearLayout.LayoutParams(-2,-2));
+                card.addView(row);
+                if (choice.active() && choice.config().optBoolean("local"))
+                    modelStatus(card, choice.config().optString("model"));
+            }
+            card.addView(activity.button("Add provider", () -> new AlertDialog.Builder(activity)
+                .setTitle("Where should audio be transcribed?").setItems(new String[]{"On this phone","Whisper API"},
+                (d,i) -> edit(null,i==0,false)).show()));
+            card.addView(activity.button("Names and common phrases", this::phrases));
+            card.addView(activity.button("Send transcripts · " + book.options().optString("agent","None"), this::routing));
+            if (store.processingProfile()!=null) card.addView(activity.button("Pause automatic transcription", () -> {
+                book.pause();
+                activity.refreshScreen();
+            }));
+        } catch (Exception e) { label(card, "Saved transcription settings could not be read."); }
+    }
+
+    private void modelStatus(LinearLayout card, String id) throws Exception {
+        var model = WhisperModels.load(activity).require(id);
+        Button status = activity.button("", () -> ModelDownloadWorker.enqueue(activity, id));
+        card.addView(status);
+        LiveData<List<WorkInfo>> work = WorkManager.getInstance(activity).getWorkInfosForUniqueWorkLiveData("download:"+id);
+        Observer<List<WorkInfo>> update = list -> {
+            boolean ready = new File(activity.getFilesDir(),id+".bin").length()==model.bytes;
+            WorkInfo info = list == null || list.isEmpty() ? null : list.get(0);
+            if (list!=null) for (WorkInfo entry : list) if (!entry.getState().isFinished()) info=entry;
+            boolean queued = info!=null && !info.getState().isFinished();
+            String text = ready ? "Ready offline" : queued ? (info.getState()==WorkInfo.State.RUNNING ?
+                "Downloading · "+info.getProgress().getInt("percent",0)+"%" : "Waiting for download") :
+                info!=null && info.getState()==WorkInfo.State.FAILED ? "Retry download" : "Download model";
+            status.setText(text+" · "+model);
+            status.setEnabled(!ready && !queued);
+        };
+        update.onChanged(null);
+        status.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View v) { work.observeForever(update); }
+            public void onViewDetachedFromWindow(View v) { work.removeObserver(update); }
+        });
+        if (status.isAttachedToWindow()) work.observeForever(update);
+    }
+
+    private void edit(ProviderBook.Choice choice, boolean local, boolean onboarding) {
+        try {
+            JSONObject old = choice==null ? new JSONObject() : choice.config();
+            LinearLayout form = form();
+            label(form, local ? "Audio stays on this phone. Model files come from Hugging Face and are checked before use." :
+                "This service receives your audio and any spelling hints. Use a hosted or self-hosted Whisper-compatible API.");
+            EditText name = activity.field(form,"Provider name",choice==null ? (local?"On this phone":"Whisper API") : choice.name(),false);
+            var catalog = WhisperModels.load(activity);
+            Spinner variant = local ? select(form,"Speech model",catalog.variants,catalog.selection(old.optString("model"))) : null;
+            Spinner processor = local ? select(form,"Run on",List.of("CPU · recommended","GPU · Vulkan"),old.optBoolean("gpu")?1:0) : null;
+            EditText url = local ? null : activity.field(form,"Transcription endpoint",old.optString("whisperUrl"),false);
+            if (url!=null) url.setHint("https://example.org/v1/audio/transcriptions");
+            EditText model = local ? null : activity.field(form,"API model",old.optString("remoteModel",old.optString("model","whisper-1")),false);
+            EditText token = local ? null : activity.field(form,"API key (optional)",old.optString("whisperToken"),true);
+            CheckBox use = new CheckBox(activity);
+            use.setText("Use by default for new recordings");
+            boolean first = book.choices().isEmpty();
+            use.setChecked(first || (choice!=null && choice.active()));
+            use.setEnabled(!first && (choice==null || !choice.active()));
+            if (!onboarding) form.addView(use);
+            AlertDialog editor = dialog(local?"On this phone":"Whisper API",form,local?"Save and download":"Save",() -> {
+                String title = name.getText().toString().trim();
+                if (title.isEmpty()) throw new IllegalArgumentException("Enter a name for this provider.");
+                try {
+                    JSONObject config;
+                    if (local) {
+                        var selected = (WhisperModels.Variant)variant.getSelectedItem();
+                        config = localConfig(title, selected.id, processor.getSelectedItemPosition()==1);
+                    } else {
+                        String endpoint = endpoint(url);
+                        String remoteModel=model.getText().toString().trim();
+                        if (remoteModel.isEmpty()) throw new IllegalArgumentException("Enter the model name your API expects.");
+                        config=new JSONObject().put("name",title).put("local",false).put("whisperUrl",endpoint)
+                            .put("model",remoteModel).put("remoteModel",remoteModel).put("whisperToken",token.getText().toString().trim());
+                    }
+                    book.save(choice==null?null:choice.id(),config,use.isChecked()||onboarding);
+                    if(local)ModelDownloadWorker.enqueue(activity, config.getString("model"));
+                } catch (IllegalArgumentException e) { throw e; }
+                catch (Exception e) { throw new IllegalStateException(e); }
+            });
+            if(onboarding)editor.setOnDismissListener(d -> { if(!activity.isFinishing() && book.needsSetup())setup(); });
+            if(choice!=null && !choice.active())form.addView(activity.button("Remove provider", () ->
+                new AlertDialog.Builder(activity).setTitle("Remove " + choice.name() + "?")
+                    .setMessage("Queued recordings will finish with their saved settings.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->{
+                        book.remove(choice.id()); editor.dismiss(); activity.refreshScreen();
+                    }).show()));
+        } catch (Exception e) { activity.toast("Could not open provider settings"); }
+    }
+
+    private String endpoint(EditText field) {
+        try { return AgentApi.validUrl(field.getText().toString()); }
+        catch (Exception e) { throw new IllegalArgumentException("Enter the full HTTPS endpoint."); }
+    }
+
+    private void phrases() {
+        try {
+            JSONObject options=book.options();
+            LinearLayout form=form();
+            label(form,"Add names, places or phrases you use often to help with spelling. With an API, these hints go to that service with your audio.");
+            EditText input=activity.field(form,"Spelling hints",options.optString("phrases"),false);
+            input.setSingleLine(false);
+            input.setMaxLines(6);
+            input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(800)});
+            input.setHint("e.g. Mira, Lake Wānaka, field notes");
+            dialog("Names and common phrases",form,"Save",()->{
+                try { options.put("phrases",input.getText().toString().trim()); book.saveOptions(options); }
+                catch(Exception e){throw new IllegalStateException(e);}
+            });
+        } catch(Exception e){activity.toast("Could not read spelling hints");}
+    }
+
+    private void routing() {
+        try {
+            JSONObject options=book.options();
+            LinearLayout form=form();
+            label(form,"Keep transcripts here, or send the finished text to your agent.");
+            List<String> agents=List.of("None","Hermes","Grok Bot","Muse","Generic webhook");
+            Spinner agent=select(form,"Destination",agents,agents.indexOf(options.optString("agent")));
+            LinearLayout fields=new LinearLayout(activity);
+            fields.setOrientation(LinearLayout.VERTICAL);
+            form.addView(fields);
+            EditText url=activity.field(fields,"Webhook endpoint",options.optString("agentUrl"),false);
+            EditText token=activity.field(fields,"Signing secret or API key",options.optString("agentToken"),true);
+            agent.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+                public void onItemSelected(AdapterView<?> p,View v,int i,long id){fields.setVisibility(i==0?View.GONE:View.VISIBLE);}
+                public void onNothingSelected(AdapterView<?> p){}
+            });
+            dialog("Send transcripts",form,"Save",()->{
+                String kind=(String)agent.getSelectedItem();
+                String target=kind.equals("None")?"":endpoint(url);
+                String key=kind.equals("None")?"":token.getText().toString().trim();
+                if ((kind.equals("Hermes")||kind.equals("Grok Bot")) && key.isEmpty())
+                    throw new IllegalArgumentException("Enter the key for this destination.");
+                try { options.put("agent",kind).put("agentUrl",target).put("agentToken",key); book.saveOptions(options); }
+                catch(Exception e){throw new IllegalStateException(e);}
+            });
+        } catch(Exception e){activity.toast("Could not read the transcript destination");}
     }
     void details(LinearLayout view,Recording recording){
         try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,error FROM processing WHERE id=?",new String[]{recording.id})){
