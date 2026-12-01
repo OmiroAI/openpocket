@@ -71,13 +71,23 @@ final class ProviderBook {
         return revision;
     }
 
-    private void bind(SQLiteDatabase db, String id, JSONObject config, JSONObject options) throws Exception {
+    private String jobSnapshot(JSONObject config, JSONObject options) throws Exception {
         JSONObject combined = new JSONObject(config.toString());
         for (var keys = options.keys(); keys.hasNext();) {
             String key = keys.next();
             combined.put(key, options.get(key));
         }
-        db.execSQL("INSERT OR REPLACE INTO processing_config VALUES(1,?)", new Object[]{snapshot(combined)});
+        return snapshot(combined);
+    }
+
+    void enroll(String recording, Choice choice) throws Exception {
+        store.getWritableDatabase().execSQL("INSERT OR IGNORE INTO processing(id,profile) VALUES(?,?)",
+            new Object[]{recording,jobSnapshot(choice.config(),options())});
+        store.scheduleProcessing();
+    }
+
+    private void bind(SQLiteDatabase db, String id, JSONObject config, JSONObject options, boolean enabled) throws Exception {
+        if (enabled) db.execSQL("INSERT OR REPLACE INTO processing_config VALUES(1,?)", new Object[]{jobSnapshot(config,options)});
         db.execSQL("UPDATE provider_settings SET active=?,setup=1", new Object[]{id});
     }
 
@@ -88,17 +98,17 @@ final class ProviderBook {
         try {
             db.execSQL("INSERT INTO providers(id,revision) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision",
                 new Object[]{id, snapshot(config)});
-            if (makeDefault || (existingId == null && choices().size() == 1))
-                bind(db, id, config, options());
+            boolean first = existingId == null && android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM providers",null)==1;
+            if (makeDefault || first) bind(db, id, config, options(), first || store.processingProfile()!=null);
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
 
-    void select(Choice choice) throws Exception {
+    void select(Choice choice, boolean enabled) throws Exception {
         SQLiteDatabase db = store.getWritableDatabase();
         db.beginTransaction();
         try {
-            bind(db, choice.id(), choice.config(), options());
+            bind(db, choice.id(), choice.config(), options(), enabled);
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
@@ -108,7 +118,7 @@ final class ProviderBook {
         db.beginTransaction();
         try {
             db.execSQL("UPDATE provider_settings SET options=?", new Object[]{snapshot(options)});
-            for (Choice c : choices()) if (c.active()) bind(db, c.id(), c.config(), options);
+            for (Choice c : choices()) if (c.active()) bind(db, c.id(), c.config(), options, store.processingProfile()!=null);
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
@@ -122,7 +132,6 @@ final class ProviderBook {
         db.beginTransaction();
         try {
             db.delete("processing_config", null, null);
-            db.execSQL("UPDATE provider_settings SET active=NULL,setup=1");
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }

@@ -22,13 +22,13 @@ final class RecordingPresentation {
     }
     static boolean downloaded(Recording r) {return r.localPath!=null||"delivered".equals(r.state);}
     static int color(Recording r) {
-        if(!r.approved&&!"delivered".equals(r.state))return 0xff805b16;
-        switch(r.state){case "failed":return 0xffa63c36;case "delivered":return 0xff28684f;
-            case "downloading":case "uploading":return 0xff3e5bc1;case "downloaded":return 0xff356775;default:return 0xff626a77;}
+        if(!r.approved&&!"delivered".equals(r.state))return R.color.pocket_warning;
+        switch(r.state){case "failed":return R.color.pocket_error;case "delivered":return R.color.pocket_delivered;
+            case "downloading":case "uploading":return R.color.pocket_accent;case "downloaded":return R.color.pocket_local;default:return R.color.pocket_muted;}
     }
     static int tint(Recording r) {
-        if(!r.approved&&!"delivered".equals(r.state))return 0xfffff6e5;
-        switch(r.state){case "failed":return 0xffffeeec;case "delivered":return 0xffedf7f0;
-            case "downloading":case "uploading":return 0xffedf1ff;case "downloaded":return 0xffedf6f8;default:return 0xfff0f1f4;}
+        if(!r.approved&&!"delivered".equals(r.state))return R.color.pocket_warning_surface;
+        switch(r.state){case "failed":return R.color.pocket_error_surface;case "delivered":return R.color.pocket_delivered_surface;
+            case "downloading":case "uploading":return R.color.pocket_soft;case "downloaded":return R.color.pocket_local_surface;default:return R.color.pocket_neutral_surface;}
     }
 }

@@ -97,6 +97,16 @@ public class MainActivity extends Activity {
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout card(){LinearLayout l=column();l.setPadding(dp(18),dp(14),dp(18),dp(14));l.setBackground(background(surface,16));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,dp(8));content.addView(l,lp);return l;}
     Button button(String label,Runnable action){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(14);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setTextColor(accent);b.setStateListAnimator(null);b.setBackgroundTintList(null);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf((accent & 0x00ffffff) | 0x18000000),background(soft,12),null));b.setMinimumHeight(dp(48));b.setPadding(dp(12),dp(10),dp(12),dp(10));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.setMargins(dp(3),dp(6),dp(3),dp(6));b.setLayoutParams(bp);b.setOnClickListener(v->action.run());return b;}
+    Button settingRow(String label,Runnable action) {
+        Button row=button(label,action);
+        android.util.TypedValue style=new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground,style,true);
+        row.setBackgroundResource(style.resourceId);
+        row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        row.setTextColor(ink);
+        row.setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,R.drawable.ic_chevron,0);
+        return row;
+    }
     void primary(Button b){b.setTextColor(Color.WHITE);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x30ffffff),background(accent,12),null));}
     private void eyebrow(LinearLayout parent,String value){TextView t=text(value,13,muted);parent.addView(t);}
     private View navItem(String label,boolean selected,int tab){
@@ -122,7 +132,7 @@ public class MainActivity extends Activity {
         return value;
     }
     private void renderRecordings(){if(content==null||settingsScreen)return;int y=scroll.getScrollY();content.removeAllViews();transferProgress=null;
-        List<Recording> records=store.recordings();Destination destination=store.destination(settings.destinationId());
+        List<Recording> records=store.recordings();
         liveStatus=null;
         if(!libraryScreen){
         LinearLayout connection=card();
@@ -140,7 +150,7 @@ public class MainActivity extends Activity {
             connection.addView(text("Downloaded "+saved+" of "+deviceRecords.size()+" recordings",14,ink));
             ProgressBar overall=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);overall.setMax(deviceRecords.size());overall.setProgress((int)saved);overall.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));overall.setContentDescription(saved+" of "+deviceRecords.size()+" recordings downloaded");connection.addView(overall,new LinearLayout.LayoutParams(-1,dp(6)));
             long failed=deviceRecords.stream().filter(r->r.state.equals("failed")&&r.localPath==null).count();
-            if(failed>0)connection.addView(text(failed+" downloads need attention",13,0xffa63c36));
+            if(failed>0)connection.addView(text(failed+" downloads need attention",13,getColor(R.color.pocket_error)));
         }
         if (!phoneSource && !settings.device().isBlank()) {
             showPocketStorage(connection);
@@ -175,8 +185,9 @@ public class MainActivity extends Activity {
             if(r.localPath!=null){Button play=button("Play",()->play(r));play.setContentDescription("Play recording from "+day+" "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt)));row.addView(play,new LinearLayout.LayoutParams(dp(72),-2));}item.addView(row);
             Destination d=store.destination(r.destinationId);String state=r.state.equals("failed")?RecordingPresentation.failureLabel(r,d==null?"agent":d.name):label(r.state);if(r.state.equals("downloaded"))state=d==null?"Saved on phone":"On phone · waiting to send";if(r.state.equals("delivered"))state="Delivered to "+(d==null?"agent":d.name);if(!r.approved&&!r.state.equals("delivered"))state="Paused · destination changed";
             String processing=store.processingStatus(r.id);if(processing!=null&&(r.localPath!=null||store.canRemoveAudio(r.id)))state=processing;
-            TextView badge=text(state,13,RecordingPresentation.color(r));badge.setTypeface(null,Typeface.BOLD);badge.setPadding(dp(10),dp(7),dp(10),dp(7));badge.setBackground(background(RecordingPresentation.tint(r),8));item.addView(badge);
-            if(r.error!=null)item.addView(text(RecordingPresentation.failureHelp(r),13,0xffa63c36));
+            boolean processingError=processing!=null && processing.contains("needs attention");
+            TextView badge=text(state,13,getColor(processingError?R.color.pocket_error:RecordingPresentation.color(r)));badge.setTypeface(null,Typeface.BOLD);badge.setPadding(dp(10),dp(7),dp(10),dp(7));badge.setBackground(background(getColor(processingError?R.color.pocket_error_surface:RecordingPresentation.tint(r)),8));item.addView(badge);
+            if(r.error!=null)item.addView(text(RecordingPresentation.failureHelp(r),13,getColor(R.color.pocket_error)));
             if(r.state.equals("failed"))item.addView(button(r.localPath==null?"Retry download":"Retry upload",()->engine.retry(r.id)));
             if(!r.approved&&!r.state.equals("delivered"))item.addView(button("Choose destination",()->details(r.id)));
             if(r.state.equals("delivered")&&r.localPath==null)item.addView(text("Local copy removed · saved with your agent",12,muted));
@@ -278,6 +289,7 @@ public class MainActivity extends Activity {
             return;
         }
         liveStatus=text(phoneSource?"Phone microphone":friendlyStatus(status),14,muted);
+        liveStatus.setGravity(Gravity.CENTER);
         hero.addView(liveStatus);
         if(!phoneSource && !engine.connected()){
             title(hero,settings.device().isBlank()?"Connect your Pocket":"Pocket is out of reach",19);
@@ -298,7 +310,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams orb=new LinearLayout.LayoutParams(dp(78),dp(78));
         orb.setMargins(0,dp(8),0,dp(8));
         hero.addView(record,orb);
-        title(hero,controlPending?"Waiting for Pocket…":name,19);
+        TextView caption=text(controlPending?"Waiting for Pocket…":name,19,ink);
+        caption.setGravity(Gravity.CENTER);
+        caption.setTypeface(null,Typeface.BOLD);
+        hero.addView(caption);
     }
 
     private void bulkActions(View anchor){
@@ -333,8 +348,8 @@ public class MainActivity extends Activity {
         long[] space=settings.storage();
         if(space==null){parent.addView(text("Pocket storage · unavailable until checked",12,muted));return;}
         long used=space[1]-space[0];int percent=(int)Math.round(100.0*used/space[1]);
-        parent.addView(text(String.format(Locale.US,"Pocket storage · %.1f%% full",100.0*used/space[1]),13,percent>=90?0xffa63c36:muted));
-        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgress(percent);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(percent>=90?0xffa63c36:muted));bar.setContentDescription("Pocket storage "+percent+" percent full");parent.addView(bar,new LinearLayout.LayoutParams(-1,dp(3)));
+        parent.addView(text(String.format(Locale.US,"Pocket storage · %.1f%% full",100.0*used/space[1]),13,percent>=90?getColor(R.color.pocket_error):muted));
+        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgress(percent);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(percent>=90?getColor(R.color.pocket_error):muted));bar.setContentDescription("Pocket storage "+percent+" percent full");parent.addView(bar,new LinearLayout.LayoutParams(-1,dp(3)));
         parent.addView(text(formatBytes(used*Protocol.STORAGE_UNIT_BYTES)+" used of "+formatBytes(space[1]*Protocol.STORAGE_UNIT_BYTES)+" · "+formatBytes(space[0]*Protocol.STORAGE_UNIT_BYTES)+" free",12,muted));
         parent.addView(text("Last checked "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(space[2])),12,muted));
     }
@@ -373,7 +388,7 @@ public class MainActivity extends Activity {
         LinearLayout storage=card();title(storage,"Storage",19);long used=0;for(Recording r:store.recordings())if(r.localPath!=null)used+=new File(r.localPath).length();storageUsage=text(formatBytes(used)+" on this phone",15,ink);storage.addView(storageUsage);storage.addView(text("Local audio is removed 7 days after delivery. Audio that hasn’t been delivered is always kept.",14,muted));storage.addView(button("Free up delivered audio",()->new AlertDialog.Builder(this).setTitle("Remove delivered local audio?").setMessage("This removes playback copies from this phone. Pocket originals and delivery history are kept.").setNegativeButton("Cancel",null).setPositiveButton("Remove local copies",(dialog,which)->{for(Recording r:store.recordings())engine.cleanOne(r);toast("Cleanup queued");}).show()));
         content.addView(text("Open Pocket · Your recorder, without a subscription.",12,muted));}
     private void updateStorage(){if(storageUsage==null)return;long used=0;for(Recording r:store.recordings())if(r.localPath!=null)used+=new File(r.localPath).length();storageUsage.setText(formatBytes(used)+" on this phone");}
-    private void saveDestination(Destination old){if(agentSaving)return;String name=nameInput.getText().toString().trim(),url=urlInput.getText().toString().trim(),token=tokenInput.getText().toString().trim();try{if(token.isEmpty()&&old!=null)token=secrets.get("upload:"+old.id);}catch(Exception e){toast("Saved credential unavailable; enter it again");return;}if(token==null)token="";final String credential=token;Runnable save=()->{agentSaving=true;agentFeedback.setText("Checking connection…");engine.destination(name,url,credential,error->runOnUiThread(()->{agentSaving=false;if(error==null){toast("Agent connected");nameInput=null;urlInput=null;tokenInput=null;renderSettings();}else{agentFeedback.setText(error);agentFeedback.setTextColor(0xffa63c36);}}));};if(old!=null&&(!old.url.equals(url)||!old.name.equals(name)))new AlertDialog.Builder(this).setTitle("Change destination?").setMessage("Existing recordings keep their original destination and pause delivery. In Details, choose to finish there or move a recording that has never been uploaded.").setNegativeButton("Cancel",null).setPositiveButton("Check and save",(d,w)->save.run()).show();else save.run();}
+    private void saveDestination(Destination old){if(agentSaving)return;String name=nameInput.getText().toString().trim(),url=urlInput.getText().toString().trim(),token=tokenInput.getText().toString().trim();try{if(token.isEmpty()&&old!=null)token=secrets.get("upload:"+old.id);}catch(Exception e){toast("Saved credential unavailable; enter it again");return;}if(token==null)token="";final String credential=token;Runnable save=()->{agentSaving=true;agentFeedback.setText("Checking connection…");engine.destination(name,url,credential,error->runOnUiThread(()->{agentSaving=false;if(error==null){toast("Agent connected");nameInput=null;urlInput=null;tokenInput=null;renderSettings();}else{agentFeedback.setText(error);agentFeedback.setTextColor(getColor(R.color.pocket_error));}}));};if(old!=null&&(!old.url.equals(url)||!old.name.equals(name)))new AlertDialog.Builder(this).setTitle("Change destination?").setMessage("Existing recordings keep their original destination and pause delivery. In Details, choose to finish there or move a recording that has never been uploaded.").setNegativeButton("Cancel",null).setPositiveButton("Check and save",(d,w)->save.run()).show();else save.run();}
     private void details(String id){Recording r=store.recording(id);if(r==null)return;Destination d=store.destination(r.destinationId);List<String> choices=new ArrayList<>();if(r.localPath!=null)choices.add("Play recording");if(r.state.equals("failed"))choices.add("Retry transfer");if(!r.approved&&!r.state.equals("delivered")){choices.add("Finish at original destination");if(!r.attempted&&settings.destinationId()!=null)choices.add("Move to current destination");}if(r.onPocket)choices.add("Delete from Pocket…");if(r.localPath!=null&&(r.state.equals("delivered")||store.canRemoveAudio(id)))choices.add("Remove local copy…");
         String message=DateFormat.getDateTimeInstance().format(new Date(r.createdAt))+"\n"+RecordingPresentation.duration(r.durationSeconds)+" · "+formatBytes(r.size)+"\nDestination: "+(d==null?"Not assigned":d.name)+"\nStatus: "+(r.state.equals("failed")?RecordingPresentation.failureLabel(r,d==null?"agent":d.name)+"\n"+RecordingPresentation.failureHelp(r):label(r.state))+"\nOn Pocket: "+(r.device.equals("phone")?"Recorded on phone":r.onPocket?"Yes":"Deleted")+"\nLocal audio: "+(r.localPath==null?"Unavailable":"Available");
         LinearLayout view=column();view.setPadding(dp(20),0,dp(20),0);view.addView(text(message,15,ink));if(r.location!=null)view.addView(text("Approximate capture location: "+r.location,14,muted));

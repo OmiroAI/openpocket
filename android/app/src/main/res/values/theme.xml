@@ -6,6 +6,15 @@
     <color name="pocket_soft">#E7F0E8</color>
     <color name="pocket_surface">#FFFFFF</color>
     <color name="pocket_divider">#DCE2D9</color>
+    <color name="pocket_warning">#805B16</color>
+    <color name="pocket_error">#A63C36</color>
+    <color name="pocket_delivered">#28684F</color>
+    <color name="pocket_local">#356775</color>
+    <color name="pocket_warning_surface">#FFF6E5</color>
+    <color name="pocket_error_surface">#FFEEEC</color>
+    <color name="pocket_delivered_surface">#EDF7F0</color>
+    <color name="pocket_local_surface">#EDF6F8</color>
+    <color name="pocket_neutral_surface">#F0F1F4</color>
     <style name="PocketTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">@color/pocket_accent</item>
         <item name="android:windowBackground">@color/pocket_page</item>

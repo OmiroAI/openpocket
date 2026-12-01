@@ -125,7 +125,7 @@ final class ProcessingSettings {
                 radio.setChecked(choice.active());
                 radio.setMinHeight(activity.dp(48));
                 radio.setOnClickListener(v -> {
-                    try { if (!choice.active()) book.select(choice); }
+                    try { if (!choice.active()) book.select(choice,store.processingProfile()!=null); }
                     catch (Exception e) { activity.toast("Could not change the default"); }
                     activity.refreshScreen();
                 });
@@ -140,12 +140,20 @@ final class ProcessingSettings {
             card.addView(activity.button("Add provider", () -> new AlertDialog.Builder(activity)
                 .setTitle("Where should audio be transcribed?").setItems(new String[]{"On this phone","Whisper API"},
                 (d,i) -> edit(null,i==0,false)).show()));
-            card.addView(activity.button("Names and common phrases", this::phrases));
-            card.addView(activity.button("Send transcripts · " + book.options().optString("agent","None"), this::routing));
-            if (store.processingProfile()!=null) card.addView(activity.button("Pause automatic transcription", () -> {
-                book.pause();
-                activity.refreshScreen();
-            }));
+            card.addView(activity.settingRow("Names and common phrases", this::phrases));
+            card.addView(activity.settingRow("Send transcripts · " + book.options().optString("agent","None"), this::routing));
+            for (ProviderBook.Choice choice : choices) if (choice.active()) {
+                Switch automatic = new Switch(activity);
+                automatic.setText("Transcribe new recordings");
+                automatic.setMinHeight(activity.dp(48));
+                automatic.setChecked(store.processingProfile()!=null);
+                automatic.setOnCheckedChangeListener((v,on) -> {
+                    try { if(on) book.select(choice,true); else book.pause(); }
+                    catch(Exception e){activity.toast("Could not change automatic transcription");}
+                    activity.refreshScreen();
+                });
+                card.addView(automatic);
+            }
         } catch (Exception e) { label(card, "Saved transcription settings could not be read."); }
     }
 
@@ -164,6 +172,8 @@ final class ProcessingSettings {
                 info!=null && info.getState()==WorkInfo.State.FAILED ? "Retry download" : "Download model";
             status.setText(text+" · "+model);
             status.setEnabled(!ready && !queued);
+            if (ready || queued) status.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            status.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
         };
         update.onChanged(null);
         status.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -282,10 +292,17 @@ final class ProcessingSettings {
                 if(!c.isNull(1))action(view,"Retry processing",()->{
                     store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{recording.id});store.scheduleProcessing();
                 });
-            } else if(recording.localPath!=null && store.processingProfile()!=null && (recording.destinationId==null||recording.state.equals("delivered"))){
-                action(view,"Process with current providers",()->{
-                    store.getWritableDatabase().execSQL("INSERT OR IGNORE INTO processing(id,profile) SELECT ?,profile FROM processing_config",new Object[]{recording.id});store.scheduleProcessing();
-                });
+            } else if(recording.localPath!=null && (recording.destinationId==null||recording.state.equals("delivered"))){
+                try {
+                    var choices = book.choices();
+                    if (!choices.isEmpty()) view.addView(activity.button("Transcribe with…", () ->
+                        new AlertDialog.Builder(activity).setTitle("Choose a provider")
+                            .setItems(choices.stream().map(choice->choice.name()+(choice.active()?" · Default":"")).toArray(String[]::new),
+                                (d,index)->{
+                                    try { book.enroll(recording.id,choices.get(index)); activity.toast("Transcription queued"); }
+                                    catch(Exception e){activity.toast("Could not queue transcription");}
+                                }).show()));
+                } catch(Exception e){label(view,"Saved providers are unavailable.");}
             }
         }
     }
