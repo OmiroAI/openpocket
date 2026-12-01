@@ -20,7 +20,7 @@ final class SyncEngine {
     private volatile boolean yieldDownloads;private volatile long foregroundVersion;
     private volatile PocketBleClient pocket;private volatile boolean visible;private volatile String playingPath;private long lastProgress;
     SyncEngine(Context context,Store store,AppSettings settings,SecureStore secrets,Listener listener){this.context=context.getApplicationContext();this.store=store;this.settings=settings;this.secrets=secrets;this.listener=listener;worker.execute(store::recoverActive);worker.scheduleWithFixedDelay(this::cycle,2,30,TimeUnit.SECONDS);}
-    void visible(boolean value){visible=value;if(value)syncNow();else{foregroundVersion++;api.cancel();PocketWifiClient w=wifi;if(w!=null)w.close();PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;}}
+    void visible(boolean value){visible=value;if(value)syncNow();else{foregroundVersion++;api.cancel();PocketWifiClient w=wifi;if(w!=null)w.close();PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;recorderBusy=false;lastControl=null;}}
     void stop(){visible(false);worker.shutdownNow();}
     void syncNow(){if(!worker.isShutdown())worker.execute(this::cycle);}
     void playing(String path){playingPath=path;}
@@ -119,6 +119,11 @@ final class SyncEngine {
         if(visible&&!yieldDownloads)uploadPending();
         if(visible){long downloads=0,uploads=0;for(Recording r:store.recordings())if(r.state.equals("failed")){if(r.localPath==null)downloads++;else uploads++;}changed(downloads+uploads>0?downloads+" download failures · "+uploads+" uploads need attention":pocket!=null&&pocket.isConnected()?"Pocket connected · queue checked":"Pocket disconnected · local queue checked");}
     }
+    private volatile boolean recorderBusy;
+    volatile PocketBleClient.Control lastControl;
+    boolean connected() { PocketBleClient p = pocket; return p != null && p.isConnected(); }
+    boolean recordingActive() { return connected() && recorderBusy; }
+
     void control(PocketBleClient.Control action, Result result) {
         long session = foregroundVersion;
         long requested = android.os.SystemClock.elapsedRealtime();
@@ -130,7 +135,13 @@ final class SyncEngine {
                 if (android.os.SystemClock.elapsedRealtime() - requested > 3000)
                     throw new IllegalStateException("Transfer busy. Try the recording control again.");
                 connectPocket(address);
+                if (action == PocketBleClient.Control.START && !pocket.idle()) {
+                    recorderBusy = true;
+                    throw new IllegalStateException("Pocket is already active");
+                }
                 pocket.control(action);
+                lastControl = action;
+                recorderBusy = action != PocketBleClient.Control.STOP;
                 result.done(null);
                 if (action == PocketBleClient.Control.STOP) cycle();
             } catch (Exception error) { result.done(safe(error)); }
@@ -141,7 +152,9 @@ final class SyncEngine {
     }
     private void syncPocket(String address)throws Exception{
         connectPocket(address);
-        if (!pocket.idle()) { changed("Pocket is recording or paused"); return; }
+        recorderBusy = !pocket.idle();
+        if (recorderBusy) { changed("Pocket is recording or paused"); return; }
+        lastControl = null;
         wifiThisCycle=System.currentTimeMillis()>=wifiRetryAfter&&settings.preferWifi()&&context.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)==android.content.pm.PackageManager.PERMISSION_GRANTED;
         if(wifiThisCycle){try{wifiThisCycle=pocket.battery()>10;}catch(Exception unavailable){wifiThisCycle=false;}}
         if(!visible)return;try{long[] space=pocket.storage();settings.storage(address,space[0],space[1]);}catch(Exception unavailable){settings.invalidateStorage();}

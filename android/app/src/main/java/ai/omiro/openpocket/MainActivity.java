@@ -19,11 +19,12 @@ import java.text.DateFormat;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    private final int ink=Color.rgb(32,38,49), muted=Color.rgb(98,106,119), paper=Color.rgb(247,248,250), accent=Color.rgb(62,91,193);
+    private int ink, muted, paper, accent, soft, surface;
     private Store store;private AppSettings settings;private SecureStore secrets;private SyncEngine engine;
     private LinearLayout root,content;private ScrollView scroll;private TextView liveStatus;private String status="Ready to connect";private boolean settingsScreen;private boolean attentionOnly;
     private final androidx.lifecycle.Observer<String> processingUpdates=id->{if(!settingsScreen)renderRecordings();};
-    private boolean deliveredScreen;
+    private boolean libraryScreen, deliveredOnly, phoneSource, controlPending, phonePaused;
+    private long phonePauseAt, phonePausedMillis;
     private MediaRecorder phoneMic;
     private File phoneFile;
     private long phoneStarted, phoneElapsed;
@@ -45,6 +46,7 @@ public class MainActivity extends Activity {
             mic.setOutputFile(phoneFile);
             mic.prepare();
             mic.start();
+            phonePaused=false; phonePausedMillis=0;
             phoneStarted = System.currentTimeMillis();
             phoneElapsed = SystemClock.elapsedRealtime();
             phoneDestination = settings.destinationId();
@@ -61,7 +63,7 @@ public class MainActivity extends Activity {
         if (phoneMic == null) return;
         try {
             phoneMic.stop();
-            store.savePhone(phoneFile, phoneStarted, (SystemClock.elapsedRealtime()-phoneElapsed)/1000, phoneDestination, Objects.equals(phoneDestination, settings.destinationId()));
+            store.savePhone(phoneFile, phoneStarted, (phoneDurationMillis())/1000, phoneDestination, Objects.equals(phoneDestination, settings.destinationId()));
             engine.syncNow();
         } catch (RuntimeException error) {
             toast("Phone recording could not be finalized");
@@ -77,7 +79,10 @@ public class MainActivity extends Activity {
     private final Handler handler=new Handler();private MediaPlayer player;private ScanCallback scanning;
     private Runnable afterPermission;private ProgressBar transferProgress;private TextView recorderFeedback,agentFeedback,storageUsage;private boolean agentSaving;private Runnable scanTimeout;
     private EditText deviceInput,bindingInput,nameInput,urlInput,tokenInput;
-    @Override public void onCreate(Bundle state){super.onCreate(state);store=new Store(this);settings=new AppSettings(this);secrets=new SecureStore(this);engine=new SyncEngine(this,store,settings,secrets,s->runOnUiThread(()->{status=s;if(liveStatus!=null)liveStatus.setText(friendlyStatus(s));if(transferProgress!=null&&s.contains("%")){transferProgress.setVisibility(View.VISIBLE);try{transferProgress.setIndeterminate(false);transferProgress.setProgress(Integer.parseInt(s.substring(s.lastIndexOf("·")+1).replace("%", "").trim()));}catch(Exception ignored){}}if(!settingsScreen&&!s.contains("%")&&(!deliveredScreen||s.equals("Recording delivered")||s.contains("removed")))renderRecordings();else if(settingsScreen)updateStorage();}));getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);render();new ProcessingSettings(this,store).setup();}
+    @Override public void onCreate(Bundle state){super.onCreate(state);
+        ink=getColor(R.color.pocket_ink); muted=getColor(R.color.pocket_muted); paper=getColor(R.color.pocket_page);
+        accent=getColor(R.color.pocket_accent); soft=getColor(R.color.pocket_soft); surface=getColor(R.color.pocket_surface);
+        store=new Store(this);settings=new AppSettings(this);secrets=new SecureStore(this);phoneSource=getPreferences(MODE_PRIVATE).getBoolean("phone_source",settings.device().isBlank());engine=new SyncEngine(this,store,settings,secrets,s->runOnUiThread(()->{status=s;if(liveStatus!=null && !phoneSource)liveStatus.setText(friendlyStatus(s));if(transferProgress!=null&&s.contains("%")){transferProgress.setVisibility(View.VISIBLE);try{transferProgress.setIndeterminate(false);transferProgress.setProgress(Integer.parseInt(s.substring(s.lastIndexOf("·")+1).replace("%", "").trim()));}catch(Exception ignored){}}if(!settingsScreen&&!s.contains("%"))renderRecordings();else if(settingsScreen)updateStorage();}));getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);render();new ProcessingSettings(this,store).setup();}
     @Override protected void onStart(){super.onStart();ProcessingWorker.updates.observeForever(processingUpdates);store.scheduleProcessing();if(locationEnabled())store.location.start();if(!BuildConfig.DEBUG||!getIntent().getBooleanExtra("bench",false))engine.visible(true);}
     @Override protected void onStop(){super.onStop();ProcessingWorker.updates.removeObserver(processingUpdates);store.location.stop();stopPhone();stopScan();stopPlayback();engine.visible(false);}
     @Override protected void onDestroy(){engine.stop();super.onDestroy();}
@@ -90,47 +95,41 @@ public class MainActivity extends Activity {
     private void title(LinearLayout parent,String value,int size){TextView v=text(value,size,ink);v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));parent.addView(v);}
     private GradientDrawable background(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
-    private LinearLayout card(){LinearLayout l=column();l.setPadding(dp(18),dp(14),dp(18),dp(14));l.setBackground(background(Color.WHITE,16));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,dp(8));content.addView(l,lp);return l;}
-    Button button(String label,Runnable action){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(14);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setTextColor(accent);b.setStateListAnimator(null);b.setBackgroundTintList(null);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x183e5bc1),background(0xffeef1f8,12),null));b.setMinimumHeight(dp(48));b.setPadding(dp(12),dp(10),dp(12),dp(10));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.setMargins(dp(3),dp(6),dp(3),dp(6));b.setLayoutParams(bp);b.setOnClickListener(v->action.run());return b;}
+    private LinearLayout card(){LinearLayout l=column();l.setPadding(dp(18),dp(14),dp(18),dp(14));l.setBackground(background(surface,16));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(8),0,dp(8));content.addView(l,lp);return l;}
+    Button button(String label,Runnable action){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(14);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setTextColor(accent);b.setStateListAnimator(null);b.setBackgroundTintList(null);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf((accent & 0x00ffffff) | 0x18000000),background(soft,12),null));b.setMinimumHeight(dp(48));b.setPadding(dp(12),dp(10),dp(12),dp(10));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.setMargins(dp(3),dp(6),dp(3),dp(6));b.setLayoutParams(bp);b.setOnClickListener(v->action.run());return b;}
     void primary(Button b){b.setTextColor(Color.WHITE);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x30ffffff),background(accent,12),null));}
     private void eyebrow(LinearLayout parent,String value){TextView t=text(value,13,muted);parent.addView(t);}
     private View navItem(String label,boolean selected,int tab){
         LinearLayout item=column();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(8),0,dp(8));item.setMinimumHeight(dp(80));
-        android.widget.ImageView icon=new android.widget.ImageView(this);icon.setImageResource(tab==2?R.drawable.ic_settings:tab==1?R.drawable.ic_delivered:R.drawable.ic_recordings);icon.setColorFilter(selected?accent:muted);icon.setPadding(dp(20),dp(4),dp(20),dp(4));icon.setBackground(background(selected?0xffe5ebfb:Color.TRANSPARENT,20));item.addView(icon,new LinearLayout.LayoutParams(dp(64),dp(32)));
-        TextView name=text(label,12,selected?accent:muted);name.setGravity(Gravity.CENTER);name.setTypeface(null,selected?Typeface.BOLD:Typeface.NORMAL);item.addView(name);item.setContentDescription(label);item.setSelected(selected);item.setFocusable(true);item.setClickable(true);item.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x183e5bc1),null,background(Color.WHITE,0)));item.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        item.setOnClickListener(v->{if(!selected){settingsScreen=tab==2;deliveredScreen=tab==1;attentionOnly=false;render();}});return item;
+        android.widget.ImageView icon=new android.widget.ImageView(this);icon.setImageResource(tab==2?R.drawable.ic_settings:tab==1?R.drawable.ic_library:R.drawable.ic_mic);icon.setColorFilter(selected?accent:muted);icon.setPadding(dp(20),dp(4),dp(20),dp(4));icon.setBackground(background(selected?soft:Color.TRANSPARENT,20));item.addView(icon,new LinearLayout.LayoutParams(dp(64),dp(32)));
+        TextView name=text(label,12,selected?accent:muted);name.setGravity(Gravity.CENTER);name.setTypeface(null,selected?Typeface.BOLD:Typeface.NORMAL);item.addView(name);item.setContentDescription(label);item.setSelected(selected);item.setFocusable(true);item.setClickable(true);item.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf((accent & 0x00ffffff) | 0x18000000),null,background(Color.WHITE,0)));item.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        item.setOnClickListener(v->{if(!selected){settingsScreen=tab==2;libraryScreen=tab==1;attentionOnly=false;deliveredOnly=false;render();}});return item;
     }
     void refreshScreen(){if(settingsScreen)renderSettings();else renderRecordings();}
     private void render(){root=column();root.setFocusableInTouchMode(true);root.requestFocus();root.setBackgroundColor(paper);setContentView(root);
         root.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(0,bars.top,0,bars.bottom);return insets;});root.requestApplyInsets();
-        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(20),dp(12),dp(12),dp(8));TextView heading=text(settingsScreen?"Settings":deliveredScreen?"Delivered":"Sync",28,ink);heading.setTypeface(Typeface.create("sans-serif-medium",0));header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));ImageButton more=new ImageButton(this);more.setImageResource(R.drawable.ic_more);more.setColorFilter(ink);more.setContentDescription("More options");more.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x183e5bc1),null,background(Color.WHITE,24)));more.setOnClickListener(v->bulkActions(v));header.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(header);
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(20),dp(12),dp(12),dp(8));TextView heading=text(settingsScreen?"Settings":libraryScreen?"Library":"Record",32,ink);heading.setTypeface(Typeface.create("sans-serif-medium",0));header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));ImageButton more=new ImageButton(this);more.setImageResource(R.drawable.ic_more);more.setColorFilter(ink);more.setContentDescription("More options");more.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf((accent & 0x00ffffff) | 0x18000000),null,background(Color.WHITE,24)));more.setOnClickListener(v->bulkActions(v));header.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(header);
         scroll=new ScrollView(this);scroll.setFillViewport(true);content=column();content.setPadding(dp(20),0,dp(20),dp(16));scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        View divider=new View(this);divider.setBackgroundColor(0xffe5e8ee);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
-        LinearLayout nav=new LinearLayout(this);nav.setBackgroundColor(Color.WHITE);nav.addView(navItem("Sync",!settingsScreen&&!deliveredScreen,0),new LinearLayout.LayoutParams(0,-2,1));nav.addView(navItem("Delivered",!settingsScreen&&deliveredScreen,1),new LinearLayout.LayoutParams(0,-2,1));nav.addView(navItem("Settings",settingsScreen,2),new LinearLayout.LayoutParams(0,-2,1));root.addView(nav);
+        View divider=new View(this);divider.setBackgroundColor(getColor(R.color.pocket_divider));root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        LinearLayout nav=new LinearLayout(this);nav.setBackgroundColor(surface);nav.addView(navItem("Record",!settingsScreen&&!libraryScreen,0),new LinearLayout.LayoutParams(0,-2,1));nav.addView(navItem("Library",!settingsScreen&&libraryScreen,1),new LinearLayout.LayoutParams(0,-2,1));nav.addView(navItem("Settings",settingsScreen,2),new LinearLayout.LayoutParams(0,-2,1));root.addView(nav);
         if(settingsScreen)renderSettings();else renderRecordings();}
     private String friendlyStatus(String value){
-        if(settings.device().isBlank())return "Connect your Pocket";
+        if(settings.device().isBlank())return "No Pocket connected";
         if(value.equals("Ready to connect"))return "Checking connection…";
         if(value.equals("Pocket connected · queue checked"))return "Pocket connected";
         if(value.equals("Pocket disconnected · local queue checked"))return "Pocket disconnected";
         if(value.startsWith("Joining Pocket Wi-Fi"))return "Joining Pocket Wi-Fi…";
         return value;
     }
-    private void openAgentSetup(){settingsScreen=true;render();scroll.post(()->scroll.smoothScrollTo(0,Math.max(0,agentSection.getTop()-dp(8))));}
-    private LinearLayout agentSection;
     private void renderRecordings(){if(content==null||settingsScreen)return;int y=scroll.getScrollY();content.removeAllViews();transferProgress=null;
         List<Recording> records=store.recordings();Destination destination=store.destination(settings.destinationId());
         liveStatus=null;
-        if(!deliveredScreen){
-        LinearLayout connection=card();liveStatus=text(friendlyStatus(status),17,ink);liveStatus.setTypeface(Typeface.create("sans-serif-medium",0));LinearLayout statusRow=new LinearLayout(this);
-        statusRow.setGravity(Gravity.CENTER_VERTICAL);
-        statusRow.addView(liveStatus,new LinearLayout.LayoutParams(0,-2,1));
-        connection.addView(statusRow);
-        boolean busy=status.contains("%")||status.startsWith("Downloading")||status.startsWith("Delivering")||status.startsWith("Joining")||status.startsWith("Discovering")||status.startsWith("Connecting");
+        if(!libraryScreen){
+        LinearLayout connection=card();
+        connection.setBackground(background(soft,20));
+        captureControls(connection);
+                boolean busy=status.contains("%")||status.startsWith("Downloading")||status.startsWith("Delivering")||status.startsWith("Joining")||status.startsWith("Discovering")||status.startsWith("Connecting");
         boolean transferring=status.contains("%")||status.startsWith("Downloading")||status.startsWith("Delivering");
-        ProgressBar spinner=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
-        spinner.setVisibility(busy&&!transferring?View.VISIBLE:View.INVISIBLE);
-        statusRow.addView(spinner,new LinearLayout.LayoutParams(dp(18),dp(18)));
         transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         transferProgress.setVisibility(transferring?View.VISIBLE:View.INVISIBLE);
         transferProgress.setIndeterminate(!status.contains("%"));
@@ -143,39 +142,36 @@ public class MainActivity extends Activity {
             long failed=deviceRecords.stream().filter(r->r.state.equals("failed")&&r.localPath==null).count();
             if(failed>0)connection.addView(text(failed+" downloads need attention",13,0xffa63c36));
         }
-        Button microphone = button(phoneMic == null ? "Record on this phone" : "Stop phone recording",
-            () -> { if (phoneMic == null) startPhone(); else stopPhone(); });
-        connection.addView(microphone);
-        showPocketStorage(connection);
-        if(settings.device().isBlank()){Button connect=button("Connect Pocket",()->withPermission(this::scan));primary(connect);connection.addView(connect);}
-        else {
+        if (!phoneSource && !settings.device().isBlank()) {
+            showPocketStorage(connection);
             Button check=button("Check for recordings",()->withPermission(engine::syncNow));
             check.setEnabled(!busy);
             connection.addView(check);
-            Button controls = button("Control Pocket recording", () -> {
-                String[] labels = {"Start recording", "Pause recording", "Resume recording", "Stop recording"};
-                new AlertDialog.Builder(this).setTitle("Pocket recording").setItems(labels, (dialog, index) ->
-                    withPermission(() -> engine.control(PocketBleClient.Control.values()[index],
-                        error -> toast(error == null ? labels[index] + " confirmed by Pocket" : error)))).show();
+        }
+        title(content,"Latest recording",19);
+        if(records.size()>1)records.subList(1,records.size()).clear();
+        } else {
+            LinearLayout filters=new LinearLayout(this);
+            filter(filters,"All",!attentionOnly && !deliveredOnly,0);
+            filter(filters,"Needs attention",attentionOnly,1);
+            filter(filters,"Delivered",deliveredOnly,2);
+            content.addView(filters);
+            records.removeIf(r -> {
+                String processing=store.processingStatus(r.id);
+                return (deliveredOnly && !r.state.equals("delivered") && !"Transcript delivered".equals(processing)) ||
+                    (attentionOnly && !r.state.equals("failed") && r.approved &&
+                        (processing==null || !processing.contains("needs attention")));
             });
-            controls.setEnabled(!busy);
-            connection.addView(controls);
         }
-        if(store.processingProfile()==null && destination==null)connection.addView(button("Set up transcription",()->{settingsScreen=true;render();}));
-        else if(store.processingProfile()!=null)connection.addView(text("Automatic transcription is on",13,muted));
-        else connection.addView(text("Send to "+destination.name,13,muted));
-        }
-        records.removeIf(r->deliveredScreen!=r.state.equals("delivered"));
-        long attention=records.stream().filter(r->r.state.equals("failed")||!r.approved).count();
         if(records.isEmpty()){
             LinearLayout empty=card();
-            title(empty,deliveredScreen?"No deliveries yet":settings.device().isBlank()?"No recorder connected":"Nothing waiting to sync",19);
-            empty.addView(text(deliveredScreen?"Recordings appear here when your agent accepts them.":"New recordings appear here when Pocket connects.",14,muted));
+            title(empty,attentionOnly && libraryScreen?"All caught up":deliveredOnly && libraryScreen?"No deliveries yet":"No recordings yet",18);
+            empty.addView(text(libraryScreen && (attentionOnly || deliveredOnly)?"Recordings with this status appear here.":
+                "Record on this phone or connect your Pocket. Your recordings and transcripts appear here.",14,muted));
         }
-        if(attention>0||attentionOnly){Button issues=button(attentionOnly?"Show all recordings":"Review "+attention+" needing attention",()->{attentionOnly=!attentionOnly;scroll.scrollTo(0,0);renderRecordings();});content.addView(issues);if(attentionOnly&&attention==0)content.addView(text("No recordings need attention.",15,muted));}
         String previousDay="";
-        for(Recording r:records){if(attentionOnly&&!r.state.equals("failed")&&(r.approved||r.state.equals("delivered")))continue;String day=DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(r.createdAt));if(!day.equals(previousDay)){eyebrow(content,day);previousDay=day;}
-            LinearLayout item=card();LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);LinearLayout description=column();title(description,DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt)),17);description.addView(text(RecordingPresentation.duration(r.durationSeconds)+(r.size>0?" · "+formatBytes(r.size):""),13,muted));row.addView(description,new LinearLayout.LayoutParams(0,-2,1));
+        for(Recording r:records){String day=DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(r.createdAt));if(!day.equals(previousDay)){eyebrow(content,day);previousDay=day;}
+            LinearLayout item=card();LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);LinearLayout description=column();title(description,(r.device.equals("phone")?"Phone · ":"Pocket · ")+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt)),17);description.addView(text(RecordingPresentation.duration(r.durationSeconds)+(r.size>0?" · "+formatBytes(r.size):""),13,muted));row.addView(description,new LinearLayout.LayoutParams(0,-2,1));
             if(r.localPath!=null){Button play=button("Play",()->play(r));play.setContentDescription("Play recording from "+day+" "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt)));row.addView(play,new LinearLayout.LayoutParams(dp(72),-2));}item.addView(row);
             Destination d=store.destination(r.destinationId);String state=r.state.equals("failed")?RecordingPresentation.failureLabel(r,d==null?"agent":d.name):label(r.state);if(r.state.equals("downloaded"))state=d==null?"Saved on phone":"On phone · waiting to send";if(r.state.equals("delivered"))state="Delivered to "+(d==null?"agent":d.name);if(!r.approved&&!r.state.equals("delivered"))state="Paused · destination changed";
             String processing=store.processingStatus(r.id);if(processing!=null&&(r.localPath!=null||store.canRemoveAudio(r.id)))state=processing;
@@ -187,6 +183,124 @@ public class MainActivity extends Activity {
             item.setOnClickListener(v->details(r.id));item.setFocusable(true);item.setContentDescription("Recording "+day+" "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt))+". "+state+". Open details");
         }
         scroll.post(()->scroll.scrollTo(0,y));}
+    private long phoneDurationMillis() {
+        return (phonePaused ? phonePauseAt : SystemClock.elapsedRealtime()) - phoneElapsed - phonePausedMillis;
+    }
+
+    private void pausePhone() {
+        if (phoneMic == null) return;
+        try {
+            if (phonePaused) {
+                phoneMic.resume();
+                phonePausedMillis += SystemClock.elapsedRealtime() - phonePauseAt;
+            } else {
+                phoneMic.pause();
+                phonePauseAt = SystemClock.elapsedRealtime();
+            }
+            phonePaused = !phonePaused;
+            renderRecordings();
+        } catch (RuntimeException error) { toast("Microphone could not change recording state"); }
+    }
+
+    private void segment(LinearLayout row, String name, boolean selected, Runnable action) {
+        Button button=button(name,action);
+        button.setSelected(selected);
+        button.setTextSize(13);
+        button.setPadding(dp(4),dp(4),dp(4),dp(4));
+        if(selected)primary(button);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
+        params.setMargins(dp(2),0,dp(2),0);
+        row.addView(button,params);
+    }
+
+    private void source(boolean phone) {
+        phoneSource=phone;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("phone_source",phone).apply();
+        renderRecordings();
+    }
+
+    private void filter(LinearLayout row,String name,boolean selected,int value) {
+        segment(row,name,selected,()->{
+            attentionOnly=value==1;
+            deliveredOnly=value==2;
+            renderRecordings();
+        });
+    }
+
+    private void pocketControl(PocketBleClient.Control action) {
+        withPermission(()->{
+            if(controlPending)return;
+            controlPending=true;
+            renderRecordings();
+            engine.control(action,error->runOnUiThread(()->{
+                controlPending=false;
+                if(error!=null)toast(error);
+                renderRecordings();
+            }));
+        });
+    }
+
+    private void captureControls(LinearLayout hero) {
+        hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        boolean active=phoneSource ? phoneMic!=null : engine.recordingActive();
+        if(!active && !controlPending) {
+            LinearLayout sources=new LinearLayout(this);
+            segment(sources,"Pocket",!phoneSource,()->source(false));
+            segment(sources,"This phone",phoneSource,()->source(true));
+            hero.addView(sources,new LinearLayout.LayoutParams(-1,-2));
+        }
+        if(active) {
+            boolean paused=phoneSource ? phonePaused : engine.lastControl==PocketBleClient.Control.PAUSE;
+            if(phoneSource) {
+                Chronometer timer=new Chronometer(this);
+                timer.setBase(SystemClock.elapsedRealtime()-phoneDurationMillis());
+                timer.setTextSize(32);
+                timer.setTextColor(ink);
+                if(!paused)timer.start();
+                hero.addView(timer);
+            }
+            title(hero,paused ? "Recording paused" : phoneSource ? "Recording on this phone" :
+                engine.lastControl==null ? "Pocket is active" : "Recording on Pocket",20);
+            boolean unknown=!phoneSource && engine.lastControl==null;
+            Button pause=button(unknown?"Controls":paused?"Resume":"Pause",()->{
+                if(phoneSource)pausePhone();
+                else if(unknown)new AlertDialog.Builder(this).setTitle("Pocket recording")
+                    .setItems(new String[]{"Pause","Resume"},(dialog,index)->pocketControl(index==0?
+                        PocketBleClient.Control.PAUSE:PocketBleClient.Control.RESUME)).show();
+                else pocketControl(paused?PocketBleClient.Control.RESUME:PocketBleClient.Control.PAUSE);
+            });
+            Button stop=button("Stop and save",()->{if(phoneSource)stopPhone();else pocketControl(PocketBleClient.Control.STOP);});
+            pause.setEnabled(!controlPending);stop.setEnabled(!controlPending);
+            LinearLayout actions=new LinearLayout(this);
+            actions.addView(pause,new LinearLayout.LayoutParams(0,-2,1));
+            actions.addView(stop,new LinearLayout.LayoutParams(0,-2,1));
+            hero.addView(actions);
+            return;
+        }
+        liveStatus=text(phoneSource?"Phone microphone":friendlyStatus(status),14,muted);
+        hero.addView(liveStatus);
+        if(!phoneSource && !engine.connected()){
+            title(hero,settings.device().isBlank()?"Connect your Pocket":"Pocket is out of reach",19);
+            Button connect=button(settings.device().isBlank()?"Find Pocket":"Reconnect",()->
+                withPermission(settings.device().isBlank()?this::scan:engine::syncNow));
+            primary(connect);hero.addView(connect);
+            return;
+        }
+        ImageButton record=new ImageButton(this);
+        record.setImageResource(R.drawable.ic_mic);
+        record.setColorFilter(surface);
+        record.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x30ffffff),background(accent,48),null));
+        String name=phoneSource?"Record on this phone":"Record on Pocket";
+        record.setContentDescription(name);
+        record.setEnabled(!controlPending);
+        record.setOnClickListener(v->{if(phoneSource)startPhone();else pocketControl(PocketBleClient.Control.START);});
+        LinearLayout.LayoutParams orb=new LinearLayout.LayoutParams(dp(78),dp(78));
+        orb.setMargins(0,dp(8),0,dp(8));
+        hero.addView(record,orb);
+        title(hero,controlPending?"Waiting for Pocket…":name,19);
+    }
+
     private void bulkActions(View anchor){
         PopupMenu menu=new PopupMenu(this,anchor);
         menu.getMenu().add(0,10,0,"Transfer history");
@@ -243,9 +357,9 @@ public class MainActivity extends Activity {
         LinearLayout processing=card();title(processing,"Transcription",19);new ProcessingSettings(this,store).settings(processing);
         LinearLayout recorder=card();title(recorder,"Pocket",19);showPocketStorage(recorder);recorderFeedback=text(settings.device().isBlank()?"No recorder selected":"Recorder saved · reconnects automatically",14,muted);recorder.addView(recorderFeedback);recorder.addView(button(settings.device().isBlank()?"Find Pocket":"Change recorder",()->withPermission(this::scan)));
         LinearLayout advanced=column();advanced.setVisibility(View.GONE);deviceInput=field(advanced,"Recorder address",settings.device(),false);bindingInput=field(advanced,hasBinding()?"Binding key saved · leave blank to keep it":"Binding key","",true);advanced.addView(button("Save recorder",()->withPermission(()->saveRecorder(deviceInput.getText().toString().trim().toUpperCase(Locale.US),bindingInput.getText().toString().trim()))));Button details=button("Device details",()->{advanced.setVisibility(advanced.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);});details.setBackgroundColor(Color.TRANSPARENT);recorder.addView(details);recorder.addView(advanced);
-        Switch fast=new Switch(this);fast.setText("Prefer Wi-Fi downloads");fast.setTextSize(15);fast.setTextColor(ink);fast.setMinHeight(dp(56));fast.setChecked(settings.preferWifi());fast.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent,0xff999faa}));fast.setOnCheckedChangeListener((v,on)->{settings.preferWifi(on);if(on)permission();});recorder.addView(fast);recorder.addView(text("Falls back to Bluetooth if Wi-Fi is unavailable. On this phone, Tailscale can block Wi-Fi downloads; uploads still use Tailscale.",13,muted));
+        Switch fast=new Switch(this);fast.setText("Prefer Wi-Fi downloads");fast.setTextSize(15);fast.setTextColor(ink);fast.setMinHeight(dp(56));fast.setChecked(settings.preferWifi());fast.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent,0xff999faa}));fast.setOnCheckedChangeListener((v,on)->{settings.preferWifi(on);if(on)permission();});recorder.addView(fast);recorder.addView(text("Falls back to Bluetooth if Wi-Fi is unavailable. Some VPNs can interrupt the direct connection to Pocket.",13,muted));
 
-        LinearLayout agent=card();agentSection=agent;title(agent,"Legacy audio upload",19);Destination d=store.destination(settings.destinationId());if(d!=null)agent.addView(text("Sending to "+d.name,15,ink));
+        LinearLayout agent=card();title(agent,"Legacy audio upload",19);Destination d=store.destination(settings.destinationId());if(d!=null)agent.addView(text("Sending to "+d.name,15,ink));
         LinearLayout form=column();form.setVisibility(View.GONE);nameInput=field(form,"Agent name",draftName!=null?draftName:d==null?"":d.name,false);urlInput=field(form,"Service address",draftUrl!=null?draftUrl:d==null?"":d.url,false);urlInput.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);urlInput.setHint("https://your-agent.example.ts.net");tokenInput=field(form,d==null?"Upload token":"Upload token · blank keeps the saved token",draftToken==null?"":draftToken,true);form.addView(text("Connect Tailscale to reach your agent. We’ll check the connection before saving.",13,muted));Button save=button("Connect agent",()->saveDestination(d));primary(save);form.addView(save);agentFeedback=text("",13,muted);agentFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);form.addView(agentFeedback);{agent.addView(button(d==null?"Set up legacy upload":"Edit destination",()->form.setVisibility(form.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)));form.addView(text("Existing uploads keep their destination until you choose where they should go.",13,muted));}agent.addView(form);
         Switch location = new Switch(this);
         location.setText("Share approximate recording location with agent");
@@ -288,7 +402,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Connect this Pocket")
             .setMessage("For a new, unpaired recorder, create a private binding key on this phone. For a previously paired recorder, use its existing key.")
             .setPositiveButton("Pair new Pocket",(dialog,which)->engine.enroll(address,error->runOnUiThread(()->{
-                if(error==null){toast("Pocket paired");settingsScreen=false;deliveredScreen=false;render();}
+                if(error==null){toast("Pocket paired");settingsScreen=false;libraryScreen=false;phoneSource=false;getPreferences(MODE_PRIVATE).edit().putBoolean("phone_source",false).apply();render();}
                 else toast("Pairing failed: "+error);
             })))
             .setNeutralButton("Use existing key",(dialog,which)->{

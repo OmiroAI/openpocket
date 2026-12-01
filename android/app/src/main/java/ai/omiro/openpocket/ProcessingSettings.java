@@ -1,6 +1,7 @@
 package ai.omiro.openpocket;
 
 import android.app.AlertDialog;
+import android.database.Cursor;
 import android.text.InputFilter;
 import android.view.View;
 import android.widget.*;
@@ -181,7 +182,7 @@ final class ProcessingSettings {
             EditText name = activity.field(form,"Provider name",choice==null ? (local?"On this phone":"Whisper API") : choice.name(),false);
             var catalog = WhisperModels.load(activity);
             Spinner variant = local ? select(form,"Speech model",catalog.variants,catalog.selection(old.optString("model"))) : null;
-            Spinner processor = local ? select(form,"Run on",List.of("CPU · recommended","GPU · Vulkan"),old.optBoolean("gpu")?1:0) : null;
+            Spinner processor = local ? select(form,"Run on",List.of("CPU · recommended","GPU when available · Vulkan"),old.optBoolean("gpu")?1:0) : null;
             EditText url = local ? null : activity.field(form,"Transcription endpoint",old.optString("whisperUrl"),false);
             if (url!=null) url.setHint("https://example.org/v1/audio/transcriptions");
             EditText model = local ? null : activity.field(form,"API model",old.optString("remoteModel",old.optString("model","whisper-1")),false);
