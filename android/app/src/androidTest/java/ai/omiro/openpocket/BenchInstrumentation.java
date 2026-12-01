@@ -18,6 +18,7 @@ public class BenchInstrumentation extends Instrumentation {
     @Override public void onStart(){Bundle result=new Bundle();try{
         Context context=getTargetContext();
         if("standalone".equals(args.getString("mode"))){standalone(context);result.putString("stream","PASS: local transcript committed by background worker");}
+        else if("providers".equals(args.getString("mode"))){providers(context);result.putString("stream","PASS: upgrade, provider defaults, spelling hints and queued job isolation");}
         else if("agent".equals(args.getString("mode"))){agent(context,result);}
         else if("wifi".equals(args.getString("mode"))){wifi(context,result);}
         else if("provision".equals(args.getString("mode"))){provision(context);result.putString("stream","PASS: binding key saved encrypted, read back, and staging file removed\n");}
@@ -26,6 +27,46 @@ public class BenchInstrumentation extends Instrumentation {
         finish(-1,result);
     }catch(Throwable e){result.putString("stream","FAIL: "+e.getClass().getSimpleName()+" "+safe(e)+"\n");finish(0,result);}}
     private String safe(Throwable e){if(e instanceof AssertionError)return e.getMessage();if(e instanceof AgentApi.Failure)return e.getMessage();return "Inspect app behavior; private configuration withheld";}
+    private void providers(Context context) throws Exception {
+        String database = "providers-" + UUID.randomUUID() + ".db";
+        var secrets = new SecureStore(context);
+        String legacyId = UUID.randomUUID().toString();
+        JSONObject legacy = new JSONObject().put("local",false).put("model","whisper-1")
+            .put("agent","Generic webhook").put("agentUrl","https://agent.example/transcript")
+            .put("whisperUrl","https://voice.example/transcribe");
+        secrets.put("processing:"+legacyId,legacy.toString());
+        try {
+            try (Store before = new Store(context,database)) {
+                var db = before.getWritableDatabase();
+                check(new ProviderBook(context,before).needsSetup(),"Fresh install skipped setup");
+                db.execSQL("DROP TABLE providers");
+                db.execSQL("DROP TABLE provider_settings");
+                db.execSQL("INSERT INTO processing_config VALUES(1,?)",new Object[]{legacyId});
+                db.execSQL("INSERT INTO processing(id,profile) VALUES('existing',?)",new Object[]{legacyId});
+                db.setVersion(4);
+            }
+            try (Store store = new Store(context,database)) {
+                ProviderBook book = new ProviderBook(context,store);
+                check(!book.needsSetup() && book.choices().get(0).active(),"Upgrade lost default");
+                var api = book.choices().get(0);
+                JSONObject phone = new JSONObject().put("name","Offline").put("local",true).put("model","base-q5_1");
+                book.save(null,phone,false);
+                check(legacyId.equals(store.processingProfile()),"Adding a provider changed the default");
+                book.select(book.choices().get(1),true);
+                book.saveOptions(book.options().put("phrases","Lake Wānaka"));
+                JSONObject snapshot = new JSONObject(secrets.get("processing:"+store.processingProfile()));
+                check(snapshot.getBoolean("local") && "Lake Wānaka".equals(snapshot.getString("phrases"))
+                    && "Generic webhook".equals(snapshot.getString("agent")),"Default snapshot missing options");
+                book.remove(api.id());
+                check(legacyId.equals(android.database.DatabaseUtils.stringForQuery(store.getReadableDatabase(),
+                    "SELECT profile FROM processing WHERE id='existing'",null)),"Queued job moved");
+                check(new JSONObject(secrets.get("processing:"+legacyId)).getString("whisperUrl").equals(legacy.getString("whisperUrl")),
+                    "Old provider unavailable");
+                book.pause();
+                check(store.processingProfile()==null && book.choices().size()==1 && book.choices().get(0).active(),"Pause discarded saved providers");
+            }
+        } finally { context.deleteDatabase(database); }
+    }
     private void standalone(Context context)throws Exception{
         check(context.getPackageName().endsWith(".standalonebench"),"Use an isolated benchmark installation");
         boolean remote=args.containsKey("fixturePort");
@@ -33,7 +74,7 @@ public class BenchInstrumentation extends Instrumentation {
         int port=Integer.parseInt(args.getString("fixturePort","0"));
         String fixture="http://127.0.0.1:"+port;
         new SecureStore(context).put("processing:"+key,new JSONObject().put("local",!remote)
-            .put("model","base-q5_1").put("agent",remote?"Hermes":"None")
+            .put("gpu",args.containsKey("gpu")).put("phrases","Lake Wānaka").put("model","base-q5_1").put("agent",remote?"Hermes":"None")
             .put("whisperUrl",fixture+"/whisper").put("agentUrl",fixture+"/agent").put("agentToken","fixture-secret").toString());
         try(Store store=new Store(context)){
             store.getWritableDatabase().execSQL("INSERT OR REPLACE INTO processing_config VALUES(1,?)",new Object[]{key});

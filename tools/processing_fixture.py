@@ -14,6 +14,7 @@ class Receiver(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         if self.path == "/whisper":
             assert b"RIFF" in body and b"audio/wav" in body and b'name="model"' in body
+            assert 'name="prompt"\r\n\r\nLake Wānaka\r\n'.encode() in body
             Receiver.transcriptions += 1
             self.send_response(200)
             self.end_headers()
