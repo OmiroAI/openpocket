@@ -22,13 +22,13 @@ The [30-second LiteRT INT8 export](https://huggingface.co/litert-community/whisp
 
 For a narrower test, run the original encoder through the input to its second convolution on the public JFK fixture. Rebuild that convolution using the export's weights, bias and stride, calibrate INT8 activations on that input, and replay the same quantized tensor on both processors. With one warmup and five timed runs, median latency was 51.02 ms with four CPU threads using XNNPACK and 6.35 ms with the TPU. The delegate executed the single operation in full. All 1,920,000 output bytes matched. TPU session initialization took 481 ms versus 20 ms on CPU.
 
-With a persistent session and 120 non-overlapping 30-second windows, the measured difference for this one layer sums to about 5.4 seconds per hour of input before setup and handoff costs. The Android app uses the CPU model. A subsequent experimental runner exercised the hybrid path through full transcripts, as described below.
+With a persistent session and 120 non-overlapping 30-second windows, the measured difference for this one layer sums to about 5.4 seconds per hour of input before setup and handoff costs. The Android app defaults to CPU. A subsequent experimental runner exercised the hybrid path through full transcripts, as described below.
 
 ## Choosing a model on Pixel 7 and Pixel 9
 
 Only the Pixel 7 Pro has device measurements here. The regular Pixel 7 shares its Tensor G2 and has 8 GB RAM versus the Pro's 12 GB. Start with the same Base CPU model. Thermal limits and available memory still merit a separate sustained test. Pixel 9 uses Tensor G4 and has 12 GB RAM. Base is a conservative starting point and Small is a candidate when accuracy matters more. Chip specifications alone do not establish Whisper speed, battery drain, or support for a particular accelerated graph. [Google Pixel hardware specifications](https://support.google.com/pixelphone/answer/7158570?hl=en)
 
-To compare model choices, select a variant under **Settings → Configure providers**. Base Q5 and Base Q8 allow a comparison at fixed model size in parameters. Their model files occupy 57 and 78 MiB respectively. Selecting a model affects future jobs. The optional remote provider and transcript destination have separate settings.
+To compare model choices, select a variant under **Settings → Transcription → Edit**. Base Q5 and Base Q8 allow a comparison at fixed model size in parameters. Their model files occupy 57 and 78 MiB respectively. Selecting a model affects future jobs. The optional remote provider and transcript destination have separate settings.
 
 ## Sustained transcription on Pixel 7 Pro
 

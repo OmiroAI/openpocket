@@ -1,6 +1,12 @@
 # Open Pocket interaction and visual design
 
-## Direction
+## Current Android workflow
+
+The recording prototype is implemented with native Views. **Record** puts a Pocket / This phone selector above one microphone action and shows the latest recording below. Active recordings expose Pause or Resume and Stop and save. Pocket commands wait for the recorder's acknowledgement. **Library** opens to all recordings with one-tap filters for Needs attention and Delivered. Transfer and transcription states appear in words. **Settings** puts the default transcription provider first and keeps transcript routing independent.
+
+New installations open a short setup dialog. One tap selects the offline default and starts the verified download. Choosing an API reveals only its address, model and optional key. Maybe later leaves capture available. Existing installations retain their workflow. The visual palette and semantic status colors live in `android/app/src/main/res/values/theme.xml` so another palette can retain the same hierarchy and controls.
+
+## Earlier design iterations
 
 Open Pocket is a quiet utility for people who love the recorder and want their
 own agent. The first interface pass made the branding, outlines and
