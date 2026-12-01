@@ -213,15 +213,24 @@ public class MainActivity extends Activity {
         } catch (RuntimeException error) { toast("Microphone could not change recording state"); }
     }
 
-    private void segment(LinearLayout row, String name, boolean selected, Runnable action) {
+    private Button segment(LinearLayout row, String name, boolean selected, Runnable action) {
         Button button=button(name,action);
         button.setSelected(selected);
         button.setTextSize(13);
         button.setPadding(dp(4),dp(4),dp(4),dp(4));
-        if(selected)primary(button);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
         params.setMargins(dp(2),0,dp(2),0);
         row.addView(button,params);
+        return button;
+    }
+
+    private void sourceOption(LinearLayout row,String name,boolean phone) {
+        boolean selected=phoneSource==phone;
+        Button option=segment(row,name,selected,()->source(phone));
+        if(selected) {
+            option.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.pocket_source_selected)));
+            option.setTypeface(null,Typeface.BOLD);
+        }
     }
 
     private void source(boolean phone) {
@@ -231,11 +240,12 @@ public class MainActivity extends Activity {
     }
 
     private void filter(LinearLayout row,String name,boolean selected,int value) {
-        segment(row,name,selected,()->{
+        Button option=segment(row,name,selected,()->{
             attentionOnly=value==1;
             deliveredOnly=value==2;
             renderRecordings();
         });
+        if(selected)primary(option);
     }
 
     private void pocketControl(PocketBleClient.Control action) {
@@ -256,8 +266,8 @@ public class MainActivity extends Activity {
         boolean active=phoneSource ? phoneMic!=null : engine.recordingActive();
         if(!active && !controlPending) {
             LinearLayout sources=new LinearLayout(this);
-            segment(sources,"Pocket",!phoneSource,()->source(false));
-            segment(sources,"This phone",phoneSource,()->source(true));
+            sourceOption(sources,"Pocket",false);
+            sourceOption(sources,"This phone",true);
             hero.addView(sources,new LinearLayout.LayoutParams(-1,-2));
         }
         if(active) {
