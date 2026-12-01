@@ -52,3 +52,9 @@ To recommend a variant, compare it with the CPU baseline from audio input throug
 Settings offers agent setup steps alongside the destination fields. Grok Bot uses a webhook routine. Automatic Muse delivery requires a compatible HTTPS inbox that Muse can read. Users can also open a recording and select its transcript to paste into Muse chat.
 
 **Agent instructions** apply to newly queued jobs. **Recording context** in Library is an optional note for one recording. Turn on **Review before sending** to hold each finished transcript until the user adds any context and taps **Send to agent** in Details. Automatic sending remains the default. The app keeps local notes editable after delivery and freezes the outgoing note when sending begins, so retries use the original content. Agent payloads omit blank fields and otherwise include `agent_instructions` and `recording_context`. Neither field goes to the transcription provider.
+
+## Proposed local titles and descriptions
+
+Offer an optional model download under **On this phone** to suggest an editable title and a one-sentence description from the finished transcript. Run it after Whisper releases its memory. The original transcript stays available if generation fails. Short recordings with little usable speech should retain the date-based title. Long recordings would need section summaries followed by a final pass.
+
+A first candidate is the 4-bit Gemma 3 1B instruction model. The published LiteRT-LM CPU benchmark reports 529 MB of model weights and 1,009 MB peak resident memory on a Galaxy S24 Ultra. Measure the packaged download, latency, peak memory and factual accuracy on Pixel 7 Pro before shipping it. Compare generated titles with a transcript excerpt, including multilingual speech and long meetings. [Mobile model card and measurements](https://huggingface.co/litert-community/Gemma3-1B-IT)
