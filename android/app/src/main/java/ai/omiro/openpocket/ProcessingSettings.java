@@ -337,6 +337,9 @@ final class ProcessingSettings {
                 +"Use my usual note-taking workflow with the transcript and any recording context I send.")));
             label(steps,"You can edit the workflow in Muse. Enter the bridge address and its key below, then send a test to your chat.");
             break;
+        case "Generic webhook":
+            label(steps,"Enter an HTTPS address that accepts a JSON transcript and recording_id. The receiver can use that ID to recognize retries.");
+            break;
         case "Grok Bot":
             label(steps,"1. Paste this request in your existing bot’s chat. You can edit its workflow before sending.");
             steps.addView(activity.button("Copy routine request",()->copySetup(
@@ -382,8 +385,6 @@ final class ProcessingSettings {
             LinearLayout fields=new LinearLayout(activity);
             fields.setOrientation(LinearLayout.VERTICAL);
             form.addView(fields);
-            Button guide=activity.settingRow("Setup guide",()->AgentSetupGuide.show(activity,(String)agent.getSelectedItem()));
-            fields.addView(guide);
             LinearLayout steps=new LinearLayout(activity);
             steps.setOrientation(LinearLayout.VERTICAL);
             fields.addView(steps);
@@ -406,16 +407,26 @@ final class ProcessingSettings {
                     fields.setVisibility(i==0?View.GONE:View.VISIBLE);
                     boolean isMuse=kind.equals("Muse");
                     boolean guided=isMuse || kind.equals("Hermes") || kind.equals("Grok Bot");
-                    guide.setVisibility(guided?View.GONE:View.VISIBLE);
+                    boolean isHermes=kind.equals("Hermes");
+                    token.setVisibility(isHermes?View.GONE:View.VISIBLE);
+                    keyLabel.setVisibility(token.getVisibility());
                     setupSteps(steps,kind,url,token);
                     testRow.removeAllViews();
                     if(guided){
                         Button test=activity.button("Send test message",()->{});
                         test.setOnClickListener(pressed->testAgent(test,kind,url,token));
                         testRow.addView(test);
+                        if(isHermes){
+                            testRow.setOrientation(LinearLayout.VERTICAL);
+                            Button manual=activity.settingRow("Enter signing secret manually",()->{
+                                token.setVisibility(View.VISIBLE);
+                                keyLabel.setVisibility(View.VISIBLE);
+                                token.requestFocus();
+                            });
+                            testRow.addView(manual);
+                        }
                     }
                     addressLabel.setText(isMuse?"Bridge address":kind.equals("Grok Bot")?"POST to":"Webhook endpoint");
-                    guide.setText(kind+" setup guide");
                     keyLabel.setText(kind.equals("Hermes")?"Signing secret":isMuse?"Bridge key":kind.equals("Grok Bot")?"Routine key":"API key (if required)");
                 }
                 public void onNothingSelected(AdapterView<?> p){}
