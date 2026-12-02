@@ -466,6 +466,14 @@ final class ProcessingSettings {
             });
         } catch(Exception e){activity.toast("Could not read the transcript destination");}
     }
+    private void addSendAction(PopupMenu menu,Recording recording,JSONObject route){
+        String agent=route.optString("agent");
+        action(menu,"Send transcript to "+(ProviderBook.PAIRED_MUSE.equals(agent)?"Muse":agent),()->{
+            try { book.routeExisting(recording.id,route); ProcessingWorker.queueReviewed(activity,recording.id); }
+            catch(Exception e){activity.toast("Unable to queue transcript");}
+        });
+    }
+
     void addRecordingActions(PopupMenu menu,Recording recording){
         if(recording.localPath==null && recording.onPocket && !recording.device.equals("phone")){
             String status=store.processingStatus(recording.id);
@@ -486,29 +494,17 @@ final class ProcessingSettings {
                 });
                 if ("done".equals(c.getString(2)) && !c.getString(0).isBlank()
                         && !"Transcript delivered".equals(store.processingStatus(recording.id))) {
-                    String transcript = c.getString(0);
-                    if (new MuseVault(activity).state().getCredentials()!=null)
-                        action(menu,"Send transcript to Muse", () -> {
-                            if (!store.claimManualSend(recording.id)) return;
-                            activity.refreshScreen();
-                            var app = activity.getApplicationContext();
-                            new Thread(() -> {
-                                boolean sent = false;
-                                try {
-                                    MuseTranscript.send(app,recording.createdIso,transcript,store.title(recording.id)+"\n"+store.recordingContext(recording.id),new ProviderBook(app,store).options().optString("agentInstructions"));
-                                    sent=true;
-                                } catch(Exception ignored) {}
-                                try(Store result=new Store(app)){result.finishManualSend(recording.id,sent);}
-                                ProcessingWorker.updates.postValue(recording.id);
-                            }).start();
-                        });
                     try {
                         var route=book.options();
-                        if (!"None".equals(route.optString("agent","None")))
-                            action(menu,"Send transcript to "+route.optString("agent"),()->{
-                                try { book.routeExisting(recording.id,route); ProcessingWorker.queueReviewed(activity,recording.id); }
-                                catch(Exception e){activity.toast("Unable to queue transcript");}
-                            });
+                        String destination=route.optString("agent","None");
+                        if (!"None".equals(destination))
+                            addSendAction(menu,recording,route);
+                        String identity=MuseTranscript.verifiedIdentity(activity);
+                        if(identity!=null && !ProviderBook.PAIRED_MUSE.equals(destination)){
+                            var muse=new JSONObject().put("agent",ProviderBook.PAIRED_MUSE)
+                                .put("museIdentity",identity).put("agentInstructions",route.optString("agentInstructions"));
+                            addSendAction(menu,recording,muse);
+                        }
                     } catch(Exception e){activity.toast("Unable to read agent settings");}
                 }
             } else if(recording.localPath!=null){

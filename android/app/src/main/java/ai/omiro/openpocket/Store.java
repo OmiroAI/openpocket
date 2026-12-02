@@ -124,10 +124,6 @@ final class Store extends SQLiteOpenHelper {
             return c.moveToFirst()?c.getString(0):null;
         }
     }
-    boolean claimManualSend(String id){
-        ContentValues v=new ContentValues();v.put("stage","manual_send");
-        return getWritableDatabase().update("processing",v,"id=? AND stage='done' AND coalesce(progress,'')!='Transcript delivered'",new String[]{id})==1;
-    }
     void finishManualSend(String id,boolean sent){
         getWritableDatabase().execSQL("UPDATE processing SET stage='done',progress=? WHERE id=? AND stage='manual_send'",new Object[]{sent?"Transcript delivered":"Delivery uncertain · check Muse",id});
     }
