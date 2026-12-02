@@ -143,10 +143,6 @@ final class ProcessingSettings {
                 .setTitle("Where should audio be transcribed?").setItems(new String[]{"On this phone","Whisper API"},
                 (d,i) -> edit(null,i==0,false)).show()));
             card.addView(activity.settingRow("Names and common phrases", this::phrases));
-            card.addView(activity.settingRow("Send transcripts · " + book.options().optString("agent","None"), this::routing));
-            card.addView(activity.settingRow("Connect Muse", () -> activity.startActivity(
-                new android.content.Intent(activity, MusePairActivity.class))));
-            card.addView(activity.settingRow("Agent instructions", this::agentInstructions));
             for (ProviderBook.Choice choice : choices) if (choice.active()) {
                 Switch automatic = new Switch(activity);
                 automatic.setText("Transcribe new recordings");
@@ -377,13 +373,23 @@ final class ProcessingSettings {
         }).start();
     }
 
-    private void routing() {
+    void agents(LinearLayout card) {
+        String status = MusePairActivity.connectionLabel(activity);
+        card.addView(activity.settingRow("Muse · " + status, () -> activity.startActivity(
+            new android.content.Intent(activity, MusePairActivity.class))));
+        for (String kind : List.of("Hermes", "Grok Bot", "Generic webhook"))
+            card.addView(activity.settingRow(kind, () -> routing(kind)));
+        card.addView(activity.settingRow("Transcript destination", () -> routing(null)));
+        card.addView(activity.settingRow("Agent instructions", this::agentInstructions));
+    }
+
+    private void routing(String initial) {
         try {
             JSONObject options=book.options();
             LinearLayout form=form();
             label(form,"Keep transcripts here, or send the finished text to your agent.");
             List<String> agents=List.of("None","Hermes","Grok Bot","Muse","Generic webhook");
-            Spinner agent=select(form,"Destination",agents,agents.indexOf(options.optString("agent")));
+            Spinner agent=select(form,"Destination",agents,agents.indexOf(initial == null ? options.optString("agent") : initial));
             LinearLayout fields=new LinearLayout(activity);
             fields.setOrientation(LinearLayout.VERTICAL);
             form.addView(fields);

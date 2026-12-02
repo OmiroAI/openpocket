@@ -51,7 +51,11 @@ class MusePairService : Service() {
         scope.launch {
             val send = intent?.action == SEND
             val result = try {
-                if (send) sendMessage() else pair()
+                if (!send) pair()
+                val reply = sendMessage()
+                if (reply == "Your Muse replied to the test.")
+                    getSharedPreferences("muse-pair-screen", MODE_PRIVATE).edit().putBoolean("verified", true).apply()
+                reply
             } catch (cancelled: CancellationException) {
                 currentCoroutineContext().ensureActive()
                 if (send) "Timed out. Check your Muse conversation before retrying." else "Pairing interrupted. Reopen the helper and retry."
@@ -74,7 +78,7 @@ class MusePairService : Service() {
         val id = initial.identity.takeIf { it.valid } ?: Identity.new().also { vault.save(State(identity = it)) }
         val listener = LocalServerSocket("ai.omiro.musepair.relay")
         server = listener
-        status("Open the desktop helper. Approve " + id.bleName + " in Muse.")
+        status("Pair a new device in Muse. Select " + id.bleName + " in Muse.")
         // ADB terminates the local connection as shell (or root on an emulator).
         var socket = listener.accept()
         while (socket.peerCredentials.uid !in setOf(0, 2000)) {
@@ -149,7 +153,7 @@ class MusePairService : Service() {
         val client = Client(Config(store = vault, displayName = "Open Pocket", version = "0.1",
             sdkToken = vault.read("sdk").orEmpty(), http = http,
             onState = { if (it.phase == Phase.Online) ready.complete(Unit) }))
-        status("Connecting to your Muse…")
+        status("Verifying your Muse connection…")
         val link = launch { client.run() }
         try {
             withTimeout(60_000) { ready.await() }

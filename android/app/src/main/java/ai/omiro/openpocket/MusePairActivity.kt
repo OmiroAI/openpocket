@@ -12,6 +12,19 @@ import android.view.WindowManager
 import android.widget.*
 
 class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListener {
+    companion object {
+        @JvmStatic fun connectionLabel(context: android.content.Context): String {
+            val prefs = context.getSharedPreferences("muse-pair-screen", MODE_PRIVATE)
+            return when {
+                MuseVault(context).state().credentials == null -> "Not paired"
+                prefs.getBoolean("verified", false) || prefs.getString("status", "") == "Your Muse replied to the test." -> "Paired and verified"
+                else -> "Paired · verification pending"
+            }
+        }
+    }
+    private lateinit var helper: Button
+    private lateinit var openMuse: Button
+    private lateinit var disconnect: Button
     private val vault by lazy { MuseVault(this) }
     private val state by lazy { getSharedPreferences("muse-pair-screen", MODE_PRIVATE) }
     private lateinit var token: EditText
@@ -56,7 +69,31 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
             setOnClickListener { stopService(Intent(this@MusePairActivity, MusePairService::class.java)) }
         }
         status = TextView(this).apply { textSize = 16f; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        listOf(instructions, portal, token, paste, start, cancel, status).forEach { content.addView(it) }
+        val back = Button(this).apply { text = "‹  Back to settings"; setOnClickListener { finish() } }
+        openMuse = Button(this).apply {
+            text = "Open Muse to pair a device"
+            setOnClickListener {
+                val intent = packageManager.getLaunchIntentForPackage("com.facebook.aura")
+                if (intent != null) startActivity(intent) else Toast.makeText(context, "Open the official Muse app", Toast.LENGTH_LONG).show()
+            }
+        }
+        helper = Button(this).apply {
+            text = "Get Muse Pair for your computer"
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/OmiroAI/muse-pair/pull/1"))) }
+        }
+        disconnect = Button(this).apply {
+            text = "Disconnect"
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MusePairActivity).setTitle("Disconnect Muse?")
+                    .setMessage("Open Pocket will forget this connection. You can also remove the gadget in Muse’s device settings.")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Disconnect") { _, _ ->
+                        vault.disconnect()
+                        state.edit().clear().apply()
+                        render()
+                    }.show()
+            }
+        }
+        listOf(back, instructions, token, paste, start, portal, status, openMuse, helper, cancel, disconnect).forEach { content.addView(it) }
         setContentView(ScrollView(this).apply {
             addView(content)
             setOnApplyWindowInsetsListener { view, insets ->
@@ -98,12 +135,18 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
     private fun render() {
         val paired = vault.state().credentials != null
         val active = MusePairService.active
-        instructions.text = if (paired) "Connected to your Muse. You can disconnect the desktop." else
-            "Copy your personal Gadget SDK token from the Muse portal. Paste it here and start pairing. Connect to Muse Pair on your computer, then approve the matching gadget in Muse."
+        instructions.text = when {
+            paired -> "Muse · " + connectionLabel(this)
+            active -> "Start Muse Pair on your nearby computer. In Muse, choose Devices → Add a device and approve the matching name. Open Pocket will check the connection automatically."
+            else -> "Connect your personal Muse. Enter your Gadget SDK token to begin."
+        }
+        helper.visibility = if (active && !paired) View.VISIBLE else View.GONE
+        openMuse.visibility = helper.visibility
+        disconnect.visibility = if (paired && !active) View.VISIBLE else View.GONE
         token.visibility = if (paired || active) View.GONE else View.VISIBLE
         portal.visibility = token.visibility
         paste.visibility = token.visibility
-        start.text = if (paired) "Send test message" else "Start pairing"
+        start.text = if (paired) "Check connection" else "Continue"
         start.isEnabled = !active
         cancel.visibility = if (active) View.VISIBLE else View.GONE
         status.text = state.getString("status", "")

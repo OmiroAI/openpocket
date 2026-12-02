@@ -22,6 +22,8 @@ The bridge passes the transcript and recording metadata through the SDK service�
 
 ## Pair directly from Open Pocket (development build)
 
-In **Settings → Connect Muse**, open the Muse Gadgets portal on the phone and copy your personal Gadget SDK token. Return to Open Pocket, select **Paste SDK token**, then **Start pairing**. On a trusted nearby computer, run Muse Pair and connect the phone. In the official Muse app approve the exact gadget shown by the helper and choose your current connection. After Open Pocket shows **Paired**, close the helper and tap **Send test message**. Open Pocket checks the reply for the code it generated for this send. The desktop CLI accepts `--cli --json` and reports whether the phone confirmed receipt of the grant. [Muse Pair](https://github.com/OmiroAI/muse-pair)
+Open **Settings → Agents → Muse**, enter your personal Gadget SDK token, and choose **Continue**. Open Pocket shows the gadget name, an action to open Muse, and a link to the desktop helper. Approve the matching device in Muse. Open Pocket then sends a synthetic connection check and validates the unique reply automatically.
 
-This flow was verified on a Pixel with a Linux helper. Direct pairing and test messaging leave your recording routes intact.
+Return to **Agents** to see the connection status. **Check connection** repeats the test. **Disconnect** forgets the credentials on this phone after confirmation. To revoke the gadget in Muse, remove it in Muse’s device settings. Pairing does not change the transcript destination.
+
+[Muse Pair desktop helper](https://github.com/OmiroAI/muse-pair)
