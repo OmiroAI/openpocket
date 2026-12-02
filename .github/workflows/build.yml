@@ -23,8 +23,10 @@ jobs:
           mkdir apk
           cp android/app/build/outputs/apk/debug/app-debug.apk apk/open-pocket-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 apk/open-pocket-debug.apk
-          unzip -p apk/open-pocket-debug.apk lib/arm64-v8a/libpocket_whisper.so > "$RUNNER_TEMP/whisper.so"
-          readelf -lW "$RUNNER_TEMP/whisper.so" | python3 -c 'import sys; loads=[int(line.split()[-1],16) for line in sys.stdin if line.strip().startswith("LOAD ")]; assert loads and min(loads)>=16384'
+          for library in pocket_whisper pocket_gemma; do
+            unzip -p apk/open-pocket-debug.apk "lib/arm64-v8a/lib$library.so" > "$RUNNER_TEMP/$library.so"
+            readelf -lW "$RUNNER_TEMP/$library.so" | python3 -c 'import sys; loads=[int(line.split()[-1],16) for line in sys.stdin if line.strip().startswith("LOAD ")]; assert loads and min(loads)>=16384'
+          done
           (cd apk && sha256sum open-pocket-debug.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:

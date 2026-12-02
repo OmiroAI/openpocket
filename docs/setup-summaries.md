@@ -4,12 +4,19 @@ The first-run guide asks how to summarize finished transcripts after the transcr
 
 | Choice | Where the transcript goes |
 | --- | --- |
-| On-device excerpts (default) | Open Pocket selects representative sentences on the phone. Works offline. |
+| Gemma 3 · on this phone | Downloads Gemma 3 1B IT (Q4_K_M, 769 MiB) once. Generates the title, category and description locally, including offline. |
+| On-device excerpts (default until you choose a provider) | Open Pocket selects representative sentences on the phone. Works offline. |
 | Codex | A private HTTPS bridge runs the Codex CLI using the host’s signed-in account. |
 | OpenAI-compatible API | A hosted or self-hosted server generates the summary with the chat model you specify. |
 | Off | New transcripts have no automatic summary. |
 
-Summarization and agent delivery can run independently. Choosing a remote provider applies to transcripts that finish afterward. Old recordings can be summarized individually from **⋮ → Generate AI summary**. Jobs already queued keep their provider and credentials. The app sends transcript text to the summary provider. AI providers generate a short topic title, a category (meeting, discussion, or note), and a one-sentence description of the whole recording. Open Pocket uses the generated title unless you have entered a name yourself. Capture time stays visible. The on-device excerpts option has no generative model. Open the recording to read it, or use **⋮ → Share summary**. For a failed request, check the URL, model and access key, then select **Retry AI summary**. Longer transcripts are summarized in sections before a final pass.
+Summarization and agent delivery can run independently. Choosing a remote provider applies to transcripts that finish afterward. Old recordings can be summarized individually from **⋮ → Generate AI summary**. Jobs already queued keep their provider and credentials. Remote providers receive transcript text. Gemma processes it in app-private memory. AI providers generate a short topic title, a category (meeting, discussion, or note), and a one-sentence description of the whole recording. Open Pocket uses the generated title unless you have entered a name yourself. Capture time stays visible. The on-device excerpts option has no generative model. Open the recording to read it, or use **⋮ → Share summary**. For a failed request, check the URL, model and access key, then select **Retry AI summary**. Longer transcripts are summarized in sections before a final pass.
+
+## Gemma 3 on this phone
+
+Select **Gemma 3 · on this phone** in the guide or in **Settings → Summaries → Provider**. The provider row shows download progress and when the model is ready offline. Open Pocket checks the pinned file size and SHA-256 before using it. Captured recordings keep their original date, time and any manually entered name. For earlier completed transcripts, choose **Generate AI summary** from the recording menu.
+
+[Gemma 3 1B IT model card and usage terms](https://huggingface.co/google/gemma-3-1b-it) · [Quantized model download](https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF/tree/f9c28bcd85737ffc5aef028638d3341d49869c27)
 
 ## OpenAI-compatible server
 
@@ -27,7 +34,7 @@ The bridge listens on loopback port 8779 by default. Set `SUMMARY_PORT` to selec
 
 ### Small open-weight models
 
-For an OpenAI-compatible inference server, Qwen3-1.7B at Q4_K_M is a candidate for generating recording metadata. Use a non-thinking chat template and deterministic decoding for this short task. A limited Pixel 7 Pro CPU trial produced the expected categories for a voice note about a schedule, an informal exchange, a working meeting, and a personal idea. It used a model file of about 1.03 GiB. The runtime was installed separately for testing.
+For an OpenAI-compatible inference server, Qwen3-1.7B at Q4_K_M is a candidate for generating recording metadata. Use a non-thinking chat template and deterministic decoding for this short task. A limited Pixel 7 Pro CPU trial produced the expected categories for a voice note about a schedule, an informal exchange, a working meeting, and a personal idea. It used a model file of about 1.03 GiB. The comparison used a separately installed benchmark runtime.
 
 LiquidAI’s 350M extraction model is smaller (about 219 MiB at Q4_K_M) and specializes in structured extraction. In the same schedule-note test it repeatedly chose one mentioned event as the subject. A JSON schema constrained the fields but did not correct the interpretation. The 350M instruction model also changed its category when the prompt examples changed. These tests cover a small English sample. Check other languages, noisy transcripts and long recordings before choosing a default.
 

@@ -166,23 +166,27 @@ final class ProcessingSettings {
             String summaryKind=!new AppSettings(activity).summaries()?"Off":revision==null?SummaryWorker.LOCAL:
                 new JSONObject(new SecureStore(activity).get("summary:"+revision)).getString("kind");
             card.addView(activity.settingRow("Provider · "+summaryKind,this::summarySetup));
+            if(Gemma.NAME.equals(summaryKind))modelStatus(card,Gemma.ID);
         }catch(Exception e){label(card,"Saved summary settings could not be read.");}
     }
 
     private void modelStatus(LinearLayout card, String id) throws Exception {
-        var model = WhisperModels.load(activity).require(id);
+        boolean gemma=Gemma.ID.equals(id);
+        var model=gemma?null:WhisperModels.load(activity).require(id);
+        long bytes=gemma?Gemma.BYTES:model.bytes;
+        String modelLabel=gemma?"Gemma 3 1B · 769 MiB":model.toString();
         Button status = activity.button("", () -> ModelDownloadWorker.enqueue(activity, id));
         card.addView(status);
         LiveData<List<WorkInfo>> work = WorkManager.getInstance(activity).getWorkInfosForUniqueWorkLiveData("download:"+id);
         Observer<List<WorkInfo>> update = list -> {
-            boolean ready = new File(activity.getFilesDir(),id+".bin").length()==model.bytes;
+            boolean ready = new File(activity.getFilesDir(),id+".bin").length()==bytes;
             WorkInfo info = list == null || list.isEmpty() ? null : list.get(0);
             if (list!=null) for (WorkInfo entry : list) if (!entry.getState().isFinished()) info=entry;
             boolean queued = info!=null && !info.getState().isFinished();
             String text = ready ? "Ready offline" : queued ? (info.getState()==WorkInfo.State.RUNNING ?
                 "Downloading · "+info.getProgress().getInt("percent",0)+"%" : "Waiting for download") :
                 info!=null && info.getState()==WorkInfo.State.FAILED ? "Retry download" : "Download model";
-            status.setText(text+" · "+model);
+            status.setText(text+" · "+modelLabel);
             status.setEnabled(!ready && !queued);
             if (ready || queued) status.setBackgroundColor(android.graphics.Color.TRANSPARENT);
             status.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
@@ -252,13 +256,20 @@ final class ProcessingSettings {
 
     private void summarySetup(){
         LinearLayout form=form();
-        label(form,"Keep excerpts on this phone, or let a model summarize finished transcripts. You can change this later in Settings.");
+        label(form,"Gemma creates titles, categories and descriptions on this phone after a one-time 769 MiB download.");
         AlertDialog picker=new AlertDialog.Builder(activity).setTitle("Set up summaries").setView(form)
             .setNegativeButton("Close",null).create();
-        for(String kind:List.of(SummaryWorker.LOCAL,SummaryWorker.CODEX,SummaryWorker.API,"Off")){
+        for(String kind:List.of(Gemma.NAME,SummaryWorker.LOCAL,SummaryWorker.CODEX,SummaryWorker.API,"Off")){
             form.addView(activity.button(kind,()->{
                 picker.dismiss();
-                if(kind.equals(SummaryWorker.LOCAL) || kind.equals("Off")){
+                if(kind.equals(Gemma.NAME)){
+                    try{
+                        SummaryWorker.configure(activity,store,new JSONObject().put("kind",Gemma.NAME));
+                        new AppSettings(activity).summaries(true);
+                        ModelDownloadWorker.enqueue(activity,Gemma.ID);
+                        activity.refreshScreen();
+                    }catch(Exception e){activity.toast("Could not select Gemma");}
+                }else if(kind.equals(SummaryWorker.LOCAL) || kind.equals("Off")){
                     try{SummaryWorker.configure(activity,store,null);new AppSettings(activity).summaries(!kind.equals("Off"));activity.refreshScreen();}
                     catch(Exception e){activity.toast("Could not save summary preference");}
                 }else remoteSummary(kind);
