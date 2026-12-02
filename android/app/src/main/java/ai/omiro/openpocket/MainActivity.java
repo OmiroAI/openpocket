@@ -414,9 +414,14 @@ public class MainActivity extends Activity {
             pause.setEnabled(!controlPending);stop.setEnabled(!controlPending);
             LinearLayout actions=new LinearLayout(this);
             if(phoneSource){
-                tileAction(actions,R.drawable.ic_trash,"Discard recording",v->confirmDiscardPhone());
+                Button discard=button("Discard",this::confirmDiscardPhone);
+                discard.setContentDescription("Discard recording");
+                captureIcon(discard,R.drawable.ic_trash,false);
+                LinearLayout.LayoutParams discardLayout=new LinearLayout.LayoutParams(0,-2,1);
+                discardLayout.setMarginEnd(dp(8));
+                actions.addView(discard,discardLayout);
                 actions.setGravity(Gravity.CENTER_VERTICAL);
-                captureIcon(pause,paused?R.drawable.ic_play:R.drawable.ic_pause,false);
+                captureIcon(pause,paused?R.drawable.ic_record_dot:R.drawable.ic_pause,false);
                 captureIcon(stop,R.drawable.ic_stop,true);
             }
             actions.addView(pause,new LinearLayout.LayoutParams(0,-2,1));
