@@ -157,13 +157,7 @@ public class MainActivity extends Activity {
             connection.addView(check);
         }
         title(content,"Recent recordings",19);
-        int end=Math.min(5,records.size());
-        if(end<records.size()){
-            DateFormat day=DateFormat.getDateInstance(DateFormat.MEDIUM);
-            String lastDay=day.format(new Date(records.get(end-1).createdAt));
-            while(end<records.size() && lastDay.equals(day.format(new Date(records.get(end).createdAt))))end++;
-            records.subList(end,records.size()).clear();
-        }
+        records=store.recentRecordings(System.currentTimeMillis());
         } else {
             LinearLayout filters=new LinearLayout(this);
             filter(filters,"All",!attentionOnly && !deliveredOnly,0);
@@ -179,7 +173,7 @@ public class MainActivity extends Activity {
         }
         if(records.isEmpty()){
             LinearLayout empty=card();
-            title(empty,attentionOnly && libraryScreen?"All caught up":deliveredOnly && libraryScreen?"No deliveries yet":"No recordings yet",18);
+            title(empty,attentionOnly && libraryScreen?"All caught up":deliveredOnly && libraryScreen?"No deliveries yet":libraryScreen?"No recordings yet":"No recent recordings",18);
             empty.addView(text(libraryScreen && (attentionOnly || deliveredOnly)?"Recordings with this status appear here.":
                 "Record on this phone or connect your Pocket. Your recordings and transcripts appear here.",14,muted));
         }
@@ -469,6 +463,11 @@ public class MainActivity extends Activity {
         if(r.localPath!=null)return "Saved on phone";
         if(r.state.equals("delivered"))return "Local audio removed";
         return r.state.equals("failed")?"Download failed · Pocket → phone":label(r.state);
+    }
+    void syncRequestedRecording(){
+        withPermission(engine::syncNow);
+        toast("Queued. Connect the original Pocket to download the audio.");
+        refreshScreen();
     }
     private void readTranscript(Recording recording,String name,String captured){
         LinearLayout body=column();body.setPadding(dp(24),dp(12),dp(24),dp(24));

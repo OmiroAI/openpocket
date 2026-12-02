@@ -462,6 +462,14 @@ final class ProcessingSettings {
         } catch(Exception e){activity.toast("Could not read the transcript destination");}
     }
     void addRecordingActions(PopupMenu menu,Recording recording){
+        if(recording.localPath==null && recording.onPocket && !recording.device.equals("phone")){
+            String status=store.processingStatus(recording.id);
+            if(status==null || !recording.state.equals("pending") && !recording.state.equals("downloading"))
+                action(menu,"Download and transcribe",()->{
+                    try{book.restoreForTranscription(recording);activity.syncRequestedRecording();}
+                    catch(Exception e){activity.toast("Choose a default transcription provider in Settings.");}
+                });
+        }
         try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,error,stage FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()){
 

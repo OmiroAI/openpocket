@@ -86,6 +86,18 @@ final class ProviderBook {
         store.getWritableDatabase().execSQL("UPDATE processing SET stage='route', profile=?,route_context=(SELECT trim(title || char(10) || agent_context) FROM recordings WHERE recordings.id=processing.id) WHERE id=? AND stage='done' AND coalesce(progress,'')!='Transcript delivered'",new Object[]{snapshot(route),id});
     }
 
+    void restoreForTranscription(Recording recording) throws Exception {
+        Choice provider=choices().stream().filter(Choice::active).findFirst().orElseThrow();
+        String profile=jobSnapshot(provider.config(),options().put("agent","None"));
+        SQLiteDatabase db=store.getWritableDatabase();
+        db.beginTransaction();
+        try{
+            db.execSQL("INSERT OR IGNORE INTO processing(id,profile) VALUES(?,?)",new Object[]{recording.id,profile});
+            db.execSQL("UPDATE processing SET stage='transcribe',profile=?,rerun_draft='',chunks=0,error=NULL,progress=NULL WHERE id=? AND stage IN ('done','review','audio_removed')",new Object[]{profile,recording.id});
+            db.execSQL("UPDATE recordings SET state='pending',error=NULL WHERE id=? AND on_pocket=1 AND local_path IS NULL",new Object[]{recording.id});
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
     void enroll(String recording, Choice choice) throws Exception {
         store.getWritableDatabase().execSQL("INSERT OR IGNORE INTO processing(id,profile) VALUES(?,?)",
             new Object[]{recording,jobSnapshot(choice.config(),options())});
