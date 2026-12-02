@@ -59,7 +59,7 @@ final class ProcessingHttp {
         String instructions=config.optString("agentInstructions");
         if(!instructions.isBlank()) body.put("agent_instructions",instructions);
         if(!context.isBlank()) body.put("recording_context",context);
-        post(config,body,false);
+        post(config,body);
     }
 
     static void testAgent(String kind,String url,String token) throws Exception {
@@ -70,10 +70,10 @@ final class ProcessingHttp {
             .put("created_at",java.time.Instant.now().toString()).put("duration_seconds",0)
             .put("transcript","Open Pocket connection test. Please acknowledge receipt.")
             .put("agent_instructions","This is a setup check. Skip creating notes or tasks.");
-        post(config,sample,true);
+        post(config,sample);
     }
 
-    private static void post(JSONObject config,JSONObject body,boolean testing) throws Exception {
+    private static void post(JSONObject config,JSONObject body) throws Exception {
         String kind=config.getString("agent");
         boolean hermes="Hermes".equals(kind);
         String token=config.optString("agentToken");
@@ -94,9 +94,9 @@ final class ProcessingHttp {
             }
             try(OutputStream out=c.getOutputStream()){out.write(payload);}
             int status=c.getResponseCode();
-            boolean accepted=config.getString("agent").equals("Grok Bot")?status==200:status/100==2;
+            boolean accepted=kind.equals("Grok Bot")?status==200:status/100==2;
             if(!accepted)throw new IOException("Agent HTTP "+status);
-            if((kind.equals("Muse") && config.optBoolean("museGadget")) || (hermes && testing)){
+            if((kind.equals("Muse") && config.optBoolean("museGadget")) || hermes){
                 try(InputStream in=c.getInputStream()){
                     byte[] raw=in.readNBytes(8193);
                     if(raw.length>8192)throw new IOException("Unexpected receipt");
