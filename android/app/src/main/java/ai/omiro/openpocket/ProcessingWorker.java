@@ -10,6 +10,8 @@ import org.json.JSONObject;
 public final class ProcessingWorker extends Worker {
     static final androidx.lifecycle.MutableLiveData<String> updates=new androidx.lifecycle.MutableLiveData<>();
     private static final Object MODEL_SLOT=new Object();
+    private static volatile String activeRecording;
+    static boolean isTranscribing(String id){return id.equals(activeRecording);}
     public ProcessingWorker(Context context,WorkerParameters params){super(context,params);}
     static void schedule(Context app,String id){
         enqueue(app,id,ExistingWorkPolicy.KEEP);
@@ -37,6 +39,8 @@ public final class ProcessingWorker extends Worker {
                 if(stage.equals("transcribe")){
                     synchronized(MODEL_SLOT){
                         if(isStopped())return Result.retry();
+                        activeRecording=id;
+                        updates.postValue(id);
                         try(Transcriber provider=config.getBoolean("local")?
                             new LocalWhisper(getApplicationContext(),config.getString("model"),config.optBoolean("gpu"),config.optString("phrases"),
                                 percent->progress(db,id,"Downloading model · "+percent+"%")):ProcessingHttp.whisper(config)){
@@ -47,7 +51,7 @@ public final class ProcessingWorker extends Worker {
                                 if(index>=completed)progress(db,id,"Transcribing · "+Math.min(r.durationSeconds,index*30L)+" of "+r.durationSeconds+" sec");
                                 pipeline.accept(index,samples,count);
                             });
-                        }
+                        }finally{activeRecording=null;updates.postValue(id);}
                     }
                     if(isStopped())return Result.success();
                     stage=config.optString("agent","None").equals("None") ? "done" :

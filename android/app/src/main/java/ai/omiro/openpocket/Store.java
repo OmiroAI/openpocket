@@ -119,7 +119,12 @@ final class Store extends SQLiteOpenHelper {
             case "done":return "Transcript delivered".equals(c.getString(3)) || "Delivery uncertain · check Muse".equals(c.getString(3))?c.getString(3):"Transcribed";
             case "review":return "Transcribed · ready for review";
             case "route":return "Waiting to retry agent delivery".equals(c.getString(3))?c.getString(3):"Transcript saved · sending to agent";
-            default:if(!c.isNull(3))return c.getString(3);return c.getInt(1)==0?"Queued for transcription":c.getInt(1)+" audio chunks transcribed";
+            default:
+                String progress=c.getString(3);
+                if(!ProcessingWorker.isTranscribing(id))
+                    return "Waiting to retry transcription".equals(progress)?progress:"Queued for transcription";
+                if(progress!=null && (progress.startsWith("Downloading model") || progress.startsWith("Transcribing")))return progress;
+                return "Transcribing";
             }
         }
     }
