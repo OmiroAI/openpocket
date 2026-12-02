@@ -79,7 +79,7 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
         }
         helper = Button(this).apply {
             text = "Get Muse Pair for your computer"
-            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/OmiroAI/muse-pair/pull/1"))) }
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/OmiroAI/muse-pair/actions/workflows/build.yml"))) }
         }
         disconnect = Button(this).apply {
             text = "Disconnect"
