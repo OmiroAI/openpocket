@@ -80,10 +80,8 @@ public class MainActivity extends Activity {
     private void confirmDiscardPhone() {
         MediaRecorder capture=phoneMic;
         if(capture==null)return;
-        new AlertDialog.Builder(this).setTitle("Discard this recording?")
-            .setMessage("The audio will be deleted from this phone.")
-            .setNegativeButton(phonePaused?"Keep paused":"Keep recording",null)
-            .setPositiveButton("Discard",(dialog,which)->{
+        confirmRemoval("Discard this recording?","The audio will be deleted from this phone.",
+            phonePaused?"Keep paused":"Keep recording","Discard",()->{
                 if(phoneMic!=capture)return;
                 capture.release();
                 phoneMic=null;
@@ -92,7 +90,7 @@ public class MainActivity extends Activity {
                 phoneFile=null;
                 renderRecordings();
                 toast(deleted?"Recording discarded":"Could not delete the temporary audio file");
-            }).show();
+            });
     }
 
     private final Handler handler=new Handler();private MediaPlayer player;private ScanCallback scanning;
@@ -249,19 +247,51 @@ public class MainActivity extends Activity {
     }
     private void confirmLibraryDelete(Recording r){
         if(r.localPath==null){confirmDeleteScope(r,false);return;}
-        new AlertDialog.Builder(this).setTitle("Delete from this phone").setItems(
-            new String[]{"Delete audio only","Delete entire recording"},(dialog,index)->confirmDeleteScope(r,index==0))
-            .setNegativeButton("Cancel",null).show();
+        LinearLayout choices=dialogActions();
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Delete from this phone").setView(choices).create();
+        for(boolean audioOnly:new boolean[]{true,false}){
+            choices.addView(dialogButton(audioOnly?"Delete audio only":"Delete entire recording",false,()->{
+                dialog.dismiss();
+                confirmDeleteScope(r,audioOnly);
+            }));
+        }
+        choices.addView(dialogButton("Cancel",false,dialog::dismiss));
+        dialog.show();
+    }
+
+    private LinearLayout dialogActions(){
+        LinearLayout actions=column();
+        actions.setPadding(dp(20),dp(12),dp(20),dp(16));
+        return actions;
+    }
+
+    private Button dialogButton(String label,boolean destructive,Runnable action){
+        Button choice=button(label,action);
+        int color=destructive?getColor(R.color.pocket_error):accent;
+        GradientDrawable shape=background(destructive?color:surface,12);
+        shape.setStroke(dp(1),color);
+        choice.setTextColor(destructive?Color.WHITE:color);
+        choice.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(destructive?0x36ffffff:0x18000000),shape,null));
+        return choice;
+    }
+
+    private void confirmRemoval(String title,String message,String keep,String remove,Runnable confirmed){
+        LinearLayout actions=dialogActions();
+        actions.addView(text(message,16,ink));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setView(actions).create();
+        actions.addView(dialogButton(keep,false,dialog::dismiss));
+        actions.addView(dialogButton(remove,true,()->{dialog.dismiss();confirmed.run();}));
+        dialog.show();
     }
     private void confirmDeleteScope(Recording r,boolean audioOnly){
         String impact=audioOnly?"Removes playback audio and stops unfinished transcription. Keeps the title, notes and any transcript already saved.":"Removes the library entry, audio, notes and transcript from this phone.";
-        new AlertDialog.Builder(this).setTitle(audioOnly?"Delete audio only?":"Delete entire recording?")
-            .setMessage(impact+(r.onPocket?" The original stays on Pocket.":""))
-            .setNegativeButton("Cancel",null).setPositiveButton("Delete",(x,y)->{
+        confirmRemoval(audioOnly?"Delete audio only?":"Delete entire recording?",
+            impact+(r.onPocket?" The original stays on Pocket.":""),"Cancel","Delete",()->{
                 stopPlayback();engine.deleteLibrary(r,audioOnly,ok->runOnUiThread(()->{
                     toast(ok?(audioOnly?"Audio deleted":"Recording deleted"):"Could not delete. Check for an active delivery and try again.");refreshScreen();
                 }));
-            }).show();
+            });
     }
     private long phoneDurationMillis() {
         return (phonePaused ? phonePauseAt : SystemClock.elapsedRealtime()) - phoneElapsed - phonePausedMillis;
@@ -330,12 +360,18 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void captureIcon(Button button,int resource){
+    private void captureIcon(Button button,int resource,boolean primaryAction){
+        if(primaryAction)primary(button);
+        else button.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x18000000),background(surface,12),null));
         var icon=getDrawable(resource).mutate();
-        icon.setTint(ink);
-        icon.setBounds(0,0,dp(18),dp(18));
-        button.setCompoundDrawablesRelative(icon,null,null,null);
-        button.setCompoundDrawablePadding(dp(4));
+        icon.setTint(primaryAction?Color.WHITE:ink);
+        icon.setBounds(0,0,dp(36),dp(36));
+        button.setTextColor(primaryAction?Color.WHITE:ink);
+        button.setTextSize(12);
+        button.setGravity(Gravity.CENTER);
+        button.setCompoundDrawables(null,icon,null,null);
+        button.setCompoundDrawablePadding(dp(2));
     }
 
     private void captureControls(LinearLayout hero) {
@@ -379,11 +415,14 @@ public class MainActivity extends Activity {
             LinearLayout actions=new LinearLayout(this);
             if(phoneSource){
                 tileAction(actions,R.drawable.ic_trash,"Discard recording",v->confirmDiscardPhone());
-                captureIcon(pause,paused?R.drawable.ic_play:R.drawable.ic_pause);
-                captureIcon(stop,R.drawable.ic_stop);
+                actions.setGravity(Gravity.CENTER_VERTICAL);
+                captureIcon(pause,paused?R.drawable.ic_play:R.drawable.ic_pause,false);
+                captureIcon(stop,R.drawable.ic_stop,true);
             }
             actions.addView(pause,new LinearLayout.LayoutParams(0,-2,1));
-            actions.addView(stop,new LinearLayout.LayoutParams(0,-2,1));
+            LinearLayout.LayoutParams saveLayout=new LinearLayout.LayoutParams(0,-2,1);
+            if(phoneSource)saveLayout.setMarginStart(dp(8));
+            actions.addView(stop,saveLayout);
             hero.addView(actions);
             return;
         }
