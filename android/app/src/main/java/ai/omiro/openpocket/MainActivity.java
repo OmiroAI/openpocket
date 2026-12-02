@@ -179,18 +179,51 @@ public class MainActivity extends Activity {
         }
         String previousDay="";
         for(Recording r:records){String day=DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(r.createdAt));if(!day.equals(previousDay)){eyebrow(content,day);previousDay=day;}
-            LinearLayout item=card();LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);LinearLayout description=column();String savedTitle=r.title;title(description,!savedTitle.isBlank()?savedTitle:(r.device.equals("phone")?"Phone · ":"Pocket · ")+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt)),17);description.addView(text(RecordingPresentation.duration(r.durationSeconds)+(r.size>0?" · "+formatBytes(r.size):""),13,muted));row.addView(description,new LinearLayout.LayoutParams(0,-2,1));
-            if(r.localPath!=null){Button play=button("Play",()->play(r));play.setContentDescription("Play recording from "+day+" "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt)));row.addView(play,new LinearLayout.LayoutParams(dp(72),-2));}item.addView(row);
+            LinearLayout item=card();
+            String name=r.title.isBlank()?(r.device.equals("phone")?"Phone":"Pocket")+" · "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt)):r.title;
             String processing=store.processingStatus(r.id);
             String state=recordingStatus(r,processing);
-            boolean processingError=processing!=null && processing.contains("needs attention");
-            TextView badge=text(state,13,getColor(processingError?R.color.pocket_error:r.localPath!=null?R.color.pocket_local:RecordingPresentation.color(r)));badge.setTypeface(null,Typeface.BOLD);badge.setPadding(dp(10),dp(7),dp(10),dp(7));badge.setBackground(background(getColor(processingError?R.color.pocket_error_surface:r.localPath!=null?R.color.pocket_local_surface:RecordingPresentation.tint(r)),8));item.addView(badge);
-            if(r.error!=null && r.localPath==null)item.addView(text(RecordingPresentation.failureHelp(r),13,getColor(R.color.pocket_error)));
-            if(r.state.equals("failed") && r.localPath==null)item.addView(button("Retry download",()->engine.retry(r.id)));
-            if(r.state.equals("delivered")&&r.localPath==null)item.addView(text("Local audio removed",12,muted));
-            item.setOnClickListener(v->details(r.id));item.setFocusable(true);item.setContentDescription("Recording "+day+" "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt))+". "+state+". Open details");
+            boolean failed=(r.localPath==null && r.state.equals("failed")) || (processing!=null && processing.contains("needs attention"));
+            TextView heading=text(name,17,ink);
+            heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            heading.setMaxLines(2);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            item.addView(heading);
+            LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);item.addView(line);
+            int icon=failed?R.drawable.ic_issue:"Transcript delivered".equals(state)?R.drawable.ic_delivered:state.startsWith("Transcribed")?R.drawable.ic_text:processing!=null?R.drawable.ic_time:R.drawable.ic_recordings;
+            android.widget.ImageView statusIcon=new android.widget.ImageView(this);
+            statusIcon.setImageResource(icon);statusIcon.setColorFilter(failed?getColor(R.color.pocket_error):muted);
+            statusIcon.setContentDescription(state);statusIcon.setTooltipText(state);
+            line.addView(statusIcon,new LinearLayout.LayoutParams(dp(20),dp(20)));
+            String elapsed=r.durationSeconds>=3600?r.durationSeconds/3600+" hr "+r.durationSeconds/60%60+" min":RecordingPresentation.duration(r.durationSeconds);
+            TextView duration=text(elapsed,13,muted);
+            duration.setPadding(dp(6),0,0,0);line.addView(duration,new LinearLayout.LayoutParams(0,-2,1));
+            if(r.localPath!=null)tileAction(line,R.drawable.ic_play,"Play recording",v->play(r));
+            tileAction(line,R.drawable.ic_edit,"Edit name and context",v->new ProcessingSettings(this,store).recordingNote(r,null));
+            tileAction(line,R.drawable.ic_trash,"Delete from library",v->confirmLibraryDelete(r));
+            tileAction(line,R.drawable.ic_more,"More recording actions",v->{
+                PopupMenu menu=new PopupMenu(this,v);
+                menu.getMenu().add("Recording details").setOnMenuItemClickListener(m->{details(r.id);return true;});
+                if(failed)menu.getMenu().add(processing!=null?"Retry processing":"Retry download").setOnMenuItemClickListener(m->{
+                    if(processing!=null){store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{r.id});ProcessingWorker.queueReviewed(this,r.id);}
+                    else engine.retry(r.id);
+                    return true;
+                });
+                menu.show();
+            });
+            item.setOnClickListener(v->details(r.id));item.setFocusable(true);item.setContentDescription(name+". "+state+". Open details");
         }
         scroll.post(()->scroll.scrollTo(0,y));}
+    private void tileAction(LinearLayout line,int icon,String label,View.OnClickListener action){
+        ImageButton button=new ImageButton(this);button.setImageResource(icon);button.setColorFilter(ink);
+        button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x18000000),null,null));
+        button.setContentDescription(label);button.setTooltipText(label);button.setOnClickListener(action);
+        line.addView(button,new LinearLayout.LayoutParams(dp(48),dp(48)));
+    }
+    private void confirmLibraryDelete(Recording r){
+        new AlertDialog.Builder(this).setTitle("Delete from library?").setMessage("Deletes this phone’s audio, transcript and notes."+(r.onPocket?" The Pocket original stays on the recorder.":"")).setNegativeButton("Cancel",null).setPositiveButton("Delete",(x,y)->{
+            stopPlayback();engine.deleteLibrary(r,ok->runOnUiThread(()->{toast(ok?"Recording deleted":"Could not delete. Wait for processing to finish and try again.");refreshScreen();}));
+        }).show();
+    }
     private long phoneDurationMillis() {
         return (phonePaused ? phonePauseAt : SystemClock.elapsedRealtime()) - phoneElapsed - phonePausedMillis;
     }
@@ -417,7 +450,7 @@ public class MainActivity extends Activity {
         String message=source+" · "+RecordingPresentation.duration(r.durationSeconds)+"\n"+DateFormat.getDateTimeInstance().format(new Date(r.createdAt));
         LinearLayout view=column();view.setPadding(dp(20),0,dp(20),0);view.addView(text(message,15,ink));if(r.location!=null)view.addView(text("Approximate capture location: "+r.location,14,muted));
         new ProcessingSettings(this,store).details(view,r);
-        ScrollView detailScroll=new ScrollView(this);detailScroll.addView(view);AlertDialog dialog=new AlertDialog.Builder(this).setTitle(store.title(id).isBlank()?"Recording":store.title(id)).setView(detailScroll).setNegativeButton("Close",null).create();for(String choice:choices)view.addView(button(choice,()->{dialog.dismiss();switch(choice){case "Delete from library…":new AlertDialog.Builder(this).setTitle("Delete from library?").setMessage("Deletes the audio, transcript and notes on this phone."+(r.onPocket?" The Pocket original stays on the recorder.":"")).setNegativeButton("Cancel",null).setPositiveButton("Delete",(x,y)->{stopPlayback();engine.deleteLibrary(r,ok->runOnUiThread(()->{toast(ok?"Recording deleted":"Could not delete. Wait for processing to finish and try again.");refreshScreen();}));}).show();break;case "Play recording":play(r);break;case "Retry transfer":engine.retry(id);break;case "Finish at original destination":engine.approveOriginal(id);break;case "Move to current destination":new AlertDialog.Builder(this).setTitle("Move this pending delivery?").setMessage("The recording will be sent to the current agent destination.").setNegativeButton("Cancel",null).setPositiveButton("Move",(x,y)->engine.reassign(id)).show();break;case "Delete from Pocket…":new AlertDialog.Builder(this).setTitle("Delete recorder original?").setMessage(r.state.equals("delivered")?"Delivery is confirmed. This permanently removes the original from Pocket.":"Delivery is NOT confirmed. Deleting the Pocket original could lose this recording. This cannot be undone.").setNegativeButton("Cancel",null).setPositiveButton("Delete from Pocket",(x,y)->engine.deleteFromPocket(r)).show();break;case "Remove local copy…":new AlertDialog.Builder(this).setTitle("Remove playback copy?").setMessage(store.canRemoveAudio(id)?"This removes the phone audio. The transcript stays available.":"Delivery is confirmed. This removes the phone playback copy.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(x,y)->engine.cleanOne(r)).show();break;}}));dialog.show();}
+        ScrollView detailScroll=new ScrollView(this);detailScroll.addView(view);AlertDialog dialog=new AlertDialog.Builder(this).setTitle(store.title(id).isBlank()?"Recording":store.title(id)).setView(detailScroll).setNegativeButton("Close",null).create();for(String choice:choices)view.addView(button(choice,()->{dialog.dismiss();switch(choice){case "Delete from library…":confirmLibraryDelete(r);break;case "Play recording":play(r);break;case "Retry transfer":engine.retry(id);break;case "Finish at original destination":engine.approveOriginal(id);break;case "Move to current destination":new AlertDialog.Builder(this).setTitle("Move this pending delivery?").setMessage("The recording will be sent to the current agent destination.").setNegativeButton("Cancel",null).setPositiveButton("Move",(x,y)->engine.reassign(id)).show();break;case "Delete from Pocket…":new AlertDialog.Builder(this).setTitle("Delete recorder original?").setMessage(r.state.equals("delivered")?"Delivery is confirmed. This permanently removes the original from Pocket.":"Delivery is NOT confirmed. Deleting the Pocket original could lose this recording. This cannot be undone.").setNegativeButton("Cancel",null).setPositiveButton("Delete from Pocket",(x,y)->engine.deleteFromPocket(r)).show();break;case "Remove local copy…":new AlertDialog.Builder(this).setTitle("Remove playback copy?").setMessage(store.canRemoveAudio(id)?"This removes the phone audio. The transcript stays available.":"Delivery is confirmed. This removes the phone playback copy.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(x,y)->engine.cleanOne(r)).show();break;}}));dialog.show();}
     private void history(){String value=String.join("\n\n",store.events());TextView v=text(value.isEmpty()?"No transfers yet.":value,14,ink);v.setPadding(dp(20),dp(10),dp(20),dp(10));ScrollView box=new ScrollView(this);box.addView(v);new AlertDialog.Builder(this).setTitle("Transfer history").setView(box).setPositiveButton("Close",null).show();}
     private void play(Recording r){stopPlayback();try{if(r.localPath==null||!new File(r.localPath).isFile()){toast("Local audio is unavailable");return;}engine.playing(r.localPath);player=new MediaPlayer();player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());player.setDataSource(r.localPath);player.setOnPreparedListener(p->p.start());player.setOnCompletionListener(p->stopPlayback());player.setOnErrorListener((p,a,b)->{stopPlayback();toast("Unable to play this recording");return true;});player.prepareAsync();new AlertDialog.Builder(this).setTitle("Playing recording").setMessage("Audio plays from this phone's private storage.").setPositiveButton("Stop",(d,w)->stopPlayback()).setOnCancelListener(d->stopPlayback()).show();}catch(Exception e){stopPlayback();toast("Unable to play this recording");}}
     private void stopPlayback(){if(player!=null){player.release();player=null;}if(engine!=null)engine.playing(null);}

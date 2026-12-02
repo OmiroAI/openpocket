@@ -300,7 +300,7 @@ final class ProcessingSettings {
         } catch(Exception e){activity.toast("Could not read agent instructions");}
     }
 
-    private void recordingNote(Recording recording, TextView preview) {
+    void recordingNote(Recording recording, TextView preview) {
         LinearLayout form=form();
         EditText title=noteInput(form,"Recording name",store.title(recording.id),"e.g. Design review");
         title.setSingleLine(true);
@@ -309,8 +309,7 @@ final class ProcessingSettings {
         dialog("Edit recording",form,"Save",()->{
             String value=input.getText().toString().trim();
             store.editRecording(recording.id,title.getText().toString().trim(),value);
-            preview.setText(value);
-            preview.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);
+            if(preview!=null){preview.setText(value);preview.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);}
         });
     }
 
@@ -518,9 +517,6 @@ final class ProcessingSettings {
                     view.addView(activity.button("Full transcript",()->transcript.setVisibility(transcript.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)));
                     view.addView(transcript);
                 }
-                if(!c.isNull(1))action(view,"Retry processing",()->{
-                    store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{recording.id});store.scheduleProcessing();
-                });
             } else if(recording.localPath!=null){
                 try {
                     var choices = book.choices();
