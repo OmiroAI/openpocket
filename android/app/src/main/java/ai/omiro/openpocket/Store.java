@@ -11,6 +11,13 @@ import java.util.UUID;
 import java.time.Instant;
 
 final class Store extends SQLiteOpenHelper {
+    private static final java.util.Set<String> opened=new java.util.HashSet<>();
+    @Override public void onOpen(SQLiteDatabase db){
+        super.onOpen(db);
+        synchronized(opened){
+            if(opened.add(db.getPath()))db.execSQL("UPDATE processing SET stage='done',progress='Delivery uncertain · check Muse' WHERE stage='manual_send'");
+        }
+    }
     final CaptureLocation location;
     private final Context app;
     Store(Context context) { this(context,"openpocket.db"); }
@@ -60,13 +67,21 @@ final class Store extends SQLiteOpenHelper {
             return c.moveToFirst()?c.getString(0):null;
         }
     }
+    boolean claimManualSend(String id){
+        ContentValues v=new ContentValues();v.put("stage","manual_send");
+        return getWritableDatabase().update("processing",v,"id=? AND stage='done' AND coalesce(progress,'')!='Transcript delivered'",new String[]{id})==1;
+    }
+    void finishManualSend(String id,boolean sent){
+        getWritableDatabase().execSQL("UPDATE processing SET stage='done',progress=? WHERE id=? AND stage='manual_send'",new Object[]{sent?"Transcript delivered":"Delivery uncertain · check Muse",id});
+    }
     String processingStatus(String id){
         try(Cursor c=getReadableDatabase().rawQuery("SELECT stage,chunks,error,progress FROM processing WHERE id=?",new String[]{id})){
             if(!c.moveToFirst())return null;
             if(!c.isNull(2))return c.getString(2);
             switch(c.getString(0)){
-            case "done":return "Transcript delivered".equals(c.getString(3))?"Transcript delivered":"Transcript ready";
-            case "review":return "Ready for your review";
+            case "manual_send":return "Transcript delivery pending · check Muse";
+            case "done":return "Transcript delivered".equals(c.getString(3)) || "Delivery uncertain · check Muse".equals(c.getString(3))?c.getString(3):"Transcribed";
+            case "review":return "Transcribed · ready for review";
             case "route":return "Waiting to retry agent delivery".equals(c.getString(3))?c.getString(3):"Transcript saved · sending to agent";
             default:if(!c.isNull(3))return c.getString(3);return c.getInt(1)==0?"Queued for transcription":c.getInt(1)+" audio chunks transcribed";
             }

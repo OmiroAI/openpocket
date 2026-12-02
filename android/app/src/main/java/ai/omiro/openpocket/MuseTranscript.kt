@@ -1,0 +1,23 @@
+package ai.omiro.openpocket
+
+import android.content.Context
+import dev.wobsoriano.muse.*
+import kotlinx.coroutines.*
+import okhttp3.OkHttpClient
+
+internal object MuseTranscript {
+    @JvmStatic fun send(context: Context, date: String, transcript: String, note: String, instructions: String) = runBlocking {
+        val vault = MuseVault(context)
+        val ready = CompletableDeferred<Unit>()
+        val client = Client(Config(store = vault, displayName = "Open Pocket", sdkToken = vault.read("sdk").orEmpty(),
+            http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build(),
+            onState = { if (it.phase == Phase.Online) ready.complete(Unit) }))
+        val link = launch { client.run() }
+        try {
+            withTimeout(60_000) { ready.await() }
+            val message = listOf("Open Pocket recording · $date", instructions, note, transcript).filter { it.isNotBlank() }.joinToString("\n\n")
+            withTimeout(180_000) { client.ask(AskInput.Text(message)) }
+            Unit
+        } finally { link.cancel() }
+    }
+}

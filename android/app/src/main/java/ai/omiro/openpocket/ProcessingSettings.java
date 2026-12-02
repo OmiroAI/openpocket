@@ -77,7 +77,18 @@ final class ProcessingSettings {
     }
 
     void setup() {
-        if (!book.needsSetup()) return;
+        if (!book.needsSetup()) {
+            try {
+                if (book.choices().isEmpty()) {
+                    var catalog = WhisperModels.load(activity);
+                    var model = catalog.variants.get(catalog.selection(""));
+                    book.save(null, localConfig("On this phone", model.id, false), true);
+                    ModelDownloadWorker.enqueue(activity, model.id);
+                    activity.refreshScreen();
+                }
+            } catch (Exception e) { activity.toast("Choose a transcription provider in Settings"); }
+            return;
+        }
         LinearLayout form = form();
         label(form, "Record with Pocket or this phone. Choose where to turn speech into text.");
         Button local = activity.button("Use this phone", () -> {});
@@ -464,6 +475,33 @@ final class ProcessingSettings {
                     store.beginAgentDelivery(recording.id,"review");
                     ProcessingWorker.queueReviewed(activity,recording.id);
                 });
+                if ("done".equals(c.getString(2)) && !c.getString(0).isBlank()
+                        && !"Transcript delivered".equals(store.processingStatus(recording.id))) {
+                    String transcript = c.getString(0);
+                    if (new MuseVault(activity).state().getCredentials()!=null)
+                        view.addView(activity.button("Send transcript to Muse", () -> {
+                            if (!store.claimManualSend(recording.id)) return;
+                            activity.refreshScreen();
+                            var app = activity.getApplicationContext();
+                            new Thread(() -> {
+                                boolean sent = false;
+                                try {
+                                    MuseTranscript.send(app,recording.createdIso,transcript,note,new ProviderBook(app,store).options().optString("agentInstructions"));
+                                    sent=true;
+                                } catch(Exception ignored) {}
+                                try(Store result=new Store(app)){result.finishManualSend(recording.id,sent);}
+                                ProcessingWorker.updates.postValue(recording.id);
+                            }).start();
+                        }));
+                    try {
+                        var route=book.options();
+                        if (!"None".equals(route.optString("agent","None")))
+                            view.addView(activity.button("Send transcript to "+route.optString("agent"),()->{
+                                try { book.routeExisting(recording.id,route); ProcessingWorker.queueReviewed(activity,recording.id); }
+                                catch(Exception e){activity.toast("Unable to queue transcript");}
+                            }));
+                    } catch(Exception e){activity.toast("Unable to read agent settings");}
+                }
                 if(!c.getString(0).isEmpty()){
                     TextView transcript=new TextView(activity);transcript.setText(c.getString(0));transcript.setTextIsSelectable(true);view.addView(transcript);
                 }
@@ -473,7 +511,11 @@ final class ProcessingSettings {
             } else if(recording.localPath!=null){
                 try {
                     var choices = book.choices();
-                    if (!choices.isEmpty()) view.addView(activity.button("Transcribe with…", () ->
+                    if(choices.size()==1) view.addView(activity.button("Transcribe recording",()->{
+                        try { book.enroll(recording.id,choices.get(0));activity.toast("Transcription queued");activity.refreshScreen(); }
+                        catch(Exception e){activity.toast("Unable to queue transcription");}
+                    }));
+                    else if (!choices.isEmpty()) view.addView(activity.button("Transcribe with…", () ->
                         new AlertDialog.Builder(activity).setTitle("Choose a provider")
                             .setItems(choices.stream().map(choice->choice.name()+(choice.active()?" · Default":"")).toArray(String[]::new),
                                 (d,index)->{

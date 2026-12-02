@@ -82,6 +82,10 @@ final class ProviderBook {
         return snapshot(combined);
     }
 
+    void routeExisting(String id,JSONObject route) throws Exception {
+        store.getWritableDatabase().execSQL("UPDATE processing SET stage='route', profile=?,route_context=(SELECT agent_context FROM recordings WHERE recordings.id=processing.id) WHERE id=? AND stage='done' AND coalesce(progress,'')!='Transcript delivered'",new Object[]{snapshot(route),id});
+    }
+
     void enroll(String recording, Choice choice) throws Exception {
         store.getWritableDatabase().execSQL("INSERT OR IGNORE INTO processing(id,profile) VALUES(?,?)",
             new Object[]{recording,jobSnapshot(choice.config(),options())});
