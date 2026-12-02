@@ -16,6 +16,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <queries><package android:name="com.facebook.aura"/></queries>
     <application android:allowBackup="false" android:usesCleartextTraffic="${cleartextBench}" android:label="Open Pocket" android:theme="@style/PocketTheme">
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths" />
+        </provider>
         <activity android:name=".MusePairActivity" android:label="Connect Muse" android:exported="false" />
         <service android:name=".MusePairService" android:exported="false" android:foregroundServiceType="dataSync" />
         <activity android:name=".MainActivity" android:exported="true">

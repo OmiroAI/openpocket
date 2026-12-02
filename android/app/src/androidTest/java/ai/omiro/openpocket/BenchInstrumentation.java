@@ -17,7 +17,8 @@ public class BenchInstrumentation extends Instrumentation {
     private void check(boolean condition,String description){if(!condition)throw new AssertionError(description);}
     @Override public void onStart(){Bundle result=new Bundle();try{
         Context context=getTargetContext();
-        if("library-delete".equals(args.getString("mode"))){libraryDelete(context);result.putString("stream","PASS: both deletion scopes");}
+        if("share".equals(args.getString("mode"))){share(context);result.putString("stream","PASS: audio-only restart, read-only audio URI, short and long transcript sharing");}
+        else if("library-delete".equals(args.getString("mode"))){libraryDelete(context);result.putString("stream","PASS: both deletion scopes");}
         else if("standalone".equals(args.getString("mode"))){standalone(context);result.putString("stream","PASS: local transcript committed by background worker");}
         else if("providers".equals(args.getString("mode"))){providers(context);result.putString("stream","PASS: upgrade, provider defaults, spelling hints and queued job isolation");}
         else if("agent".equals(args.getString("mode"))){agent(context,result);}
@@ -28,6 +29,36 @@ public class BenchInstrumentation extends Instrumentation {
         finish(-1,result);
     }catch(Throwable e){result.putString("stream","FAIL: "+e.getClass().getSimpleName()+" "+safe(e)+"\n");finish(0,result);}}
     private String safe(Throwable e){if(e instanceof AssertionError)return e.getMessage();if(e instanceof AgentApi.Failure)return e.getMessage();return "Inspect app behavior; private configuration withheld";}
+    private void share(Context context) throws Exception {
+        String db="share-test-"+UUID.randomUUID()+".db";
+        File directory=new File(context.getFilesDir(),"recordings");
+        Files.createDirectories(directory.toPath());
+        File audio=File.createTempFile("share-test-",".m4a",directory);
+        try {
+            try(Store store=new Store(context,db)){new ProviderBook(context,store).finishSetup();}
+            try(Store store=new Store(context,db)){
+                check(!new ProviderBook(context,store).needsSetup(),"onboarding reopened");
+                Files.write(audio.toPath(),new byte[]{1,2,3});
+                store.savePhone(audio,System.currentTimeMillis(),1,null,true);
+                Recording recording=store.recordings().get(0);
+                check(store.processingStatus(recording.id)==null,"audio-only recording queued");
+                var send=RecordingShare.audio(context,recording);
+                check("audio/mp4".equals(send.getType()) && (send.getFlags() & android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0 &&
+                    (send.getFlags() & android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==0,"audio grant or type incorrect");
+                try(var input=context.getContentResolver().openInputStream(send.getClipData().getItemAt(0).getUri())){
+                    check(Arrays.equals(input.readAllBytes(),new byte[]{1,2,3}),"wrong shared audio");
+                }
+                var text=RecordingShare.transcript(context,recording,"Synthetic text");
+                check("Synthetic text".equals(text.getStringExtra(android.content.Intent.EXTRA_TEXT)),"missing transcript");
+                String longText="Synthetic transcript ".repeat(5000);
+                var file=RecordingShare.transcript(context,recording,longText);
+                try(var input=context.getContentResolver().openInputStream(file.getClipData().getItemAt(0).getUri())){
+                    check(longText.equals(new String(input.readAllBytes(),StandardCharsets.UTF_8)),"long transcript truncated");
+                }
+            }
+        } finally {audio.delete();context.deleteDatabase(db);}
+    }
+
     private void libraryDelete(Context context) throws Exception {
         String database="delete-test-"+UUID.randomUUID()+".db";
         File root=Files.createTempDirectory(context.getCacheDir().toPath(),"delete-test").toFile();

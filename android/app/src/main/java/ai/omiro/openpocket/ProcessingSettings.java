@@ -464,6 +464,8 @@ final class ProcessingSettings {
     }
 
     void addRecordingActions(PopupMenu menu,Recording recording){
+        if(recording.localPath!=null && new File(recording.localPath).isFile())
+            action(menu,"Share audio",()->share(recording,null));
         if(recording.localPath==null && recording.onPocket && !recording.device.equals("phone")){
             String status=store.processingStatus(recording.id);
             if(status==null || !recording.state.equals("pending") && !recording.state.equals("downloading"))
@@ -474,7 +476,8 @@ final class ProcessingSettings {
         }
         try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,error,stage FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()){
-
+                String text=c.getString(0);
+                if(!text.isBlank()) action(menu,"Share transcript",()->share(recording,text));
                 if(recording.localPath!=null && ("done".equals(c.getString(2)) || "review".equals(c.getString(2))))
                     action(menu,"Transcribe again",()->store.rerunTranscription(recording.id));
                 if("review".equals(c.getString(2))) action(menu,"Send to agent",()->{
@@ -514,6 +517,14 @@ final class ProcessingSettings {
             }
         }
     }
+    private void share(Recording recording,String transcript){
+        try {
+            var intent=transcript==null ? RecordingShare.audio(activity,recording) :
+                RecordingShare.transcript(activity,recording,transcript);
+            activity.startActivity(android.content.Intent.createChooser(intent,null));
+        } catch(java.io.IOException | IllegalArgumentException e){activity.toast("Unable to share this recording");}
+    }
+
     private void action(PopupMenu menu,String name,Runnable run){
         menu.getMenu().add(name).setOnMenuItemClickListener(item->{run.run();return true;});
     }
