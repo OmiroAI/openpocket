@@ -33,7 +33,7 @@ public class BenchInstrumentation extends Instrumentation {
     private void summary(Context context)throws Exception{
         check(context.getPackageName().endsWith(".standalonebench"),"Use an isolated benchmark installation");
         String port=args.getString("fixturePort");
-        String kind=args.getString("kind",SummaryWorker.API);
+        String kind=args.containsKey("gemma")?Gemma.NAME:args.getString("kind",SummaryWorker.API);
         boolean api=kind.equals(SummaryWorker.API);
         String id=UUID.randomUUID().toString();
         try(Store store=new Store(context)){

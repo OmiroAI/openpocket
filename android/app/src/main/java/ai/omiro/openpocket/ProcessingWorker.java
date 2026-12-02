@@ -9,7 +9,7 @@ import org.json.JSONObject;
 
 public final class ProcessingWorker extends Worker {
     static final androidx.lifecycle.MutableLiveData<String> updates=new androidx.lifecycle.MutableLiveData<>();
-    private static final Object MODEL_SLOT=new Object();
+    static final Object MODEL_SLOT=new Object();
     private static volatile String activeRecording;
     private static final java.util.Set<String> agentDeliveries=java.util.concurrent.ConcurrentHashMap.newKeySet();
     static boolean isSending(String id){return agentDeliveries.contains(id);}

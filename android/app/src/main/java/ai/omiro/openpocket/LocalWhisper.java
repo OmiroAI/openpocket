@@ -8,35 +8,7 @@ import java.nio.charset.StandardCharsets;
 final class LocalWhisper implements Transcriber {
     static synchronized File model(Context context,String name,java.util.function.IntConsumer progress) throws Exception {
         WhisperModels.Variant variant = WhisperModels.load(context).require(name);
-        File directory = context.getFilesDir();
-        File model = new File(directory, variant.id + ".bin");
-        var verified = context.getSharedPreferences("verified_models", Context.MODE_PRIVATE);
-        String marker = variant.sha256 + ":" + model.lastModified();
-        if (model.length() == variant.bytes && (marker.equals(verified.getString(variant.id,null)) ||
-                variant.sha256.equals(AgentApi.digest(model)))) {
-            verified.edit().putString(variant.id, marker).apply();
-            return model;
-        }
-        File part = new File(directory, variant.id + ".part");
-        var connection = variant.url.openConnection();
-        connection.setConnectTimeout(30000);
-        connection.setReadTimeout(60000);
-        try {
-            try (var in=connection.getInputStream(); var out=new FileOutputStream(part)) {
-                byte[] buffer=new byte[65536];
-                long count=0;int previous=-1;
-                for(int n;(n=in.read(buffer))!=-1;) {
-                    if ((count+=n)>variant.bytes) throw new IOException("Invalid model size");
-                    out.write(buffer,0,n);
-                    int step=(int)(10*count/variant.bytes);
-                    if(step!=previous){progress.accept(step*10);previous=step;}
-                }
-            }
-            if(part.length()!=variant.bytes || !variant.sha256.equals(AgentApi.digest(part)) || !part.renameTo(model))
-                throw new IOException("Model verification failed");
-            verified.edit().putString(variant.id, variant.sha256 + ":" + model.lastModified()).apply();
-            return model;
-        } finally { part.delete(); }
+        return ModelFile.verified(context,variant.id,variant.url,variant.bytes,variant.sha256,progress);
     }
     private final long handle;
     private final byte[] prompt;

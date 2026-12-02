@@ -13,8 +13,10 @@ public final class ModelDownloadWorker extends Worker {
     }
     @Override public Result doWork(){
         try{
-            LocalWhisper.model(getApplicationContext(),getInputData().getString("model"),
-                percent->setProgressAsync(new Data.Builder().putInt("percent",percent).build()));
+            String model=getInputData().getString("model");
+            java.util.function.IntConsumer progress=percent->setProgressAsync(new Data.Builder().putInt("percent",percent).build());
+            if(Gemma.ID.equals(model))Gemma.model(getApplicationContext(),progress);
+            else LocalWhisper.model(getApplicationContext(),model,progress);
             return Result.success();
         }catch(Exception error){return getRunAttemptCount()<4?Result.retry():Result.failure();}
     }
