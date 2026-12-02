@@ -101,7 +101,8 @@ final class ProcessingHttp {
                     byte[] raw=in.readNBytes(8193);
                     if(raw.length>8192)throw new IOException("Unexpected receipt");
                     JSONObject receipt=new JSONObject(new String(raw,StandardCharsets.UTF_8));
-                    boolean posted=hermes ? "accepted".equals(receipt.optString("status")) :
+                    String state=receipt.optString("status");
+                    boolean posted=hermes ? id.equals(receipt.optString("delivery_id")) && ("accepted".equals(state) || "duplicate".equals(state)) :
                         "posted_to_muse".equals(receipt.optString("status")) && id.equals(receipt.optString("recording_id"));
                     if(!posted)throw new IOException("Delivery unconfirmed");
                 }
