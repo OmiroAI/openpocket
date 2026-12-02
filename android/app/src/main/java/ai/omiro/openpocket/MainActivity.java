@@ -188,10 +188,7 @@ public class MainActivity extends Activity {
             TextView heading=text(name,17,ink);
             heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             heading.setMaxLines(2);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);item.addView(top);
-            top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-            tileAction(top,R.drawable.ic_edit,"Edit name and context",v->new ProcessingSettings(this,store).recordingNote(r,null));
-            tileAction(top,R.drawable.ic_trash,"Delete recording",v->confirmLibraryDelete(r));
+            item.addView(heading);
             item.addView(text(captured,13,muted));
             LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);item.addView(line);
             int icon=failed?R.drawable.ic_issue:"Transcript delivered".equals(state)?R.drawable.ic_delivered:state.startsWith("Transcribed")?R.drawable.ic_text:processing!=null?R.drawable.ic_time:R.drawable.ic_recordings;
@@ -203,6 +200,8 @@ public class MainActivity extends Activity {
             TextView duration=text(elapsed,13,muted);
             duration.setPadding(dp(6),0,0,0);line.addView(duration,new LinearLayout.LayoutParams(0,-2,1));
             if(r.localPath!=null)tileAction(line,R.drawable.ic_play,"Play recording",v->play(r));
+            tileAction(line,R.drawable.ic_edit,"Edit name and context",v->new ProcessingSettings(this,store).recordingNote(r,null));
+            tileAction(line,R.drawable.ic_trash,"Delete recording",v->confirmLibraryDelete(r));
             tileAction(line,R.drawable.ic_more,"More recording actions",v->{
                 PopupMenu menu=new PopupMenu(this,v);
                 menu.getMenu().add("Recording details").setOnMenuItemClickListener(m->{details(r.id);return true;});
