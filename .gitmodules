@@ -1,0 +1,3 @@
+[submodule "android/vendor/portal-muse"]
+	path = android/vendor/portal-muse
+	url = https://github.com/wobsoriano/portal-muse.git
