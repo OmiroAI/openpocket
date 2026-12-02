@@ -53,8 +53,10 @@ class MusePairService : Service() {
             val result = try {
                 if (!send) pair()
                 val reply = sendMessage()
-                if (reply == "Your Muse replied to the test.")
+                if (reply == "Your Muse replied to the test.") {
                     getSharedPreferences("muse-pair-screen", MODE_PRIVATE).edit().putBoolean("verified", true).apply()
+                    Store(this@MusePairService).use { ProviderBook(this@MusePairService,it).useVerifiedMuseIfUnset() }
+                }
                 reply
             } catch (cancelled: CancellationException) {
                 currentCoroutineContext().ensureActive()

@@ -10,10 +10,13 @@ import org.json.JSONObject;
 
 /** Editable provider choices point to immutable, encrypted worker snapshots. */
 final class ProviderBook {
+    static final String PAIRED_MUSE = "Paired Muse";
+    private final Context context;
     private final Store store;
     private final SecureStore secrets;
 
     ProviderBook(Context context, Store store) {
+        this.context = context;
         this.store = store;
         secrets = new SecureStore(context);
     }
@@ -59,12 +62,19 @@ final class ProviderBook {
             c.moveToFirst();
             JSONObject old = c.isNull(0) ? new JSONObject() : read(c.getString(0));
             JSONObject options = new JSONObject();
-            for (String key : List.of("agent","agentUrl","agentToken","phrases","agentInstructions"))
+            for (String key : List.of("agent","agentUrl","agentToken","museIdentity","phrases","agentInstructions"))
                 options.put(key, old.optString(key, key.equals("agent") ? "None" : ""));
             options.put("museGadget",old.optBoolean("museGadget"));
             options.put("reviewBeforeSend",old.optBoolean("reviewBeforeSend"));
             return options;
         }
+    }
+
+    void useVerifiedMuseIfUnset() throws Exception {
+        if (android.database.DatabaseUtils.longForQuery(store.getReadableDatabase(),
+                "SELECT count(*) FROM provider_settings WHERE options IS NULL",null)==0) return;
+        String identity = MuseTranscript.verifiedIdentity(context);
+        if (identity != null) saveOptions(options().put("agent",PAIRED_MUSE).put("museIdentity",identity));
     }
 
     private String snapshot(JSONObject config) throws Exception {

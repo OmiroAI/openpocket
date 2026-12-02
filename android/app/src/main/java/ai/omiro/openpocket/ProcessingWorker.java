@@ -68,6 +68,23 @@ public final class ProcessingWorker extends Worker {
                 if(stage.equals("route") && !isStopped()){
                     try(Cursor c=db.rawQuery("SELECT transcript,route_context FROM processing WHERE id=? AND stage='route'",new String[]{id})){
                         if(!c.moveToFirst())return Result.success();
+                        if (ProviderBook.PAIRED_MUSE.equals(config.optString("agent"))) {
+                            Context app=getApplicationContext();
+                            if (!config.getString("museIdentity").equals(MuseTranscript.verifiedIdentity(app)))
+                                throw new IllegalStateException("Muse pairing changed");
+                            if (app.getSystemService(android.net.ConnectivityManager.class).getActiveNetwork()==null)
+                                throw new java.io.IOException("Offline");
+                            android.content.ContentValues claim=new android.content.ContentValues();
+                            claim.put("stage","manual_send");
+                            if(db.update("processing",claim,"id=? AND stage='route'",new String[]{id})==0)return Result.success();
+                            boolean sent=false;
+                            try {
+                                MuseTranscript.send(app,r.createdIso,c.getString(0),c.getString(1),config.optString("agentInstructions"));
+                                sent=true;
+                            } catch(Exception uncertain) { return Result.failure(); }
+                            finally { store.finishManualSend(id,sent); updates.postValue(id); }
+                            return Result.success();
+                        }
                         ProcessingHttp.send(config,r,c.getString(0),c.getString(1));
                     }
                     db.execSQL("UPDATE processing SET stage='done',progress='Transcript delivered' WHERE id=?",new Object[]{id});

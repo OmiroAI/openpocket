@@ -24,6 +24,6 @@ The bridge passes the transcript and recording metadata through the SDK service�
 
 Open **Settings → Agent → Muse**, enter your personal Gadget SDK token, and choose **Continue**. Open Pocket shows the gadget name, an action to open Muse, and a link to the desktop helper. Approve the matching device in Muse. Open Pocket then sends a synthetic connection check and validates the unique reply automatically.
 
-Return to **Agent** to see the connection status. **Check connection** repeats the test. **Disconnect** forgets the credentials on this phone after confirmation. To revoke the gadget in Muse, remove it in Muse’s device settings. Pairing does not change the transcript destination.
+Return to **Agent** to see the connection status. **Check connection** repeats the test. **Disconnect** forgets the credentials on this phone after confirmation. To revoke the gadget in Muse, remove it in Muse’s device settings. If you have never configured routing, verification selects Paired Muse for future transcripts. You can select Paired Muse explicitly in transcript destination settings. Existing jobs keep their original destination.
 
 [Muse Pair desktop helper](https://github.com/OmiroAI/muse-pair)

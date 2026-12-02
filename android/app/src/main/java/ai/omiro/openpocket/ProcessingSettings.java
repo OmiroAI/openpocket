@@ -77,6 +77,8 @@ final class ProcessingSettings {
     }
 
     void setup() {
+        try { book.useVerifiedMuseIfUnset(); }
+        catch(Exception e){ activity.toast("Choose your transcript destination in Settings"); }
         if (!book.needsSetup()) {
             try {
                 if (book.choices().isEmpty()) {
@@ -399,7 +401,7 @@ final class ProcessingSettings {
             JSONObject options=book.options();
             LinearLayout form=form();
             label(form,"Keep transcripts here, or send the finished text to your agent.");
-            List<String> agents=List.of("None","Hermes","Grok Bot","Muse","Generic webhook");
+            List<String> agents=List.of("None",ProviderBook.PAIRED_MUSE,"Hermes","Grok Bot","Muse","Generic webhook");
             Spinner agent=select(form,"Destination",agents,agents.indexOf(initial == null ? options.optString("agent") : initial));
             LinearLayout fields=new LinearLayout(activity);
             fields.setOrientation(LinearLayout.VERTICAL);
@@ -423,7 +425,7 @@ final class ProcessingSettings {
                         token.setText(saved?options.optString("agentToken"):"");
                     }
                     previous=kind;
-                    fields.setVisibility(i==0?View.GONE:View.VISIBLE);
+                    fields.setVisibility(i==0 || kind.equals(ProviderBook.PAIRED_MUSE)?View.GONE:View.VISIBLE);
                     boolean isMuse=kind.equals("Muse");
                     boolean guided=isMuse || kind.equals("Hermes") || kind.equals("Grok Bot");
                     boolean isHermes=kind.equals("Hermes");
@@ -452,11 +454,14 @@ final class ProcessingSettings {
             });
             dialog("Send transcripts",form,"Save",()->{
                 String kind=(String)agent.getSelectedItem();
-                String target=kind.equals("None")?"":endpoint(url);
-                String key=kind.equals("None")?"":token.getText().toString().trim();
+                boolean paired=kind.equals(ProviderBook.PAIRED_MUSE);
+                String identity=paired?MuseTranscript.verifiedIdentity(activity):null;
+                if(paired && identity==null) throw new IllegalArgumentException("Connect and verify Muse in Agent settings first.");
+                String target=paired || kind.equals("None")?"":endpoint(url);
+                String key=paired || kind.equals("None")?"":token.getText().toString().trim();
                 if ((kind.equals("Hermes")||kind.equals("Grok Bot")||kind.equals("Muse")) && key.isEmpty())
                     throw new IllegalArgumentException("Enter the key for this destination.");
-                try { options.put("museGadget",kind.equals("Muse")).put("agent",kind).put("agentUrl",target).put("agentToken",key); book.saveOptions(options); }
+                try { options.put("museIdentity",identity).put("museGadget",kind.equals("Muse")).put("agent",kind).put("agentUrl",target).put("agentToken",key); book.saveOptions(options); }
                 catch(Exception e){throw new IllegalStateException(e);}
             });
         } catch(Exception e){activity.toast("Could not read the transcript destination");}

@@ -6,6 +6,12 @@ import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
 
 internal object MuseTranscript {
+    @JvmStatic fun verifiedIdentity(context: Context): String? {
+        val prefs = context.getSharedPreferences("muse-pair-screen", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("verified", false) && prefs.getString("status","") != "Your Muse replied to the test.") return null
+        val state = MuseVault(context).state()
+        return state.identity.nodeId.takeIf { state.credentials != null }
+    }
     @JvmStatic fun send(context: Context, date: String, transcript: String, note: String, instructions: String) = runBlocking {
         val vault = MuseVault(context)
         val ready = CompletableDeferred<Unit>()
