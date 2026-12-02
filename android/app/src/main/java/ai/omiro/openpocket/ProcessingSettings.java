@@ -79,18 +79,7 @@ final class ProcessingSettings {
     void setup() {
         try { book.useVerifiedMuseIfUnset(); }
         catch(Exception e){ activity.toast("Choose your transcript destination in Settings"); }
-        if (!book.needsSetup()) {
-            try {
-                if (book.choices().isEmpty()) {
-                    var catalog = WhisperModels.load(activity);
-                    var model = catalog.variants.get(catalog.selection(""));
-                    book.save(null, localConfig("On this phone", model.id, false), true);
-                    ModelDownloadWorker.enqueue(activity, model.id);
-                    activity.refreshScreen();
-                }
-            } catch (Exception e) { activity.toast("Choose a transcription provider in Settings"); }
-            return;
-        }
+        if (!book.needsSetup()) return;
         LinearLayout form = form();
         label(form, "Record with Pocket or this phone. Choose where to turn speech into text.");
         Button local = activity.button("Use this phone", () -> {});
@@ -103,7 +92,7 @@ final class ProcessingSettings {
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(form);
         AlertDialog welcome = new AlertDialog.Builder(activity).setTitle("Set up transcription").setView(scroll)
-            .setNegativeButton("Maybe later", (d,w) -> book.finishSetup()).create();
+            .setNegativeButton("Keep audio only", (d,w) -> { book.finishSetup(); activity.refreshScreen(); }).create();
         welcome.setCancelable(false);
         welcome.show();
         local.setOnClickListener(v -> {
@@ -130,8 +119,20 @@ final class ProcessingSettings {
     void settings(LinearLayout card) {
         try {
             List<ProviderBook.Choice> choices = book.choices();
-            label(card, choices.isEmpty() ? "Choose where recordings become text." :
-                "New recordings use the default. Queued recordings keep their settings.");
+            for (ProviderBook.Choice choice : choices) if (choice.active()) {
+                Switch automatic = new Switch(activity);
+                automatic.setText("Transcribe new recordings");
+                automatic.setMinHeight(activity.dp(48));
+                automatic.setChecked(store.processingProfile()!=null);
+                automatic.setOnCheckedChangeListener((v,on) -> {
+                    try { if(on) book.select(choice,true); else book.pause(); }
+                    catch(Exception e){activity.toast("Could not change automatic transcription");}
+                    activity.refreshScreen();
+                });
+                card.addView(automatic);
+            }
+            label(card, store.processingProfile()==null ? "Automatic transcription is off. Record and share audio." :
+                "New recordings use the default provider. Queued recordings keep their settings.");
             for (ProviderBook.Choice choice : choices) {
                 LinearLayout row = new LinearLayout(activity);
                 row.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -156,18 +157,6 @@ final class ProcessingSettings {
                 .setTitle("Where should audio be transcribed?").setItems(new String[]{"On this phone","Whisper API"},
                 (d,i) -> edit(null,i==0,false)).show()));
             card.addView(activity.settingRow("Names and common phrases", this::phrases));
-            for (ProviderBook.Choice choice : choices) if (choice.active()) {
-                Switch automatic = new Switch(activity);
-                automatic.setText("Transcribe new recordings");
-                automatic.setMinHeight(activity.dp(48));
-                automatic.setChecked(store.processingProfile()!=null);
-                automatic.setOnCheckedChangeListener((v,on) -> {
-                    try { if(on) book.select(choice,true); else book.pause(); }
-                    catch(Exception e){activity.toast("Could not change automatic transcription");}
-                    activity.refreshScreen();
-                });
-                card.addView(automatic);
-            }
         } catch (Exception e) { label(card, "Saved transcription settings could not be read."); }
     }
 
