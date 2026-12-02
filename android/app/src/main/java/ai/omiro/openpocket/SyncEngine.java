@@ -88,8 +88,14 @@ final class SyncEngine {
     void approveOriginal(String id){worker.execute(()->{store.approveOriginal(id);cycle();});}
     void reassign(String id){worker.execute(()->{String active=settings.destinationId();if(active!=null&&store.reassign(id,active))changed("Destination assignment updated");else changed("An attempted delivery must finish at its original destination");});}
     void deleteFromPocket(Recording r){worker.execute(()->{try{if(pocket==null||!pocket.isConnected()||!settings.device().equalsIgnoreCase(r.device))throw new AgentApi.Failure("Connect to this recorder first");pocket.delete(new PocketFile(r.folder,r.file,r.durationSeconds));store.deletedFromPocket(r.id);settings.invalidateStorage();store.event("recorder","Confirmed deletion completed");changed("Deleted from Pocket");}catch(Exception e){changed("Deletion failed: "+safe(e));}});}
-    void deleteLibrary(Recording r,java.util.function.Consumer<Boolean> result){
-        worker.execute(()->result.accept(store.deleteFromLibrary(r,new File(context.getFilesDir(),"recordings"))));
+    void deleteLibrary(Recording r,boolean audioOnly,java.util.function.Consumer<Boolean> result){
+        worker.execute(()->{
+            if(store.processingNeedsAudio(r.id)){
+                try{androidx.work.WorkManager.getInstance(context).cancelUniqueWork("process:"+r.id).getResult().get();}
+                catch(Exception e){result.accept(false);return;}
+            }
+            result.accept(store.deleteFromLibrary(r,new File(context.getFilesDir(),"recordings"),audioOnly));
+        });
     }
     void cleanOne(Recording r){worker.execute(()->{if(("delivered".equals(r.state)||store.canRemoveAudio(r.id))&&removeLocal(r))changed("Delivered local copy removed");});}
     void bulk(String action,List<String> ids){

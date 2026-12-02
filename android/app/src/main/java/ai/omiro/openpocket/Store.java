@@ -42,14 +42,22 @@ final class Store extends SQLiteOpenHelper {
     void editRecording(String id,String title,String context){
         getWritableDatabase().execSQL("UPDATE recordings SET title=?,agent_context=? WHERE id=?",new Object[]{title,context,id});
     }
-    boolean deleteFromLibrary(Recording r,java.io.File root){
+    boolean deleteFromLibrary(Recording selected,java.io.File root,boolean audioOnly){
         SQLiteDatabase db=getWritableDatabase();
         db.beginTransaction();
         try{
-            if(android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM processing WHERE id=? AND stage IN ('transcribe','route','manual_send') AND error IS NULL",new String[]{r.id})!=0)return false;
+            Recording r=recording(selected.id);
+            if(r==null)return !audioOnly;
+            if(audioOnly && r.localPath==null)return false;
+            if(!audioOnly && android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM processing WHERE id=? AND stage IN ('route','manual_send') AND error IS NULL",new String[]{r.id})!=0)return false;
             if(r.localPath!=null){
                 java.io.File audio=new java.io.File(r.localPath);
                 if(!root.getCanonicalFile().equals(audio.getCanonicalFile().getParentFile()) || audio.exists()&&!audio.delete())return false;
+            }
+            if(audioOnly){
+                db.execSQL("UPDATE recordings SET local_path=NULL,state='audio_removed',error=NULL WHERE id=?",new Object[]{r.id});
+                db.execSQL("UPDATE processing SET stage='audio_removed',error=NULL,progress=NULL WHERE id=? AND stage='transcribe'",new Object[]{r.id});
+                db.setTransactionSuccessful();return true;
             }
             if(!r.device.equals("phone"))db.execSQL("INSERT OR IGNORE INTO dismissed_recordings VALUES(?)",new Object[]{r.id});
             db.delete("processing","id=?",new String[]{r.id});
@@ -106,6 +114,7 @@ final class Store extends SQLiteOpenHelper {
             if(!c.moveToFirst())return null;
             if(!c.isNull(2))return c.getString(2);
             switch(c.getString(0)){
+            case "audio_removed":return "Audio removed";
             case "manual_send":return "Transcript delivery pending · check Muse";
             case "done":return "Transcript delivered".equals(c.getString(3)) || "Delivery uncertain · check Muse".equals(c.getString(3))?c.getString(3):"Transcribed";
             case "review":return "Transcribed · ready for review";

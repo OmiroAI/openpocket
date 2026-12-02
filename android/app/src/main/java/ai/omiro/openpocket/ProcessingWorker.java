@@ -49,13 +49,14 @@ public final class ProcessingWorker extends Worker {
                             });
                         }
                     }
+                    if(isStopped())return Result.success();
                     stage=config.optString("agent","None").equals("None") ? "done" :
                         config.optBoolean("reviewBeforeSend") ? "review" : "route";
                     if(stage.equals("route")) store.beginAgentDelivery(id,"transcribe");
-                    else db.execSQL("UPDATE processing SET stage=? WHERE id=?",new Object[]{stage,id});
+                    else db.execSQL("UPDATE processing SET stage=? WHERE id=? AND stage='transcribe'",new Object[]{stage,id});
                 }
-                if(stage.equals("route")){
-                    try(Cursor c=db.rawQuery("SELECT transcript,route_context FROM processing WHERE id=?",new String[]{id})){
+                if(stage.equals("route") && !isStopped()){
+                    try(Cursor c=db.rawQuery("SELECT transcript,route_context FROM processing WHERE id=? AND stage='route'",new String[]{id})){
                         if(!c.moveToFirst())return Result.success();
                         ProcessingHttp.send(config,r,c.getString(0),c.getString(1));
                     }

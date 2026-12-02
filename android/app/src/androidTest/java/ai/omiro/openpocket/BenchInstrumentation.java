@@ -17,7 +17,8 @@ public class BenchInstrumentation extends Instrumentation {
     private void check(boolean condition,String description){if(!condition)throw new AssertionError(description);}
     @Override public void onStart(){Bundle result=new Bundle();try{
         Context context=getTargetContext();
-        if("standalone".equals(args.getString("mode"))){standalone(context);result.putString("stream","PASS: local transcript committed by background worker");}
+        if("library-delete".equals(args.getString("mode"))){libraryDelete(context);result.putString("stream","PASS: both deletion scopes");}
+        else if("standalone".equals(args.getString("mode"))){standalone(context);result.putString("stream","PASS: local transcript committed by background worker");}
         else if("providers".equals(args.getString("mode"))){providers(context);result.putString("stream","PASS: upgrade, provider defaults, spelling hints and queued job isolation");}
         else if("agent".equals(args.getString("mode"))){agent(context,result);}
         else if("wifi".equals(args.getString("mode"))){wifi(context,result);}
@@ -27,6 +28,24 @@ public class BenchInstrumentation extends Instrumentation {
         finish(-1,result);
     }catch(Throwable e){result.putString("stream","FAIL: "+e.getClass().getSimpleName()+" "+safe(e)+"\n");finish(0,result);}}
     private String safe(Throwable e){if(e instanceof AssertionError)return e.getMessage();if(e instanceof AgentApi.Failure)return e.getMessage();return "Inspect app behavior; private configuration withheld";}
+    private void libraryDelete(Context context) throws Exception {
+        String database="delete-test-"+UUID.randomUUID()+".db";
+        File root=Files.createTempDirectory(context.getCacheDir().toPath(),"delete-test").toFile();
+        File audio=new File(root,"fixture.m4a");
+        try(Store store=new Store(context,database)){
+            Files.write(audio.toPath(),new byte[]{1,2,3});
+            store.savePhone(audio,System.currentTimeMillis(),1,null,true);
+            Recording r=store.recordings().get(0);
+            store.editRecording(r.id,"Test title","Test context");
+            store.getWritableDatabase().execSQL("INSERT INTO processing(id,profile,transcript) VALUES(?,'fixture','partial text')",new Object[]{r.id});
+            check(store.deleteFromLibrary(r,root,true),"audio-only delete failed");
+            check(!audio.exists() && store.recording(r.id).localPath==null,"audio still present");
+            check(store.title(r.id).equals("Test title") && store.recordingContext(r.id).equals("Test context"),"metadata missing");
+            check(android.database.DatabaseUtils.stringForQuery(store.getReadableDatabase(),"SELECT transcript FROM processing WHERE id=?",new String[]{r.id}).equals("partial text"),"transcript missing");
+            check(store.deleteFromLibrary(r,root,false) && store.recording(r.id)==null,"record still present");
+            check(store.processingStatus(r.id)==null,"processing row still present");
+        }finally{audio.delete();root.delete();context.deleteDatabase(database);}
+    }
     private void providers(Context context) throws Exception {
         String database = "providers-" + UUID.randomUUID() + ".db";
         var secrets = new SecureStore(context);

@@ -188,7 +188,10 @@ public class MainActivity extends Activity {
             TextView heading=text(name,17,ink);
             heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             heading.setMaxLines(2);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            item.addView(heading);
+            LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);item.addView(top);
+            top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+            tileAction(top,R.drawable.ic_edit,"Edit name and context",v->new ProcessingSettings(this,store).recordingNote(r,null));
+            tileAction(top,R.drawable.ic_trash,"Delete recording",v->confirmLibraryDelete(r));
             item.addView(text(captured,13,muted));
             LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);item.addView(line);
             int icon=failed?R.drawable.ic_issue:"Transcript delivered".equals(state)?R.drawable.ic_delivered:state.startsWith("Transcribed")?R.drawable.ic_text:processing!=null?R.drawable.ic_time:R.drawable.ic_recordings;
@@ -200,8 +203,6 @@ public class MainActivity extends Activity {
             TextView duration=text(elapsed,13,muted);
             duration.setPadding(dp(6),0,0,0);line.addView(duration,new LinearLayout.LayoutParams(0,-2,1));
             if(r.localPath!=null)tileAction(line,R.drawable.ic_play,"Play recording",v->play(r));
-            tileAction(line,R.drawable.ic_edit,"Edit name and context",v->new ProcessingSettings(this,store).recordingNote(r,null));
-            tileAction(line,R.drawable.ic_trash,"Delete from library",v->confirmLibraryDelete(r));
             tileAction(line,R.drawable.ic_more,"More recording actions",v->{
                 PopupMenu menu=new PopupMenu(this,v);
                 menu.getMenu().add("Recording details").setOnMenuItemClickListener(m->{details(r.id);return true;});
@@ -222,9 +223,20 @@ public class MainActivity extends Activity {
         line.addView(button,new LinearLayout.LayoutParams(dp(48),dp(48)));
     }
     private void confirmLibraryDelete(Recording r){
-        new AlertDialog.Builder(this).setTitle("Delete from library?").setMessage("Deletes this phone’s audio, transcript and notes."+(r.onPocket?" The Pocket original stays on the recorder.":"")).setNegativeButton("Cancel",null).setPositiveButton("Delete",(x,y)->{
-            stopPlayback();engine.deleteLibrary(r,ok->runOnUiThread(()->{toast(ok?"Recording deleted":"Could not delete. Wait for processing to finish and try again.");refreshScreen();}));
-        }).show();
+        if(r.localPath==null){confirmDeleteScope(r,false);return;}
+        new AlertDialog.Builder(this).setTitle("Delete from this phone").setItems(
+            new String[]{"Delete audio only","Delete entire recording"},(dialog,index)->confirmDeleteScope(r,index==0))
+            .setNegativeButton("Cancel",null).show();
+    }
+    private void confirmDeleteScope(Recording r,boolean audioOnly){
+        String impact=audioOnly?"Removes playback audio and stops unfinished transcription. Keeps the title, notes and any transcript already saved.":"Removes the library entry, audio, notes and transcript from this phone.";
+        new AlertDialog.Builder(this).setTitle(audioOnly?"Delete audio only?":"Delete entire recording?")
+            .setMessage(impact+(r.onPocket?" The original stays on Pocket.":""))
+            .setNegativeButton("Cancel",null).setPositiveButton("Delete",(x,y)->{
+                stopPlayback();engine.deleteLibrary(r,audioOnly,ok->runOnUiThread(()->{
+                    toast(ok?(audioOnly?"Audio deleted":"Recording deleted"):"Could not delete. Check for an active delivery and try again.");refreshScreen();
+                }));
+            }).show();
     }
     private long phoneDurationMillis() {
         return (phonePaused ? phonePauseAt : SystemClock.elapsedRealtime()) - phoneElapsed - phonePausedMillis;
@@ -442,6 +454,7 @@ public class MainActivity extends Activity {
         content.addView(text("Open Pocket · Your recorder, without a subscription.",12,muted));}
     private void updateStorage(){if(storageUsage==null)return;long used=0;for(Recording r:store.recordings())if(r.localPath!=null)used+=new File(r.localPath).length();storageUsage.setText(formatBytes(used)+" on this phone");}
     private String recordingStatus(Recording r,String processing){
+        if("audio_removed".equals(r.state))return processing==null?"Audio removed":processing;
         if(processing!=null && (r.localPath!=null || store.canRemoveAudio(r.id)))return processing;
         if(r.localPath!=null)return "Saved on phone";
         if(r.state.equals("delivered"))return "Local audio removed";
