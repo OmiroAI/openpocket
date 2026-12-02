@@ -586,6 +586,63 @@ public class MainActivity extends Activity {
     private void readTranscript(Recording recording,String name,String captured){
         LinearLayout body=column();body.setPadding(dp(24),dp(12),dp(24),dp(24));
         body.addView(text(captured+" · "+RecordingPresentation.duration(recording.durationSeconds),14,muted));
+        LinearLayout details=column();body.addView(details);
+        TextView progressLabel=text("",16,ink);
+        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        details.addView(progressLabel);details.addView(bar,new LinearLayout.LayoutParams(-1,dp(8)));
+        TextView partial=text("",17,ink);partial.setTextIsSelectable(true);details.addView(partial);
+        ScrollView scroll=new ScrollView(this);scroll.addView(body);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(name).setView(scroll).setPositiveButton("Close",null).create();
+        androidx.lifecycle.Observer<String> observer=new androidx.lifecycle.Observer<>(){
+            private int lastChunks=-1;
+            private boolean wasTranscribing;
+            @Override public void onChanged(String ignored){
+                try(var c=store.getReadableDatabase().rawQuery("SELECT stage,chunks,rerun_draft IS NOT NULL FROM processing WHERE id=?",new String[]{recording.id})){
+                    if(c.moveToFirst() && "transcribe".equals(c.getString(0))){
+                        wasTranscribing=true;
+                        int chunks=c.getInt(1);
+                        long seconds=Math.min(recording.durationSeconds,chunks*(long)AudioChunks.CHUNK_SECONDS);
+                        int percent=RecordingPresentation.transcriptionPercent(chunks,recording.durationSeconds);
+                        String status=store.processingStatus(recording.id);
+                        if(status.startsWith("Transcribing"))status=c.getInt(2)!=0?"Transcribing again":"Transcribing";
+                        String measure=percent<0?"":" · "+percent+"%";
+                        if(status.startsWith("Downloading model"))measure="";
+                        progressLabel.setText(status+measure+(percent>=0?"\n"+RecordingPresentation.duration(seconds)+" of "+RecordingPresentation.duration(recording.durationSeconds): ""));
+                        bar.setIndeterminate(percent<0);
+                        if(percent>=0)bar.setProgress(percent);
+                        if(lastChunks<0 && c.getInt(2)!=0){
+                            Button previous=button("View previous transcript",()->{
+                                try(var t=store.getReadableDatabase().rawQuery("SELECT transcript FROM processing WHERE id=?",new String[]{recording.id})){
+                                    if(t.moveToFirst())new AlertDialog.Builder(MainActivity.this).setTitle("Previous transcript")
+                                        .setMessage(t.getString(0)).setPositiveButton("Close",null).show();
+                                }
+                            });
+                            details.addView(previous);
+                        }
+                        if(chunks!=lastChunks){
+                            lastChunks=chunks;
+                            try(var t=store.getReadableDatabase().rawQuery("SELECT coalesce(rerun_draft,transcript) FROM processing WHERE id=?",new String[]{recording.id})){
+                                if(t.moveToFirst())partial.setText(t.getString(0));
+                            }
+                        }
+                        return;
+                    }
+                }
+                ProcessingWorker.updates.removeObserver(this);
+                details.removeAllViews();
+                if(wasTranscribing && store.recording(recording.id)!=null && !"Audio removed".equals(store.processingStatus(recording.id)))
+                    details.addView(text("Transcribed · 100%",16,ink));
+                showTranscript(details,recording);
+            }
+        };
+        dialog.setOnDismissListener(d->ProcessingWorker.updates.removeObserver(observer));
+        dialog.show();
+        ProcessingWorker.updates.observeForever(observer);
+        if(ProcessingWorker.updates.getValue()==null)observer.onChanged(null);
+    }
+
+    private void showTranscript(LinearLayout body,Recording recording){
         try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,stage,rerun_draft IS NOT NULL,summary,summary_profile,summary_error FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()&&!c.getString(0).isBlank()){
                 String full=c.getString(0);
@@ -615,8 +672,6 @@ public class MainActivity extends Activity {
                 body.addView(text(status==null?"No transcript yet":status,16,muted));
             }
         }
-        ScrollView scroll=new ScrollView(this);scroll.addView(body);
-        new AlertDialog.Builder(this).setTitle(name).setView(scroll).setPositiveButton("Close",null).show();
     }
     private void history(){String value=String.join("\n\n",store.events());TextView v=text(value.isEmpty()?"No transfers yet.":value,14,ink);v.setPadding(dp(20),dp(10),dp(20),dp(10));ScrollView box=new ScrollView(this);box.addView(v);new AlertDialog.Builder(this).setTitle("Transfer history").setView(box).setPositiveButton("Close",null).show();}
     private void play(Recording r){stopPlayback();try{if(r.localPath==null||!new File(r.localPath).isFile()){toast("Local audio is unavailable");return;}engine.playing(r.localPath);player=new MediaPlayer();player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());player.setDataSource(r.localPath);player.setOnPreparedListener(p->p.start());player.setOnCompletionListener(p->stopPlayback());player.setOnErrorListener((p,a,b)->{stopPlayback();toast("Unable to play this recording");return true;});player.prepareAsync();new AlertDialog.Builder(this).setTitle("Playing recording").setMessage("Audio plays from this phone's private storage.").setPositiveButton("Stop",(d,w)->stopPlayback()).setOnCancelListener(d->stopPlayback()).show();}catch(Exception e){stopPlayback();toast("Unable to play this recording");}}

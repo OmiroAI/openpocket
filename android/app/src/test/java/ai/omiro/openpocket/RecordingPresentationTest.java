@@ -10,6 +10,12 @@ public class RecordingPresentationTest {
         assertEquals("1 hr 0 min 0 sec",RecordingPresentation.duration(3600));
         assertEquals("25 hr 2 min 3 sec",RecordingPresentation.duration(90123));
     }
+    @Test public void percentageUsesCommittedAudioAndReservesCompletion(){
+        assertEquals(-1,RecordingPresentation.transcriptionPercent(1,0));
+        assertEquals(0,RecordingPresentation.transcriptionPercent(0,10));
+        assertEquals(42,RecordingPresentation.transcriptionPercent(1,70));
+        assertEquals(99,RecordingPresentation.transcriptionPercent(3,70));
+    }
     private Recording record(String state,String path,String dest,boolean approved){return new Recording("id","device","folder","file",state,path,dest,null,0,10,100,0,"date","hash",approved,false,true);}
     @Test public void bulkUploadDoesNotRedirectOrApprovePausedRecordings(){
         assertTrue(RecordingPresentation.readyToUpload(record("downloaded","local","original",true)));

@@ -51,7 +51,7 @@ public final class ProcessingWorker extends Worker {
                                 (index,text)->db.execSQL("UPDATE processing SET chunks=chunks+1,"+column+"=trim("+column+" || ' ' || ?) WHERE id=? AND chunks=?",
                                     new Object[]{text,id,index}),this::isStopped);
                             AudioChunks.read(r.localPath,(index,samples,count)->{
-                                if(index>=completed)progress(db,id,"Transcribing · "+Math.min(r.durationSeconds,index*30L)+" of "+r.durationSeconds+" sec");
+                                if(index>=completed)progress(db,id,"Transcribing · "+Math.min(r.durationSeconds,index*(long)AudioChunks.CHUNK_SECONDS)+" of "+r.durationSeconds+" sec");
                                 pipeline.accept(index,samples,count);
                             });
                         }finally{activeRecording=null;updates.postValue(id);}
@@ -67,6 +67,7 @@ public final class ProcessingWorker extends Worker {
                         config.optBoolean("reviewBeforeSend") ? "review" : "route";
                     if(stage.equals("route")) store.beginAgentDelivery(id,"transcribe");
                     else db.execSQL("UPDATE processing SET stage=? WHERE id=? AND stage='transcribe'",new Object[]{stage,id});
+                    updates.postValue(id);
                     SummaryWorker.schedule(getApplicationContext(),store);
                 }
                 if(stage.equals("route") && !isStopped()){

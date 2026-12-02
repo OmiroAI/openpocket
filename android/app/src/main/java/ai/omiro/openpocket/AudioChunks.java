@@ -6,6 +6,7 @@ import java.nio.*;
 
 /** Decode incrementally. Keep the resampling clock across codec buffers. */
 final class AudioChunks {
+    static final int CHUNK_SECONDS=30;
     interface Consumer { void accept(int index,float[] samples,int count) throws Exception; }
     static void read(String path, Consumer sink) throws Exception {
         MediaExtractor source=new MediaExtractor();
@@ -24,7 +25,7 @@ final class AudioChunks {
             codec.configure(format,null,null,0); codec.start();
             int rate=format.getInteger(MediaFormat.KEY_SAMPLE_RATE), channels=format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
             int used=0,chunk=0,phase=0;
-            float[] samples=new float[16000*30];
+            float[] samples=new float[16000*CHUNK_SECONDS];
             boolean ended=false;
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             while(true){
