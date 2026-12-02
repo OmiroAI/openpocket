@@ -197,7 +197,8 @@ public class MainActivity extends Activity {
             item.addView(heading);
             item.addView(text(captured,13,muted));
             LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);item.addView(line);
-            int icon=failed?R.drawable.ic_issue:"Transcript delivered".equals(state)?R.drawable.ic_delivered:state.startsWith("Transcribed")?R.drawable.ic_text:processing!=null?R.drawable.ic_time:R.drawable.ic_recordings;
+            boolean transcribing=state.startsWith("Transcribing") || state.endsWith(" audio chunks transcribed");
+            int icon=failed?R.drawable.ic_issue:"Transcript delivered".equals(state)?R.drawable.ic_delivered:state.startsWith("Transcribed")?R.drawable.ic_text:transcribing?R.drawable.ic_transcribing:processing!=null?R.drawable.ic_time:R.drawable.ic_recordings;
             android.widget.ImageView statusIcon=new android.widget.ImageView(this);
             statusIcon.setImageResource(icon);statusIcon.setColorFilter(failed?getColor(R.color.pocket_error):muted);
             statusIcon.setContentDescription(state);statusIcon.setTooltipText(state);
