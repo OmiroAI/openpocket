@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
     private long phonePauseAt, phonePausedMillis;
     private MediaRecorder phoneMic;
     private File phoneFile;
+    private MicWaveform waveform;
     private long phoneStarted, phoneElapsed;
 
     private void startPhone() {
@@ -49,6 +50,7 @@ public class MainActivity extends Activity {
             phoneStarted = System.currentTimeMillis();
             phoneElapsed = SystemClock.elapsedRealtime();
             phoneMic = mic;
+            waveform = new MicWaveform(this, mic, accent);
             renderRecordings();
         } catch (Exception error) {
             mic.release();
@@ -70,10 +72,29 @@ public class MainActivity extends Activity {
         } finally {
             phoneMic.release();
             phoneMic = null;
+            waveform = null;
             phoneFile = null;
             renderRecordings();
         }
     }
+    private void confirmDiscardPhone() {
+        MediaRecorder capture=phoneMic;
+        if(capture==null)return;
+        new AlertDialog.Builder(this).setTitle("Discard this recording?")
+            .setMessage("The audio will be deleted from this phone.")
+            .setNegativeButton(phonePaused?"Keep paused":"Keep recording",null)
+            .setPositiveButton("Discard",(dialog,which)->{
+                if(phoneMic!=capture)return;
+                capture.release();
+                phoneMic=null;
+                waveform=null;
+                boolean deleted=phoneFile.delete() || !phoneFile.exists();
+                phoneFile=null;
+                renderRecordings();
+                toast(deleted?"Recording discarded":"Could not delete the temporary audio file");
+            }).show();
+    }
+
     private final Handler handler=new Handler();private MediaPlayer player;private ScanCallback scanning;
     private Runnable afterPermission;private ProgressBar transferProgress;private TextView recorderFeedback,agentFeedback,storageUsage;private boolean agentSaving;private Runnable scanTimeout;
     private EditText deviceInput,bindingInput,nameInput,urlInput,tokenInput;
@@ -309,6 +330,14 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void captureIcon(Button button,int resource){
+        var icon=getDrawable(resource).mutate();
+        icon.setTint(ink);
+        icon.setBounds(0,0,dp(18),dp(18));
+        button.setCompoundDrawablesRelative(icon,null,null,null);
+        button.setCompoundDrawablePadding(dp(4));
+    }
+
     private void captureControls(LinearLayout hero) {
         hero.setGravity(Gravity.CENTER_HORIZONTAL);
         boolean active=phoneSource ? phoneMic!=null : engine.recordingActive();
@@ -332,6 +361,11 @@ public class MainActivity extends Activity {
             }
             title(hero,paused ? "Recording paused" : phoneSource ? "Recording on this phone" :
                 engine.lastControl==null ? "Pocket is active" : "Recording on Pocket",20);
+            if(phoneSource && waveform!=null){
+                if(waveform.getParent() instanceof ViewGroup parent)parent.removeView(waveform);
+                waveform.paused(phonePaused);
+                hero.addView(waveform,new LinearLayout.LayoutParams(-1,dp(44)));
+            }
             boolean unknown=!phoneSource && engine.lastControl==null;
             Button pause=button(unknown?"Controls":paused?"Resume":"Pause",()->{
                 if(phoneSource)pausePhone();
@@ -340,9 +374,14 @@ public class MainActivity extends Activity {
                         PocketBleClient.Control.PAUSE:PocketBleClient.Control.RESUME)).show();
                 else pocketControl(paused?PocketBleClient.Control.RESUME:PocketBleClient.Control.PAUSE);
             });
-            Button stop=button("Stop and save",()->{if(phoneSource)stopPhone();else pocketControl(PocketBleClient.Control.STOP);});
+            Button stop=button(phoneSource?"Save":"Stop and save",()->{if(phoneSource)stopPhone();else pocketControl(PocketBleClient.Control.STOP);});
             pause.setEnabled(!controlPending);stop.setEnabled(!controlPending);
             LinearLayout actions=new LinearLayout(this);
+            if(phoneSource){
+                tileAction(actions,R.drawable.ic_trash,"Discard recording",v->confirmDiscardPhone());
+                captureIcon(pause,paused?R.drawable.ic_play:R.drawable.ic_pause);
+                captureIcon(stop,R.drawable.ic_stop);
+            }
             actions.addView(pause,new LinearLayout.LayoutParams(0,-2,1));
             actions.addView(stop,new LinearLayout.LayoutParams(0,-2,1));
             hero.addView(actions);

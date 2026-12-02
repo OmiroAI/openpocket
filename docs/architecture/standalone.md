@@ -2,6 +2,10 @@
 
 The existing app already captures phone audio, downloads Pocket files, stores local recording metadata in SQLite, and protects credentials with Android Keystore. Previously the API accepted audio and a Python worker coordinated transcription and agent processing. The mobile workflow keeps the existing capture paths and moves chunk checkpoints, transcripts, provider selection and routing into the phone. The legacy audio API remains available for existing destinations.
 
+## Phone recording
+
+While recording on this phone, the waveform shows recent microphone levels. Pause freezes the waveform and timer. Save finishes the recording. The trash icon opens a confirmation; discarding removes the current audio before a Library entry or transcription job is created.
+
 ## Configure providers
 
 On first launch choose **Use this phone**, **Use a Whisper API**, or **Keep audio only** to record without automatic transcription. The phone option downloads Base Q5 (57 MiB) immediately. Settings shows download progress, retry and offline readiness. Files come from a public Hugging Face revision pinned in the app. The downloader checks file length and SHA-256 before publishing the finished file in private storage.
