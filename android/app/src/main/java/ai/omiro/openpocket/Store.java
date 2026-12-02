@@ -21,7 +21,7 @@ final class Store extends SQLiteOpenHelper {
     final CaptureLocation location;
     private final Context app;
     Store(Context context) { this(context,"openpocket.db"); }
-    Store(Context context,String name) { super(context,name,null,10); app=context.getApplicationContext(); location = new CaptureLocation(context); }
+    Store(Context context,String name) { super(context,name,null,11); app=context.getApplicationContext(); location = new CaptureLocation(context); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE destinations(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,remote_id TEXT NOT NULL)");
         db.execSQL("CREATE TABLE recordings(id TEXT PRIMARY KEY,device TEXT NOT NULL,folder TEXT NOT NULL,file TEXT NOT NULL,state TEXT NOT NULL,local_path TEXT,destination_id TEXT,error TEXT,created_at INTEGER NOT NULL,duration_seconds INTEGER NOT NULL,size INTEGER NOT NULL DEFAULT 0,delivered_at INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,created_iso TEXT NOT NULL,sha256 TEXT,approved INTEGER NOT NULL DEFAULT 1,attempted INTEGER NOT NULL DEFAULT 0,on_pocket INTEGER NOT NULL DEFAULT 1,receipt TEXT,location TEXT)");
@@ -33,8 +33,24 @@ final class Store extends SQLiteOpenHelper {
         addRerunDraft(db);
         addDeliveryClock(db);
         SummaryWorker.schema(db);
+        addRecordingMetadata(db);
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); }
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); if(oldVersion<11)addRecordingMetadata(db); }
+    private static void addRecordingMetadata(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE recordings ADD COLUMN generated_title TEXT");
+        db.execSQL("ALTER TABLE recordings ADD COLUMN category TEXT");
+    }
+
+    void saveSummary(String id,String job,String title,String category,String description){
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            ContentValues v=new ContentValues();v.put("summary",description);v.putNull("summary_error");
+            if(db.update("processing",v,"id=? AND summary_job=? AND stage!='transcribe'",new String[]{id,job})==1)
+                db.execSQL("UPDATE recordings SET generated_title=?,category=? WHERE id=?",new Object[]{title,category,id});
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
     private static void addDeliveryClock(SQLiteDatabase db){
         db.execSQL("ALTER TABLE processing ADD COLUMN transcript_sent_at INTEGER");
         db.execSQL("UPDATE processing SET transcript_sent_at=? WHERE stage='done' AND progress='Transcript delivered'",new Object[]{System.currentTimeMillis()});
@@ -151,8 +167,8 @@ final class Store extends SQLiteOpenHelper {
     String summaryStatus(String id,boolean excerpts){
         try(Cursor c=getReadableDatabase().rawQuery("SELECT summary_job,summary_profile IS NOT NULL,summary IS NOT NULL,summary_error IS NOT NULL,stage,rerun_draft IS NOT NULL,transcript!='' FROM processing WHERE id=?",new String[]{id})){
             if(!c.moveToFirst() || c.getInt(6)==0 || !LocalSummary.available(c.getString(4),c.getInt(5)!=0))return null;
-            if(c.getInt(1)==0)return excerpts?"On-device excerpts available":null;
             if(c.getInt(2)!=0)return "Summary ready";
+            if(c.getInt(1)==0)return excerpts?"On-device excerpts available":null;
             if(c.getInt(3)!=0)return "Summary needs attention";
             return SummaryWorker.isRunning(c.getString(0))?"Summarizing":"Summary queued";
         }
@@ -217,7 +233,11 @@ final class Store extends SQLiteOpenHelper {
     }
     private String str(Cursor c,String k){return c.getString(c.getColumnIndexOrThrow(k));}
     private long num(Cursor c,String k){return c.getLong(c.getColumnIndexOrThrow(k));}
-    private Recording from(Cursor c){Recording row = new Recording(str(c,"id"),str(c,"device"),str(c,"folder"),str(c,"file"),str(c,"state"),str(c,"local_path"),str(c,"destination_id"),str(c,"error"),num(c,"created_at"),num(c,"duration_seconds"),num(c,"size"),num(c,"delivered_at"),str(c,"created_iso"),str(c,"sha256"),num(c,"approved")==1,num(c,"attempted")==1,num(c,"on_pocket")==1);row.location=str(c,"location");row.title=str(c,"title");return row;}
+    private Recording from(Cursor c){Recording row = new Recording(str(c,"id"),str(c,"device"),str(c,"folder"),str(c,"file"),str(c,"state"),str(c,"local_path"),str(c,"destination_id"),str(c,"error"),num(c,"created_at"),num(c,"duration_seconds"),num(c,"size"),num(c,"delivered_at"),str(c,"created_iso"),str(c,"sha256"),num(c,"approved")==1,num(c,"attempted")==1,num(c,"on_pocket")==1);row.location=str(c,"location");row.title=str(c,"title");
+        String suggested=str(c,"generated_title");
+        if(row.title.isBlank() && suggested!=null)row.title=suggested;
+        row.category=str(c,"category");
+        return row;}
     synchronized void state(String id,String state,String path,long size,String error) {
         ContentValues v=new ContentValues();v.put("state",state);v.put("updated_at",System.currentTimeMillis());v.put("error",error);
         if(path!=null)v.put("local_path",path);if(size>0)v.put("size",size);if(state.equals("uploading"))v.put("attempted",1);
