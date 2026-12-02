@@ -94,7 +94,6 @@ final class SyncEngine {
         worker.execute(()->{int completed=0;String error=null;
             try{
                 if(!visible||foregroundVersion!=requestedVersion)throw new AgentApi.Failure("Action cancelled after leaving the app");
-                if(action.equals("upload")){uploadPending(ids);return;}
                 for(String id:ids){
                     if(!visible||foregroundVersion!=requestedVersion)throw new AgentApi.Failure("Action stopped because the app closed");
                     Recording r=store.recording(id);if(r==null)continue;
@@ -116,7 +115,6 @@ final class SyncEngine {
     }
     private void cycle(){if(!visible||worker.isShutdown())return;store.retryDue();cleanup();
         try{String address=settings.device();if(!address.isBlank())syncPocket(address);}catch(Exception e){PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;if(visible){store.event("recorder",safe(e));changed(safe(e));}}
-        if(visible&&!yieldDownloads)uploadPending();
         if(visible){long downloads=0,uploads=0;for(Recording r:store.recordings())if(r.state.equals("failed")){if(r.localPath==null)downloads++;else uploads++;}changed(downloads+uploads>0?downloads+" download failures · "+uploads+" uploads need attention":pocket!=null&&pocket.isConnected()?"Pocket connected · queue checked":"Pocket disconnected · local queue checked");}
     }
     private volatile boolean recorderBusy;
@@ -179,7 +177,7 @@ final class SyncEngine {
         wifiThisCycle=System.currentTimeMillis()>=wifiRetryAfter&&settings.preferWifi()&&context.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)==android.content.pm.PackageManager.PERMISSION_GRANTED;
         if(wifiThisCycle){try{wifiThisCycle=pocket.battery()>10;}catch(Exception unavailable){wifiThisCycle=false;}}
         if(!visible)return;try{long[] space=pocket.storage();settings.storage(address,space[0],space[1]);}catch(Exception unavailable){settings.invalidateStorage();}
-        if(!visible)return;changed("Discovering recordings");List<PocketFile> files=pocket.listIdleRecorder();for(PocketFile file:files)store.discover(address,file,settings.destinationId());store.bindUnassigned(settings.destinationId());changed("Found "+files.size()+" recordings");
+        if(!visible)return;changed("Discovering recordings");List<PocketFile> files=pocket.listIdleRecorder();for(PocketFile file:files)store.discover(address,file,null);changed("Found "+files.size()+" recordings");
         for(Recording r:store.recordings()){if(!visible||yieldDownloads)return;if(address.equalsIgnoreCase(r.device)&&r.onPocket&&"pending".equals(r.state))download(r);}
     }
     private void download(Recording r){File directory=new File(context.getFilesDir(),"recordings");if(!directory.isDirectory()&&!directory.mkdirs()){fail(r,"Private storage unavailable");return;}
@@ -204,10 +202,6 @@ final class SyncEngine {
         }
         if(!visible)throw new InterruptedException();
         return pocket.download(file,temp,(done,total)->progress("Downloading over Bluetooth",done,total));
-    }
-    private void uploadPending(){uploadPending(null);}
-    private void uploadPending(List<String> ids){for(Recording r:store.recordings()){if(ids!=null&&!ids.contains(r.id))continue;if(!visible)return;if(store.processingStatus(r.id)!=null||!RecordingPresentation.readyToUpload(r))continue;Destination d=store.destination(r.destinationId);if(d==null){fail(r,"Destination unavailable");continue;}
-        try{store.state(r.id,"uploading",null,0,null);changed("Delivering recording");JSONObject receipt=api.deliver(d,r,new File(r.localPath),secrets.get("upload:"+d.id),(done,total)->progress("Uploading",done,total));store.delivered(r.id,receipt.toString(),(long)(receipt.getDouble("accepted_at")*1000));store.event("delivery","Recording accepted by agent service");changed("Recording delivered");}catch(Exception e){fail(r,safe(e));}}
     }
     private void progress(String stage,long done,long total){long now=System.currentTimeMillis();if(now-lastProgress>300||done==total){lastProgress=now;changed(stage+" · "+(done*100/Math.max(1,total))+"%");}}
     private void fail(Recording r,String error){store.state(r.id,"failed",null,0,error);if(visible){String stage=r.localPath==null?"Download":"Upload";store.event(stage.toLowerCase(java.util.Locale.US),stage+": "+error);changed(stage+": "+error);}}

@@ -470,7 +470,7 @@ final class ProcessingSettings {
                 if(!c.isNull(1))action(view,"Retry processing",()->{
                     store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{recording.id});store.scheduleProcessing();
                 });
-            } else if(recording.localPath!=null && (recording.destinationId==null||recording.state.equals("delivered"))){
+            } else if(recording.localPath!=null){
                 try {
                     var choices = book.choices();
                     if (!choices.isEmpty()) view.addView(activity.button("Transcribe with…", () ->

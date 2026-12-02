@@ -28,7 +28,6 @@ public class MainActivity extends Activity {
     private MediaRecorder phoneMic;
     private File phoneFile;
     private long phoneStarted, phoneElapsed;
-    private String phoneDestination;
 
     private void startPhone() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -49,7 +48,6 @@ public class MainActivity extends Activity {
             phonePaused=false; phonePausedMillis=0;
             phoneStarted = System.currentTimeMillis();
             phoneElapsed = SystemClock.elapsedRealtime();
-            phoneDestination = settings.destinationId();
             phoneMic = mic;
             renderRecordings();
         } catch (Exception error) {
@@ -63,7 +61,7 @@ public class MainActivity extends Activity {
         if (phoneMic == null) return;
         try {
             phoneMic.stop();
-            store.savePhone(phoneFile, phoneStarted, (phoneDurationMillis())/1000, phoneDestination, Objects.equals(phoneDestination, settings.destinationId()));
+            store.savePhone(phoneFile, phoneStarted, (phoneDurationMillis())/1000, null, true);
             engine.syncNow();
         } catch (RuntimeException error) {
             toast("Phone recording could not be finalized");
@@ -168,8 +166,8 @@ public class MainActivity extends Activity {
             content.addView(filters);
             records.removeIf(r -> {
                 String processing=store.processingStatus(r.id);
-                return (deliveredOnly && !r.state.equals("delivered") && !"Transcript delivered".equals(processing)) ||
-                    (attentionOnly && !r.state.equals("failed") && r.approved &&
+                return (deliveredOnly && !"Transcript delivered".equals(processing)) ||
+                    (attentionOnly && !(r.localPath==null && r.state.equals("failed")) &&
                         (processing==null || !processing.contains("needs attention")));
             });
         }
@@ -183,14 +181,13 @@ public class MainActivity extends Activity {
         for(Recording r:records){String day=DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(r.createdAt));if(!day.equals(previousDay)){eyebrow(content,day);previousDay=day;}
             LinearLayout item=card();LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);LinearLayout description=column();title(description,(r.device.equals("phone")?"Phone · ":"Pocket · ")+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt)),17);description.addView(text(RecordingPresentation.duration(r.durationSeconds)+(r.size>0?" · "+formatBytes(r.size):""),13,muted));row.addView(description,new LinearLayout.LayoutParams(0,-2,1));
             if(r.localPath!=null){Button play=button("Play",()->play(r));play.setContentDescription("Play recording from "+day+" "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt)));row.addView(play,new LinearLayout.LayoutParams(dp(72),-2));}item.addView(row);
-            Destination d=store.destination(r.destinationId);String state=r.state.equals("failed")?RecordingPresentation.failureLabel(r,d==null?"agent":d.name):label(r.state);if(r.state.equals("downloaded"))state=d==null?"Saved on phone":"On phone · waiting to send";if(r.state.equals("delivered"))state="Delivered to "+(d==null?"agent":d.name);if(!r.approved&&!r.state.equals("delivered"))state="Paused · destination changed";
-            String processing=store.processingStatus(r.id);if(processing!=null&&(r.localPath!=null||store.canRemoveAudio(r.id)))state=processing;
+            String processing=store.processingStatus(r.id);
+            String state=recordingStatus(r,processing);
             boolean processingError=processing!=null && processing.contains("needs attention");
-            TextView badge=text(state,13,getColor(processingError?R.color.pocket_error:RecordingPresentation.color(r)));badge.setTypeface(null,Typeface.BOLD);badge.setPadding(dp(10),dp(7),dp(10),dp(7));badge.setBackground(background(getColor(processingError?R.color.pocket_error_surface:RecordingPresentation.tint(r)),8));item.addView(badge);
-            if(r.error!=null)item.addView(text(RecordingPresentation.failureHelp(r),13,getColor(R.color.pocket_error)));
-            if(r.state.equals("failed"))item.addView(button(r.localPath==null?"Retry download":"Retry upload",()->engine.retry(r.id)));
-            if(!r.approved&&!r.state.equals("delivered"))item.addView(button("Choose destination",()->details(r.id)));
-            if(r.state.equals("delivered")&&r.localPath==null)item.addView(text("Local copy removed · saved with your agent",12,muted));
+            TextView badge=text(state,13,getColor(processingError?R.color.pocket_error:r.localPath!=null?R.color.pocket_local:RecordingPresentation.color(r)));badge.setTypeface(null,Typeface.BOLD);badge.setPadding(dp(10),dp(7),dp(10),dp(7));badge.setBackground(background(getColor(processingError?R.color.pocket_error_surface:r.localPath!=null?R.color.pocket_local_surface:RecordingPresentation.tint(r)),8));item.addView(badge);
+            if(r.error!=null && r.localPath==null)item.addView(text(RecordingPresentation.failureHelp(r),13,getColor(R.color.pocket_error)));
+            if(r.state.equals("failed") && r.localPath==null)item.addView(button("Retry download",()->engine.retry(r.id)));
+            if(r.state.equals("delivered")&&r.localPath==null)item.addView(text("Local audio removed",12,muted));
             item.setOnClickListener(v->details(r.id));item.setFocusable(true);item.setContentDescription("Recording "+day+" "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt))+". "+state+". Open details");
         }
         scroll.post(()->scroll.scrollTo(0,y));}
@@ -342,7 +339,6 @@ public class MainActivity extends Activity {
         menu.getMenu().add(0,10,0,"Transfer history");
         if(!settingsScreen){
             menu.getMenu().add(0,0,1,"Download all new");
-            menu.getMenu().add(0,1,2,"Upload all ready");
             menu.getMenu().add(0,2,3,"Retry failed transfers");
             SubMenu manage=menu.getMenu().addSubMenu(0,20,4,"Manage recordings");
             manage.add(0,3,0,"Delete delivered from Pocket");
@@ -355,12 +351,12 @@ public class MainActivity extends Activity {
             if(which==0){withPermission(engine::syncNow);toast("New recordings will download automatically");return;}
             List<String> ids=new ArrayList<>();int undelivered=0;
             for(Recording r:store.recordings()){
-                boolean selected=which==1?RecordingPresentation.readyToUpload(r):which==2?r.state.equals("failed"):which==5?r.state.equals("delivered")&&r.localPath!=null:RecordingPresentation.pocketDeletion(r,settings.device(),which==3);
+                boolean selected=which==2?(r.localPath==null && r.state.equals("failed")):which==5?r.state.equals("delivered")&&r.localPath!=null:RecordingPresentation.pocketDeletion(r,settings.device(),which==3);
                 if(selected){ids.add(r.id);if(!r.state.equals("delivered"))undelivered++;}
             }
             if(ids.isEmpty()){toast("No eligible recordings");return;}
-            String action=which==1?"upload":which==2?"retry":which==5?"clean":"delete";
-            String message=which==1?"Send "+ids.size()+" ready recordings to their assigned destinations. Paused recordings stay paused.":which==2?"Retry "+ids.size()+" failed transfers. Existing destinations are kept.":which==5?"Remove "+ids.size()+" delivered playback copies from this phone. Pocket originals and delivery history are kept.":"Permanently delete "+ids.size()+" listed originals from the selected Pocket. This cannot be undone. Newly discovered recordings are not included.\n\n"+undelivered+" have no confirmed delivery."+(undelivered>0?" You may lose recordings that have no other copy.":"");
+            String action=which==2?"retry":which==5?"clean":"delete";
+            String message=which==2?"Retry "+ids.size()+" failed transfers. Existing destinations are kept.":which==5?"Remove "+ids.size()+" delivered playback copies from this phone. Pocket originals and delivery history are kept.":"Permanently delete "+ids.size()+" listed originals from the selected Pocket. This cannot be undone. Newly discovered recordings are not included.\n\n"+undelivered+" have no confirmed delivery."+(undelivered>0?" You may lose recordings that have no other copy.":"");
             if(which<3){engine.bulk(action,ids);toast(ids.size()+" transfers queued; paused destinations stay paused");return;}
             new AlertDialog.Builder(this).setTitle(which>=3&&which<=4?"Delete Pocket originals?":"Confirm bulk action").setMessage(message+"\n\nThe current transfer finishes first. Keep the app open.").setNegativeButton("Cancel",null).setPositiveButton(action.equals("delete")?"Delete "+ids.size()+" originals":"Continue",(d,w)->{engine.bulk(action,ids);toast("Action queued after the current transfer");}).show();
     }
@@ -398,8 +394,6 @@ public class MainActivity extends Activity {
         LinearLayout storage=column();recorder.addView(storage);title(storage,"Storage",19);long used=0;for(Recording r:store.recordings())if(r.localPath!=null)used+=new File(r.localPath).length();storageUsage=text(formatBytes(used)+" on this phone",15,ink);storage.addView(storageUsage);storage.addView(text("Local audio is removed 7 days after delivery. Audio that hasn’t been delivered is always kept.",14,muted));storage.addView(button("Free up delivered audio",()->new AlertDialog.Builder(this).setTitle("Remove delivered local audio?").setMessage("This removes playback copies from this phone. Pocket originals and delivery history are kept.").setNegativeButton("Cancel",null).setPositiveButton("Remove local copies",(dialog,which)->{for(Recording r:store.recordings())engine.cleanOne(r);toast("Cleanup queued");}).show()));
         LinearLayout processing=card();title(processing,"Transcription",19);new ProcessingSettings(this,store).settings(processing);
         LinearLayout agents=card();title(agents,"Agent",19);new ProcessingSettings(this,store).agents(agents);
-        LinearLayout agent=agents;title(agent,"Legacy audio upload",16);Destination d=store.destination(settings.destinationId());if(d!=null)agent.addView(text("Sending to "+d.name,15,ink));
-        LinearLayout form=column();form.setVisibility(View.GONE);nameInput=field(form,"Agent name",draftName!=null?draftName:d==null?"":d.name,false);urlInput=field(form,"Service address",draftUrl!=null?draftUrl:d==null?"":d.url,false);urlInput.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);urlInput.setHint("https://your-agent.example.ts.net");tokenInput=field(form,d==null?"Upload token":"Upload token · blank keeps the saved token",draftToken==null?"":draftToken,true);form.addView(text("Connect Tailscale to reach your agent. We’ll check the connection before saving.",13,muted));Button save=button("Connect agent",()->saveDestination(d));primary(save);form.addView(save);agentFeedback=text("",13,muted);agentFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);form.addView(agentFeedback);{agent.addView(button(d==null?"Set up legacy upload":"Edit destination",()->form.setVisibility(form.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)));form.addView(text("Existing uploads keep their destination until you choose where they should go.",13,muted));}agent.addView(form);
         Switch location = new Switch(this);
         location.setText("Share approximate recording location with agent");
         location.setChecked(locationEnabled());
@@ -412,22 +406,16 @@ public class MainActivity extends Activity {
 
         content.addView(text("Open Pocket · Your recorder, without a subscription.",12,muted));}
     private void updateStorage(){if(storageUsage==null)return;long used=0;for(Recording r:store.recordings())if(r.localPath!=null)used+=new File(r.localPath).length();storageUsage.setText(formatBytes(used)+" on this phone");}
-    private void saveDestination(Destination old){if(agentSaving)return;String name=nameInput.getText().toString().trim(),url=urlInput.getText().toString().trim(),token=tokenInput.getText().toString().trim();try{if(token.isEmpty()&&old!=null)token=secrets.get("upload:"+old.id);}catch(Exception e){toast("Saved credential unavailable; enter it again");return;}if(token==null)token="";final String credential=token;Runnable save=()->{agentSaving=true;agentFeedback.setText("Checking connection…");engine.destination(name,url,credential,error->runOnUiThread(()->{agentSaving=false;if(error==null){toast("Agent connected");nameInput=null;urlInput=null;tokenInput=null;renderSettings();}else{agentFeedback.setText(error);agentFeedback.setTextColor(getColor(R.color.pocket_error));}}));};if(old!=null&&(!old.url.equals(url)||!old.name.equals(name)))new AlertDialog.Builder(this).setTitle("Change destination?").setMessage("Existing recordings keep their original destination and pause delivery. In Details, choose to finish there or move a recording that has never been uploaded.").setNegativeButton("Cancel",null).setPositiveButton("Check and save",(d,w)->save.run()).show();else save.run();}
-    private void details(String id){Recording r=store.recording(id);if(r==null)return;Destination d=store.destination(r.destinationId);List<String> choices=new ArrayList<>();if(r.localPath!=null)choices.add("Play recording");if(r.state.equals("failed"))choices.add("Retry transfer");if(!r.approved&&!r.state.equals("delivered")){choices.add("Finish at original destination");if(!r.attempted&&settings.destinationId()!=null)choices.add("Move to current destination");}if(r.onPocket)choices.add("Delete from Pocket…");if(r.localPath!=null&&(r.state.equals("delivered")||store.canRemoveAudio(id)))choices.add("Remove local copy…");
-        String message=DateFormat.getDateTimeInstance().format(new Date(r.createdAt))+"\n"+RecordingPresentation.duration(r.durationSeconds)+" · "+formatBytes(r.size)+"\nAudio upload destination: "+(d==null?"Not assigned":d.name)+"\nStatus: "+(r.state.equals("failed")?RecordingPresentation.failureLabel(r,d==null?"agent":d.name)+"\n"+RecordingPresentation.failureHelp(r):label(r.state))+"\nOn Pocket: "+(r.device.equals("phone")?"Recorded on phone":r.onPocket?"Yes":"Deleted")+"\nLocal audio: "+(r.localPath==null?"Unavailable":"Available");
+    private String recordingStatus(Recording r,String processing){
+        if(processing!=null && (r.localPath!=null || store.canRemoveAudio(r.id)))return processing;
+        if(r.localPath!=null)return "Saved on phone";
+        if(r.state.equals("delivered"))return "Local audio removed";
+        return r.state.equals("failed")?"Download failed · Pocket → phone":label(r.state);
+    }
+    private void details(String id){Recording r=store.recording(id);if(r==null)return;Destination d=store.destination(r.destinationId);List<String> choices=new ArrayList<>();if(r.localPath!=null)choices.add("Play recording");if(r.localPath==null && r.state.equals("failed"))choices.add("Retry transfer");if(r.onPocket)choices.add("Delete from Pocket…");if(r.localPath!=null&&(r.state.equals("delivered")||store.canRemoveAudio(id)))choices.add("Remove local copy…");
+        String message=DateFormat.getDateTimeInstance().format(new Date(r.createdAt))+"\n"+RecordingPresentation.duration(r.durationSeconds)+" · "+formatBytes(r.size)+"\nStatus: "+recordingStatus(r,store.processingStatus(id))+"\nOn Pocket: "+(r.device.equals("phone")?"Recorded on phone":r.onPocket?"Yes":"Deleted")+"\nLocal audio: "+(r.localPath==null?"Unavailable":"Available");
         LinearLayout view=column();view.setPadding(dp(20),0,dp(20),0);view.addView(text(message,15,ink));if(r.location!=null)view.addView(text("Approximate capture location: "+r.location,14,muted));
         new ProcessingSettings(this,store).details(view,r);
-        if(r.state.equals("delivered")&&d!=null){
-            TextView processing=text("Checking agent status…",14,muted);
-            view.addView(processing);
-            new Thread(()->{
-                String value;
-                try{value=new AgentApi().processingStatus(d,r,secrets.get("upload:"+d.id));}
-                catch(Exception unavailable){value="Agent status unavailable. Delivery confirmed.";}
-                final String result=value;
-                runOnUiThread(()->processing.setText(result));
-            }).start();
-        }
         ScrollView detailScroll=new ScrollView(this);detailScroll.addView(view);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Recording details").setView(detailScroll).setNegativeButton("Close",null).create();for(String choice:choices)view.addView(button(choice,()->{dialog.dismiss();switch(choice){case "Play recording":play(r);break;case "Retry transfer":engine.retry(id);break;case "Finish at original destination":engine.approveOriginal(id);break;case "Move to current destination":new AlertDialog.Builder(this).setTitle("Move this pending delivery?").setMessage("The recording will be sent to the current agent destination.").setNegativeButton("Cancel",null).setPositiveButton("Move",(x,y)->engine.reassign(id)).show();break;case "Delete from Pocket…":new AlertDialog.Builder(this).setTitle("Delete recorder original?").setMessage(r.state.equals("delivered")?"Delivery is confirmed. This permanently removes the original from Pocket.":"Delivery is NOT confirmed. Deleting the Pocket original could lose this recording. This cannot be undone.").setNegativeButton("Cancel",null).setPositiveButton("Delete from Pocket",(x,y)->engine.deleteFromPocket(r)).show();break;case "Remove local copy…":new AlertDialog.Builder(this).setTitle("Remove playback copy?").setMessage(store.canRemoveAudio(id)?"This removes the phone audio. The transcript stays available.":"Delivery is confirmed. This removes the phone playback copy.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(x,y)->engine.cleanOne(r)).show();break;}}));dialog.show();}
     private void history(){String value=String.join("\n\n",store.events());TextView v=text(value.isEmpty()?"No transfers yet.":value,14,ink);v.setPadding(dp(20),dp(10),dp(20),dp(10));ScrollView box=new ScrollView(this);box.addView(v);new AlertDialog.Builder(this).setTitle("Transfer history").setView(box).setPositiveButton("Close",null).show();}
     private void play(Recording r){stopPlayback();try{if(r.localPath==null||!new File(r.localPath).isFile()){toast("Local audio is unavailable");return;}engine.playing(r.localPath);player=new MediaPlayer();player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());player.setDataSource(r.localPath);player.setOnPreparedListener(p->p.start());player.setOnCompletionListener(p->stopPlayback());player.setOnErrorListener((p,a,b)->{stopPlayback();toast("Unable to play this recording");return true;});player.prepareAsync();new AlertDialog.Builder(this).setTitle("Playing recording").setMessage("Audio plays from this phone's private storage.").setPositiveButton("Stop",(d,w)->stopPlayback()).setOnCancelListener(d->stopPlayback()).show();}catch(Exception e){stopPlayback();toast("Unable to play this recording");}}
