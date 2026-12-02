@@ -461,17 +461,11 @@ final class ProcessingSettings {
             });
         } catch(Exception e){activity.toast("Could not read the transcript destination");}
     }
-    void details(LinearLayout view,Recording recording){
-        TextView preview=new TextView(activity);
-        String note=store.recordingContext(recording.id);
-        preview.setText(note);
-        preview.setVisibility(note.isEmpty()?View.GONE:View.VISIBLE);
-        view.addView(activity.settingRow("Edit name and context",()->recordingNote(recording,preview)));
-        view.addView(preview);
+    void addRecordingActions(PopupMenu menu,Recording recording){
         try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,error,stage FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()){
-                label(view,store.processingStatus(recording.id));
-                if("review".equals(c.getString(2))) action(view,"Send to agent",()->{
+
+                if("review".equals(c.getString(2))) action(menu,"Send to agent",()->{
                     store.beginAgentDelivery(recording.id,"review");
                     ProcessingWorker.queueReviewed(activity,recording.id);
                 });
@@ -479,7 +473,7 @@ final class ProcessingSettings {
                         && !"Transcript delivered".equals(store.processingStatus(recording.id))) {
                     String transcript = c.getString(0);
                     if (new MuseVault(activity).state().getCredentials()!=null)
-                        view.addView(activity.button("Send transcript to Muse", () -> {
+                        action(menu,"Send transcript to Muse", () -> {
                             if (!store.claimManualSend(recording.id)) return;
                             activity.refreshScreen();
                             var app = activity.getApplicationContext();
@@ -492,50 +486,35 @@ final class ProcessingSettings {
                                 try(Store result=new Store(app)){result.finishManualSend(recording.id,sent);}
                                 ProcessingWorker.updates.postValue(recording.id);
                             }).start();
-                        }));
+                        });
                     try {
                         var route=book.options();
                         if (!"None".equals(route.optString("agent","None")))
-                            view.addView(activity.button("Send transcript to "+route.optString("agent"),()->{
+                            action(menu,"Send transcript to "+route.optString("agent"),()->{
                                 try { book.routeExisting(recording.id,route); ProcessingWorker.queueReviewed(activity,recording.id); }
                                 catch(Exception e){activity.toast("Unable to queue transcript");}
-                            }));
+                            });
                     } catch(Exception e){activity.toast("Unable to read agent settings");}
-                }
-                if(!c.getString(0).isEmpty()){
-                    String full=c.getString(0);
-                    TextView summary=new TextView(activity);
-                    summary.setTextIsSelectable(true);
-                    summary.setVisibility(View.GONE);
-                    view.addView(activity.button("Summarize on this phone",()->{
-                        summary.setText(LocalSummary.extract(full));
-                        summary.setVisibility(View.VISIBLE);
-                    }));
-                    view.addView(summary);
-                    TextView transcript=new TextView(activity);
-                    transcript.setText(full);transcript.setTextIsSelectable(true);transcript.setVisibility(View.GONE);
-                    view.addView(activity.button("Full transcript",()->transcript.setVisibility(transcript.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)));
-                    view.addView(transcript);
                 }
             } else if(recording.localPath!=null){
                 try {
                     var choices = book.choices();
-                    if(choices.size()==1) view.addView(activity.button("Transcribe recording",()->{
+                    if(choices.size()==1) action(menu,"Transcribe recording",()->{
                         try { book.enroll(recording.id,choices.get(0));activity.toast("Transcription queued");activity.refreshScreen(); }
                         catch(Exception e){activity.toast("Unable to queue transcription");}
-                    }));
-                    else if (!choices.isEmpty()) view.addView(activity.button("Transcribe with…", () ->
+                    });
+                    else if (!choices.isEmpty()) action(menu,"Transcribe with…", () ->
                         new AlertDialog.Builder(activity).setTitle("Choose a provider")
                             .setItems(choices.stream().map(choice->choice.name()+(choice.active()?" · Default":"")).toArray(String[]::new),
                                 (d,index)->{
                                     try { book.enroll(recording.id,choices.get(index)); activity.toast("Transcription queued"); }
                                     catch(Exception e){activity.toast("Could not queue transcription");}
-                                }).show()));
-                } catch(Exception e){label(view,"Saved providers are unavailable.");}
+                                }).show());
+                } catch(Exception e){activity.toast("Saved providers are unavailable.");}
             }
         }
     }
-    private void action(LinearLayout view,String name,Runnable run){
-        Button button=new Button(activity);button.setText(name);button.setOnClickListener(v->{run.run();button.setEnabled(false);button.setText("Queued");});view.addView(button);
+    private void action(PopupMenu menu,String name,Runnable run){
+        menu.getMenu().add(name).setOnMenuItemClickListener(item->{run.run();return true;});
     }
 }
