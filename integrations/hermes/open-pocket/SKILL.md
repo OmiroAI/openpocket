@@ -57,7 +57,7 @@ owns chunk submission and checkpoint recovery in this mode.
 
 ## Connect an Android phone
 
-When the owner explicitly asks to pair a phone in their own conversation, use the public device key from **Settings → Send transcripts → Hermes → Copy setup request**. Confirm the gateway already serves dynamic webhook routes through HTTPS reachable from that phone. If a new listener or ingress change is needed, identify it to the operator first. Use the installed helper in the same profile as the gateway (Python with `cryptography`).
+When the owner explicitly asks to pair a phone in their own conversation, use the public device key from **Settings → Agent → Hermes → Copy setup request**. Confirm the gateway already serves dynamic webhook routes through HTTPS reachable from that phone. If a new listener or ingress change is needed, identify it to the operator first. Use the installed helper in the same profile as the gateway (Python with `cryptography`).
 
 ```sh
 python "${HERMES_SKILL_DIR}/scripts/pair_phone.py" --device-key PUBLIC_DEVICE_KEY --webhook-base https://agent.example/webhooks

@@ -25,5 +25,6 @@ Keep durable decisions and their evidence in this directory.
 - [Standalone processing and provider setup](architecture/standalone.md)
 - [On-device model benchmarks](product/whisper-benchmark.md)
 
-- [Pair a Linux gadget and connect Open Pocket to Muse](setup-muse.md)
+- [Connect a Hermes agent and verify transcript delivery](setup-hermes.md)
+- [Connect Open Pocket to Muse](setup-muse.md)
 - [Direct Android enrollment with Muse](architecture/muse-gadget-enrollment.md) covers account authorization, device tests and the remaining blocker.
