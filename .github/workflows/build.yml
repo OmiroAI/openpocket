@@ -15,7 +15,7 @@ jobs:
         with:
           packages: platform-tools
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
-      - run: ./android/gradlew -p android assembleDebug testDebugUnitTest
+      - run: ./android/gradlew -p android assembleDebug assembleDebugAndroidTest testDebugUnitTest
       - run: |
           mkdir apk
           cp android/app/build/outputs/apk/debug/app-debug.apk apk/open-pocket-debug.apk
