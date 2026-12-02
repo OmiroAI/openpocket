@@ -148,6 +148,15 @@ final class Store extends SQLiteOpenHelper {
             }
         }
     }
+    String summaryStatus(String id,boolean excerpts){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT summary_job,summary_profile IS NOT NULL,summary IS NOT NULL,summary_error IS NOT NULL,stage,rerun_draft IS NOT NULL,transcript!='' FROM processing WHERE id=?",new String[]{id})){
+            if(!c.moveToFirst() || c.getInt(6)==0 || !LocalSummary.available(c.getString(4),c.getInt(5)!=0))return null;
+            if(c.getInt(1)==0)return excerpts?"On-device excerpts available":null;
+            if(c.getInt(2)!=0)return "Summary ready";
+            if(c.getInt(3)!=0)return "Summary needs attention";
+            return SummaryWorker.isRunning(c.getString(0))?"Summarizing":"Summary queued";
+        }
+    }
     boolean processingNeedsAudio(String id){
         return android.database.DatabaseUtils.longForQuery(getReadableDatabase(),
             "SELECT count(*) FROM processing WHERE id=? AND stage='transcribe'",new String[]{id})!=0;

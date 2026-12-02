@@ -11,6 +11,8 @@ public final class ProcessingWorker extends Worker {
     static final androidx.lifecycle.MutableLiveData<String> updates=new androidx.lifecycle.MutableLiveData<>();
     private static final Object MODEL_SLOT=new Object();
     private static volatile String activeRecording;
+    private static final java.util.Set<String> agentDeliveries=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    static boolean isSending(String id){return agentDeliveries.contains(id);}
     static boolean isTranscribing(String id){return id.equals(activeRecording);}
     public ProcessingWorker(Context context,WorkerParameters params){super(context,params);}
     static void schedule(Context app,String id){
@@ -68,6 +70,8 @@ public final class ProcessingWorker extends Worker {
                     SummaryWorker.schedule(getApplicationContext(),store);
                 }
                 if(stage.equals("route") && !isStopped()){
+                    agentDeliveries.add(id);
+                    updates.postValue(id);
                     try(Cursor c=db.rawQuery("SELECT transcript,route_context FROM processing WHERE id=? AND stage='route'",new String[]{id})){
                         if(!c.moveToFirst())return Result.success();
                         if (ProviderBook.PAIRED_MUSE.equals(config.optString("agent"))) {
@@ -88,7 +92,7 @@ public final class ProcessingWorker extends Worker {
                             return Result.success();
                         }
                         ProcessingHttp.send(config,r,c.getString(0),c.getString(1));
-                    }
+                    }finally{agentDeliveries.remove(id);updates.postValue(id); }
                     db.execSQL("UPDATE processing SET stage='done',progress='Transcript delivered' WHERE id=?",new Object[]{id});
                 }
                 updates.postValue(id);

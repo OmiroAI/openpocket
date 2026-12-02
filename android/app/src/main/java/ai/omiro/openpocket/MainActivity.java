@@ -187,7 +187,7 @@ public class MainActivity extends Activity {
                 String processing=store.processingStatus(r.id);
                 return (deliveredOnly && !"Transcript delivered".equals(processing)) ||
                     (attentionOnly && !(r.localPath==null && r.state.equals("failed")) &&
-                        (processing==null || !processing.contains("needs attention")));
+                        (processing==null || !processing.contains("needs attention")) && !"Summary needs attention".equals(store.summaryStatus(r.id,false)));
             });
         }
         if(records.isEmpty()){
@@ -212,10 +212,17 @@ public class MainActivity extends Activity {
             LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);item.addView(line);
             boolean transcribing=state.startsWith("Transcribing") || state.endsWith(" audio chunks transcribed");
             int icon=failed?R.drawable.ic_issue:"Transcript delivered".equals(state)?R.drawable.ic_delivered:state.startsWith("Transcribed")?R.drawable.ic_text:transcribing?R.drawable.ic_transcribing:processing!=null?R.drawable.ic_time:R.drawable.ic_recordings;
-            android.widget.ImageView statusIcon=new android.widget.ImageView(this);
-            statusIcon.setImageResource(icon);statusIcon.setColorFilter(failed?getColor(R.color.pocket_error):muted);
-            statusIcon.setContentDescription(state);statusIcon.setTooltipText(state);
-            line.addView(statusIcon,new LinearLayout.LayoutParams(dp(20),dp(20)));
+            boolean sending=ProcessingWorker.isSending(r.id);
+            boolean active=ProcessingWorker.isTranscribing(r.id) || sending || "downloading".equals(r.state);
+            statusIndicator(line,sending?R.drawable.ic_delivered:icon,sending?"Sending transcript":state,
+                failed?getColor(R.color.pocket_error):muted,active,0);
+            String summaryState=store.summaryStatus(r.id,settings.summaries());
+            if(summaryState!=null){
+                boolean error="Summary needs attention".equals(summaryState);
+                int badge=error?R.drawable.ic_issue:"Summary queued".equals(summaryState)?R.drawable.ic_time:0;
+                statusIndicator(line,R.drawable.ic_summary,summaryState,error?getColor(R.color.pocket_error):accent,
+                    "Summarizing".equals(summaryState),badge);
+            }
             String elapsed=r.durationSeconds>=3600?r.durationSeconds/3600+" hr "+r.durationSeconds/60%60+" min":RecordingPresentation.duration(r.durationSeconds);
             TextView duration=text(elapsed,13,muted);
             duration.setPadding(dp(6),0,0,0);line.addView(duration,new LinearLayout.LayoutParams(0,-2,1));
@@ -236,9 +243,32 @@ public class MainActivity extends Activity {
                 });
                 menu.show();
             });
-            item.setOnClickListener(v->readTranscript(r,name,captured));item.setFocusable(true);item.setContentDescription(name+". "+captured+". "+state+". Open transcript");
+            item.setOnClickListener(v->readTranscript(r,name,captured));item.setFocusable(true);item.setContentDescription(name+". "+captured+". "+state+". "+(summaryState==null?"":summaryState+". ")+"Open transcript");
         }
         scroll.post(()->scroll.scrollTo(0,y));}
+    private void statusIndicator(LinearLayout row,int icon,String label,int tint,boolean active,int badge){
+        FrameLayout slot=new FrameLayout(this);
+        slot.setContentDescription(label);
+        slot.setTooltipText(label);
+        row.addView(slot,new LinearLayout.LayoutParams(dp(28),dp(28)));
+        ImageView glyph=new ImageView(this);
+        glyph.setImageResource(icon);
+        glyph.setColorFilter(tint);
+        slot.addView(glyph,new FrameLayout.LayoutParams(dp(18),dp(18),Gravity.CENTER));
+        if(active){
+            ProgressBar ring=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
+            ring.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(accent));
+            ring.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            slot.addView(ring,new FrameLayout.LayoutParams(-1,-1));
+        }else if(badge!=0){
+            ImageView mark=new ImageView(this);
+            mark.setImageResource(badge);
+            mark.setColorFilter(tint);
+            mark.setBackground(background(surface,8));
+            slot.addView(mark,new FrameLayout.LayoutParams(dp(12),dp(12),Gravity.BOTTOM|Gravity.END));
+        }
+    }
+
     private void tileAction(LinearLayout line,int icon,String label,View.OnClickListener action){
         ImageButton button=new ImageButton(this);button.setImageResource(icon);button.setColorFilter(ink);
         button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x18000000),null,null));
@@ -527,6 +557,7 @@ public class MainActivity extends Activity {
 
         LinearLayout storage=column();recorder.addView(storage);title(storage,"Storage",19);long used=0;for(Recording r:store.recordings())if(r.localPath!=null)used+=new File(r.localPath).length();storageUsage=text(formatBytes(used)+" on this phone",15,ink);storage.addView(storageUsage);storage.addView(text("Local audio is removed 7 days after delivery. Audio that hasn’t been delivered is always kept.",14,muted));storage.addView(button("Free up delivered audio",()->new AlertDialog.Builder(this).setTitle("Remove delivered local audio?").setMessage("This removes playback copies from this phone. Pocket originals and delivery history are kept.").setNegativeButton("Cancel",null).setPositiveButton("Remove local copies",(dialog,which)->{for(Recording r:store.recordings())engine.cleanOne(r);toast("Cleanup queued");}).show()));
         LinearLayout processing=card();title(processing,"Transcription",19);new ProcessingSettings(this,store).settings(processing);
+        LinearLayout summaries=card();title(summaries,"Summaries",19);new ProcessingSettings(this,store).summarySettings(summaries);
         LinearLayout agents=card();title(agents,"Agent",19);new ProcessingSettings(this,store).agents(agents);
         Switch location = new Switch(this);
         location.setText("Share approximate recording location with agent");
@@ -565,7 +596,7 @@ public class MainActivity extends Activity {
                     if(!c.isNull(4)){
                         title(preview,"AI summary",19);
                         String value=c.getString(3);
-                        TextView excerpt=text(value!=null?value:c.isNull(5)?"Summary queued or generating":"Summary needs attention · retry from the recording menu",16,ink);
+                        TextView excerpt=text(value!=null?value:c.isNull(5)?store.summaryStatus(recording.id,false):"Summary needs attention · retry from the recording menu",16,ink);
                         excerpt.setTextIsSelectable(value!=null);
                         preview.addView(excerpt);
                     }else LocalSummary.compute(full,this,summary->{

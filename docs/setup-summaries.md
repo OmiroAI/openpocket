@@ -1,6 +1,6 @@
 # Summaries
 
-The first-run guide asks how to summarize finished transcripts after the transcription choice. In **Settings → Transcription → Summaries**, choose one of the following.
+The first-run guide asks how to summarize finished transcripts after the transcription choice. In **Settings → Summaries**, choose one of the following.
 
 | Choice | Where the transcript goes |
 | --- | --- |

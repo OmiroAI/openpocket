@@ -15,6 +15,9 @@ import java.util.UUID;
 
 public final class SummaryWorker extends Worker {
     static final String API="OpenAI-compatible API", CODEX="Codex", LOCAL="On-device excerpts";
+    private static final java.util.Set<String> runningJobs=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    static boolean isRunning(String job){return job!=null && runningJobs.contains(job);}
+
     public SummaryWorker(Context context,WorkerParameters params){super(context,params);}
 
     static void schema(SQLiteDatabase db){
@@ -61,6 +64,8 @@ public final class SummaryWorker extends Worker {
                 if(!c.moveToFirst())return Result.success();
                 transcript=c.getString(0); revision=c.getString(1);
             }
+            runningJobs.add(job);
+            ProcessingWorker.updates.postValue(id);
             try {
                 JSONObject config=new JSONObject(new SecureStore(getApplicationContext()).get("summary:"+revision));
                 String result=summarize(config,transcript);
@@ -68,8 +73,10 @@ public final class SummaryWorker extends Worker {
             }catch(Exception e){
                 if(isStopped() || (e instanceof IOException && getRunAttemptCount()<3))return Result.retry();
                 db.execSQL("UPDATE processing SET summary_error='Summary needs attention' WHERE id=? AND summary_job=?",new Object[]{id,job});
+            }finally{
+                runningJobs.remove(job);
+                ProcessingWorker.updates.postValue(id);
             }
-            ProcessingWorker.updates.postValue(id);
             return Result.success();
         }
     }

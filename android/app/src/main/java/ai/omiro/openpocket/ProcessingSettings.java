@@ -156,12 +156,17 @@ final class ProcessingSettings {
             card.addView(activity.button("Add provider", () -> new AlertDialog.Builder(activity)
                 .setTitle("Where should audio be transcribed?").setItems(new String[]{"On this phone","Whisper API"},
                 (d,i) -> edit(null,i==0,false)).show()));
+            card.addView(activity.settingRow("Names and common phrases", this::phrases));
+        } catch (Exception e) { label(card, "Saved transcription settings could not be read."); }
+    }
+
+    void summarySettings(LinearLayout card){
+        try{
             String revision=SummaryWorker.profile(store);
             String summaryKind=!new AppSettings(activity).summaries()?"Off":revision==null?SummaryWorker.LOCAL:
                 new JSONObject(new SecureStore(activity).get("summary:"+revision)).getString("kind");
-            card.addView(activity.settingRow("Summaries · "+summaryKind,this::summarySetup));
-            card.addView(activity.settingRow("Names and common phrases", this::phrases));
-        } catch (Exception e) { label(card, "Saved transcription settings could not be read."); }
+            card.addView(activity.settingRow("Provider · "+summaryKind,this::summarySetup));
+        }catch(Exception e){label(card,"Saved summary settings could not be read.");}
     }
 
     private void modelStatus(LinearLayout card, String id) throws Exception {

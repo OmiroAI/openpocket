@@ -14,7 +14,7 @@ On first launch choose **Use this phone**, **Use a Whisper API**, or **Keep audi
 
 Tap a provider's radio button to make it the default. **Transcribe new recordings** can be paused while keeping the default and other providers. Queued jobs finish when automatic transcription is switched off. For eligible local audio without a job, open the recording’s **⋮** menu and choose **Transcribe with…**. **Names and common phrases** supplies optional app-wide spelling hints (up to 800 characters). Each local Whisper chunk receives them as its initial prompt. API providers receive the same UTF-8 text in the optional `prompt` field. Model support determines how strongly a hint influences spelling.
 
-Choose a summary provider during first-run setup or in Transcription settings. Options include on-device excerpts, Codex, a custom OpenAI-compatible model, and Off. [Summary setup and sharing](../setup-summaries.md)
+Choose a summary provider during first-run setup or in Settings → Summaries. Options include on-device excerpts, Codex, a custom OpenAI-compatible model, and Off. [Summary setup and sharing](../setup-summaries.md)
 
 From a recording’s **⋮** menu, choose **Share audio** or **Share transcript**, then select an app in the Android Sharesheet. Audio requires a downloaded or phone-recorded file. Transcripts share as text, with longer transcripts attached as UTF-8 text files. Sharing works independently of the transcription and agent settings.
 
