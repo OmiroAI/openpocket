@@ -208,7 +208,7 @@ public class MainActivity extends Activity {
             heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             heading.setMaxLines(2);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
             item.addView(heading);
-            item.addView(text(captured,13,muted));
+            item.addView(text(recordingCaption(r,captured),13,muted));
             LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);item.addView(line);
             boolean transcribing=state.startsWith("Transcribing") || state.endsWith(" audio chunks transcribed");
             int icon=failed?R.drawable.ic_issue:"Transcript delivered".equals(state)?R.drawable.ic_delivered:state.startsWith("Transcribed")?R.drawable.ic_text:transcribing?R.drawable.ic_transcribing:processing!=null?R.drawable.ic_time:R.drawable.ic_recordings;
@@ -583,9 +583,13 @@ public class MainActivity extends Activity {
         toast("Queued. Connect the original Pocket to download the audio.");
         refreshScreen();
     }
+    private String recordingCaption(Recording recording,String captured){
+        return recording.category==null?captured:recording.category+" · "+captured;
+    }
+
     private void readTranscript(Recording recording,String name,String captured){
         LinearLayout body=column();body.setPadding(dp(24),dp(12),dp(24),dp(24));
-        body.addView(text(captured+" · "+RecordingPresentation.duration(recording.durationSeconds),14,muted));
+        body.addView(text(recordingCaption(recording,captured)+" · "+RecordingPresentation.duration(recording.durationSeconds),14,muted));
         LinearLayout details=column();body.addView(details);
         TextView progressLabel=text("",16,ink);
         ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
@@ -650,7 +654,7 @@ public class MainActivity extends Activity {
                 if(!partial && settings.summaries()){
                     LinearLayout preview=column();
                     body.addView(preview);
-                    if(!c.isNull(4)){
+                    if(!c.isNull(3) || !c.isNull(4)){
                         title(preview,"AI summary",19);
                         String value=c.getString(3);
                         TextView excerpt=text(value!=null?value:c.isNull(5)?store.summaryStatus(recording.id,false):"Summary needs attention · retry from the recording menu",16,ink);

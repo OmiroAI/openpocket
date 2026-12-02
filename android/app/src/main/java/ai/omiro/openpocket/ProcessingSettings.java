@@ -539,10 +539,10 @@ final class ProcessingSettings {
                     if(generated!=null)action(menu,"Share summary",()->share(recording,generated));
                     else if(c.isNull(5))action(menu,"Share on-device excerpts",()->LocalSummary.compute(text,activity,summary->share(recording,summary)));
                     String revision=SummaryWorker.profile(store);
-                    if(revision!=null && (c.isNull(5) || !c.isNull(4))){
-                        String label=c.isNull(5)?"Generate AI summary":revision.equals(c.getString(5))?"Retry AI summary":"Generate with current summary provider";
+                    if(revision!=null && (c.isNull(5) || !c.isNull(4) || (generated!=null && recording.category==null))){
+                        String label=generated!=null?"Generate title and overview":c.isNull(5)?"Generate AI summary":revision.equals(c.getString(5))?"Retry AI summary":"Generate with current summary provider";
                         action(menu,label,()->{
-                            store.getWritableDatabase().execSQL("UPDATE processing SET summary_job=lower(hex(randomblob(16))),summary_profile=?,summary_error=NULL WHERE id=?",new Object[]{revision,recording.id});
+                            store.getWritableDatabase().execSQL("UPDATE processing SET summary_job=lower(hex(randomblob(16))),summary_profile=?,summary=NULL,summary_error=NULL WHERE id=?",new Object[]{revision,recording.id});
                             SummaryWorker.schedule(activity,store);
                             activity.toast("Summary queued");
                         });

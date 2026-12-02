@@ -43,7 +43,8 @@ public class BenchInstrumentation extends Instrumentation {
                 JSONObject config=new JSONObject().put("kind",kind).put("model","fixture-model")
                     .put("url","http://127.0.0.1:"+port+(api?"/v1":"/summary")).put("token","synthetic-fixture-key");
                 SummaryWorker.configure(context,store,config);
-                db.execSQL("INSERT INTO processing(id,profile,transcript) VALUES(?,'fixture','Alex agreed to send the mockup by Friday.')",new Object[]{id});
+                db.execSQL("INSERT INTO recordings(id,device,folder,file,state,created_at,duration_seconds,updated_at,created_iso,on_pocket) VALUES(?,'phone','','fixture','downloaded',0,1,0,'fixture',0)",new Object[]{id});
+                db.execSQL("INSERT OR REPLACE INTO processing(id,profile,transcript) VALUES(?,'fixture','Alex agreed to send the mockup by Friday.')",new Object[]{id});
                 db.execSQL("UPDATE processing SET stage='done' WHERE id=?",new Object[]{id});
                 SummaryWorker.configure(context,store,null);
                 store.scheduleProcessing();
@@ -54,7 +55,10 @@ public class BenchInstrumentation extends Instrumentation {
                         check(c.isNull(1),"Summary job failed");
                         if(!c.isNull(0)){
                             String summary=c.getString(0).toLowerCase(Locale.ROOT);
-                            check(summary.contains("alex") && summary.contains("friday"),"Owner or deadline missing");
+                            check(!summary.isBlank() && !store.recording(id).title.isBlank(),"Missing description or generated title");
+                            check(java.util.Set.of("meeting","discussion","note").contains(store.recording(id).category),"Invalid category");
+                            store.editRecording(id,"My title","");
+                            check(store.recording(id).title.equals("My title"),"Manual title did not take precedence");
                             return;
                         }
                     }
@@ -63,6 +67,7 @@ public class BenchInstrumentation extends Instrumentation {
                 throw new AssertionError("Summary job timed out");
             }finally{
                 db.delete("processing","id=?",new String[]{id});
+                db.delete("recordings","id=?",new String[]{id});
                 db.delete("summary_config",null,null);
                 if(previous!=null)db.execSQL("INSERT INTO summary_config VALUES(1,?)",new Object[]{previous});
             }
