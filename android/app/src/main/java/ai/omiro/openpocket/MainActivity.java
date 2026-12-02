@@ -555,14 +555,20 @@ public class MainActivity extends Activity {
     private void readTranscript(Recording recording,String name,String captured){
         LinearLayout body=column();body.setPadding(dp(24),dp(12),dp(24),dp(24));
         body.addView(text(captured+" · "+RecordingPresentation.duration(recording.durationSeconds),14,muted));
-        try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,stage,rerun_draft IS NOT NULL FROM processing WHERE id=?",new String[]{recording.id})){
+        try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,stage,rerun_draft IS NOT NULL,summary,summary_profile,summary_error FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()&&!c.getString(0).isBlank()){
                 String full=c.getString(0);
                 boolean partial=!LocalSummary.available(c.getString(1),c.getInt(2)!=0);
                 if(!partial && settings.summaries()){
                     LinearLayout preview=column();
                     body.addView(preview);
-                    LocalSummary.compute(full,this,summary->{
+                    if(!c.isNull(4)){
+                        title(preview,"AI summary",19);
+                        String value=c.getString(3);
+                        TextView excerpt=text(value!=null?value:c.isNull(5)?"Summary queued or generating":"Summary needs attention · retry from the recording menu",16,ink);
+                        excerpt.setTextIsSelectable(value!=null);
+                        preview.addView(excerpt);
+                    }else LocalSummary.compute(full,this,summary->{
                         if(!summary.isBlank() && !summary.equals(full.trim())){
                             title(preview,"Summary",19);
                             TextView excerpt=text(summary,16,ink);

@@ -92,7 +92,7 @@ final class ProcessingSettings {
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(form);
         AlertDialog welcome = new AlertDialog.Builder(activity).setTitle("Set up transcription").setView(scroll)
-            .setNegativeButton("Keep audio only", (d,w) -> { book.finishSetup(); activity.refreshScreen(); }).create();
+            .setNegativeButton("Keep audio only", (d,w) -> { book.finishSetup(); activity.refreshScreen(); summarySetup(); }).create();
         welcome.setCancelable(false);
         welcome.show();
         local.setOnClickListener(v -> {
@@ -103,7 +103,7 @@ final class ProcessingSettings {
                 ModelDownloadWorker.enqueue(activity, model.id);
                 welcome.dismiss();
                 activity.refreshScreen();
-                activity.toast("Model download queued. You can record now.");
+                summarySetup();
             } catch (Exception e) { activity.toast("Could not set up transcription. Try again."); }
         });
         api.setOnClickListener(v -> {
@@ -156,13 +156,10 @@ final class ProcessingSettings {
             card.addView(activity.button("Add provider", () -> new AlertDialog.Builder(activity)
                 .setTitle("Where should audio be transcribed?").setItems(new String[]{"On this phone","Whisper API"},
                 (d,i) -> edit(null,i==0,false)).show()));
-            AppSettings preferences=new AppSettings(activity);
-            Switch summaries=new Switch(activity);
-            summaries.setText("On-device summaries");
-            summaries.setMinHeight(activity.dp(48));
-            summaries.setChecked(preferences.summaries());
-            summaries.setOnCheckedChangeListener((v,on)->preferences.summaries(on));
-            card.addView(summaries);
+            String revision=SummaryWorker.profile(store);
+            String summaryKind=!new AppSettings(activity).summaries()?"Off":revision==null?SummaryWorker.LOCAL:
+                new JSONObject(new SecureStore(activity).get("summary:"+revision)).getString("kind");
+            card.addView(activity.settingRow("Summaries · "+summaryKind,this::summarySetup));
             card.addView(activity.settingRow("Names and common phrases", this::phrases));
         } catch (Exception e) { label(card, "Saved transcription settings could not be read."); }
     }
@@ -233,7 +230,7 @@ final class ProcessingSettings {
                 } catch (IllegalArgumentException e) { throw e; }
                 catch (Exception e) { throw new IllegalStateException(e); }
             });
-            if(onboarding)editor.setOnDismissListener(d -> { if(!activity.isFinishing() && book.needsSetup())setup(); });
+            if(onboarding)editor.setOnDismissListener(d -> { if(!activity.isFinishing()){if(book.needsSetup())setup();else summarySetup();} });
             if(choice!=null && !choice.active())form.addView(activity.button("Remove provider", () ->
                 new AlertDialog.Builder(activity).setTitle("Remove " + choice.name() + "?")
                     .setMessage("Queued recordings will finish with their saved settings.")
@@ -246,6 +243,53 @@ final class ProcessingSettings {
     private String endpoint(EditText field) {
         try { return AgentApi.validUrl(field.getText().toString()); }
         catch (Exception e) { throw new IllegalArgumentException("Enter the full HTTPS endpoint."); }
+    }
+
+    private void summarySetup(){
+        LinearLayout form=form();
+        label(form,"Keep excerpts on this phone, or let a model summarize finished transcripts. You can change this later in Settings.");
+        AlertDialog picker=new AlertDialog.Builder(activity).setTitle("Set up summaries").setView(form)
+            .setNegativeButton("Close",null).create();
+        for(String kind:List.of(SummaryWorker.LOCAL,SummaryWorker.CODEX,SummaryWorker.API,"Off")){
+            form.addView(activity.button(kind,()->{
+                picker.dismiss();
+                if(kind.equals(SummaryWorker.LOCAL) || kind.equals("Off")){
+                    try{SummaryWorker.configure(activity,store,null);new AppSettings(activity).summaries(!kind.equals("Off"));activity.refreshScreen();}
+                    catch(Exception e){activity.toast("Could not save summary preference");}
+                }else remoteSummary(kind);
+            }));
+        }
+        picker.show();
+    }
+
+    private void remoteSummary(String kind){
+        try{
+            boolean api=kind.equals(SummaryWorker.API);
+            JSONObject saved=new JSONObject();
+            String revision=SummaryWorker.profile(store);
+            if(revision!=null){
+                JSONObject existing=new JSONObject(new SecureStore(activity).get("summary:"+revision));
+                if(kind.equals(existing.optString("kind")))saved=existing;
+            }
+            LinearLayout form=form();
+            label(form,api?"New finished transcripts go to your selected chat model. Use an OpenAI-compatible server such as a self-hosted Qwen endpoint.":
+                "New finished transcripts go to your private summary bridge, which runs Codex with your subscription. Sign in to Codex on the bridge host.");
+            EditText url=activity.field(form,api?"API base URL or chat completions URL":"HTTPS summary URL",saved.optString("url"),false);
+            url.setHint(api?"https://server.example/v1":"https://server.example/summary");
+            EditText model=api?activity.field(form,"Model ID",saved.optString("model"),false):null;
+            EditText token=activity.field(form,api?"API key (optional)":"Bridge access key",saved.optString("token"),true);
+            dialog(kind,form,"Use for summaries",()->{
+                String address=endpoint(url),key=token.getText().toString().trim();
+                String modelId=api?model.getText().toString().trim():"";
+                if(api && modelId.isEmpty())throw new IllegalArgumentException("Enter the model ID your server uses.");
+                if(!api && key.length()<32)throw new IllegalArgumentException("Enter the bridge access key.");
+                try{
+                    SummaryWorker.configure(activity,store,new JSONObject().put("kind",kind).put("url",address)
+                        .put("model",modelId).put("token",key));
+                    new AppSettings(activity).summaries(true);
+                }catch(Exception e){throw new IllegalStateException(e);}
+            });
+        }catch(Exception e){activity.toast("Could not open summary settings");}
     }
 
     private void phrases() {
@@ -481,12 +525,24 @@ final class ProcessingSettings {
                     catch(Exception e){activity.toast("Choose a default transcription provider in Settings.");}
                 });
         }
-        try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,rerun_draft IS NOT NULL,stage FROM processing WHERE id=?",new String[]{recording.id})){
+        try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,rerun_draft IS NOT NULL,stage,summary,summary_error,summary_profile FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()){
                 String text=c.getString(0);
                 if(!text.isBlank()) action(menu,"Share transcript",()->share(recording,text));
-                if (!text.isBlank() && new AppSettings(activity).summaries() && LocalSummary.available(c.getString(2),c.getInt(1)!=0))
-                    action(menu,"Share summary",()->LocalSummary.compute(text,activity,summary->share(recording,summary)));
+                if(!text.isBlank() && new AppSettings(activity).summaries() && LocalSummary.available(c.getString(2),c.getInt(1)!=0)){
+                    String generated=c.getString(3);
+                    if(generated!=null)action(menu,"Share summary",()->share(recording,generated));
+                    else if(c.isNull(5))action(menu,"Share on-device excerpts",()->LocalSummary.compute(text,activity,summary->share(recording,summary)));
+                    String revision=SummaryWorker.profile(store);
+                    if(revision!=null && (c.isNull(5) || !c.isNull(4))){
+                        String label=c.isNull(5)?"Generate AI summary":revision.equals(c.getString(5))?"Retry AI summary":"Generate with current summary provider";
+                        action(menu,label,()->{
+                            store.getWritableDatabase().execSQL("UPDATE processing SET summary_job=lower(hex(randomblob(16))),summary_profile=?,summary_error=NULL WHERE id=?",new Object[]{revision,recording.id});
+                            SummaryWorker.schedule(activity,store);
+                            activity.toast("Summary queued");
+                        });
+                    }
+                }
                 if(recording.localPath!=null && ("done".equals(c.getString(2)) || "review".equals(c.getString(2))))
                     action(menu,"Transcribe again",()->store.rerunTranscription(recording.id));
                 if("review".equals(c.getString(2))) action(menu,"Send to agent",()->{
