@@ -475,10 +475,18 @@ public class MainActivity extends Activity {
         try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,stage,rerun_draft IS NOT NULL FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()&&!c.getString(0).isBlank()){
                 String full=c.getString(0);
-                boolean partial=(c.getInt(2)==0 && "transcribe".equals(c.getString(1))) || "audio_removed".equals(c.getString(1));
-                String summary=partial?"":LocalSummary.extract(full);
-                if(!summary.isBlank()&&!summary.replaceAll("\\s+"," ").equals(full.trim().replaceAll("\\s+"," "))){
-                    title(body,"Summary",19);body.addView(text(summary,16,ink));
+                boolean partial=!LocalSummary.available(c.getString(1),c.getInt(2)!=0);
+                if(!partial && settings.summaries()){
+                    LinearLayout preview=column();
+                    body.addView(preview);
+                    LocalSummary.compute(full,this,summary->{
+                        if(!summary.isBlank() && !summary.equals(full.trim())){
+                            title(preview,"Summary",19);
+                            TextView excerpt=text(summary,16,ink);
+                            excerpt.setTextIsSelectable(true);
+                            preview.addView(excerpt);
+                        }
+                    });
                 }
                 title(body,partial?"Transcript so far":"Transcript",19);
                 TextView transcript=text(full,17,ink);transcript.setTextIsSelectable(true);body.addView(transcript);

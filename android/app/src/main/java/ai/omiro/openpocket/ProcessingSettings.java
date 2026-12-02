@@ -156,6 +156,13 @@ final class ProcessingSettings {
             card.addView(activity.button("Add provider", () -> new AlertDialog.Builder(activity)
                 .setTitle("Where should audio be transcribed?").setItems(new String[]{"On this phone","Whisper API"},
                 (d,i) -> edit(null,i==0,false)).show()));
+            AppSettings preferences=new AppSettings(activity);
+            Switch summaries=new Switch(activity);
+            summaries.setText("On-device summaries");
+            summaries.setMinHeight(activity.dp(48));
+            summaries.setChecked(preferences.summaries());
+            summaries.setOnCheckedChangeListener((v,on)->preferences.summaries(on));
+            card.addView(summaries);
             card.addView(activity.settingRow("Names and common phrases", this::phrases));
         } catch (Exception e) { label(card, "Saved transcription settings could not be read."); }
     }
@@ -474,10 +481,12 @@ final class ProcessingSettings {
                     catch(Exception e){activity.toast("Choose a default transcription provider in Settings.");}
                 });
         }
-        try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,error,stage FROM processing WHERE id=?",new String[]{recording.id})){
+        try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,rerun_draft IS NOT NULL,stage FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()){
                 String text=c.getString(0);
                 if(!text.isBlank()) action(menu,"Share transcript",()->share(recording,text));
+                if (!text.isBlank() && new AppSettings(activity).summaries() && LocalSummary.available(c.getString(2),c.getInt(1)!=0))
+                    action(menu,"Share summary",()->LocalSummary.compute(text,activity,summary->share(recording,summary)));
                 if(recording.localPath!=null && ("done".equals(c.getString(2)) || "review".equals(c.getString(2))))
                     action(menu,"Transcribe again",()->store.rerunTranscription(recording.id));
                 if("review".equals(c.getString(2))) action(menu,"Send to agent",()->{

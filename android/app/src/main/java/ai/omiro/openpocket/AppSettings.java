@@ -10,6 +10,8 @@ final class AppSettings {
     void device(String value) { prefs.edit().putString("device",value).apply(); }
     String destinationId() { return prefs.getString("destination",null); }
     void destinationId(String value) { prefs.edit().putString("destination",value).apply(); }
+    boolean summaries(){return prefs.getBoolean("summaries",true);}
+    void summaries(boolean enabled){prefs.edit().putBoolean("summaries",enabled).apply();}
     boolean preferWifi(){return prefs.getBoolean("prefer_wifi",true);}
     void preferWifi(boolean value){prefs.edit().putBoolean("prefer_wifi",value).apply();}
     void storage(String device,long free,long total){prefs.edit().putString("storage_device",device).putLong("storage_free",free).putLong("storage_total",total).putLong("storage_checked",System.currentTimeMillis()).apply();}
