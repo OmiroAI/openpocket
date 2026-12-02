@@ -465,6 +465,8 @@ final class ProcessingSettings {
         try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,error,stage FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()){
 
+                if(recording.localPath!=null && ("done".equals(c.getString(2)) || "review".equals(c.getString(2))))
+                    action(menu,"Transcribe again",()->store.rerunTranscription(recording.id));
                 if("review".equals(c.getString(2))) action(menu,"Send to agent",()->{
                     store.beginAgentDelivery(recording.id,"review");
                     ProcessingWorker.queueReviewed(activity,recording.id);

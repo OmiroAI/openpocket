@@ -28,10 +28,10 @@ public final class ProcessingWorker extends Worker {
         String id=getInputData().getString("id");
         try(Store store=new Store(getApplicationContext())){
             SQLiteDatabase db=store.getWritableDatabase();
-            String stage,profile;int completed;
-            try(Cursor c=db.rawQuery("SELECT stage,profile,chunks FROM processing WHERE id=? AND error IS NULL",new String[]{id})){
+            String stage,profile;int completed;boolean rerun;
+            try(Cursor c=db.rawQuery("SELECT stage,profile,chunks,rerun_draft IS NOT NULL FROM processing WHERE id=? AND error IS NULL",new String[]{id})){
                 if(!c.moveToFirst())return Result.success();
-                stage=c.getString(0);profile=c.getString(1);completed=c.getInt(2);
+                stage=c.getString(0);profile=c.getString(1);completed=c.getInt(2);rerun=c.getInt(3)!=0;
             }
             try {
                 JSONObject config=new JSONObject(new SecureStore(getApplicationContext()).get("processing:"+profile));
@@ -44,8 +44,9 @@ public final class ProcessingWorker extends Worker {
                         try(Transcriber provider=config.getBoolean("local")?
                             new LocalWhisper(getApplicationContext(),config.getString("model"),config.optBoolean("gpu"),config.optString("phrases"),
                                 percent->progress(db,id,"Downloading model · "+percent+"%")):ProcessingHttp.whisper(config)){
+                            String column=rerun?"rerun_draft":"transcript";
                             var pipeline=new ai.omiro.openpocket.core.TranscriptPipeline(provider,completed,
-                                (index,text)->db.execSQL("UPDATE processing SET chunks=chunks+1,transcript=trim(transcript || ' ' || ?) WHERE id=? AND chunks=?",
+                                (index,text)->db.execSQL("UPDATE processing SET chunks=chunks+1,"+column+"=trim("+column+" || ' ' || ?) WHERE id=? AND chunks=?",
                                     new Object[]{text,id,index}),this::isStopped);
                             AudioChunks.read(r.localPath,(index,samples,count)->{
                                 if(index>=completed)progress(db,id,"Transcribing · "+Math.min(r.durationSeconds,index*30L)+" of "+r.durationSeconds+" sec");
@@ -54,6 +55,11 @@ public final class ProcessingWorker extends Worker {
                         }finally{activeRecording=null;updates.postValue(id);}
                     }
                     if(isStopped())return Result.success();
+                    if(rerun){
+                        db.execSQL("UPDATE processing SET transcript=rerun_draft,rerun_draft=NULL,stage='done',progress=NULL WHERE id=? AND stage='transcribe'",new Object[]{id});
+                        updates.postValue(id);
+                        return Result.success();
+                    }
                     stage=config.optString("agent","None").equals("None") ? "done" :
                         config.optBoolean("reviewBeforeSend") ? "review" : "route";
                     if(stage.equals("route")) store.beginAgentDelivery(id,"transcribe");

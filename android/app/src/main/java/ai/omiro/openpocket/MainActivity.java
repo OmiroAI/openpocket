@@ -473,10 +473,10 @@ public class MainActivity extends Activity {
     private void readTranscript(Recording recording,String name,String captured){
         LinearLayout body=column();body.setPadding(dp(24),dp(12),dp(24),dp(24));
         body.addView(text(captured+" · "+RecordingPresentation.duration(recording.durationSeconds),14,muted));
-        try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,stage FROM processing WHERE id=?",new String[]{recording.id})){
+        try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,stage,rerun_draft IS NOT NULL FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()&&!c.getString(0).isBlank()){
                 String full=c.getString(0);
-                boolean partial="transcribe".equals(c.getString(1)) || "audio_removed".equals(c.getString(1));
+                boolean partial=(c.getInt(2)==0 && "transcribe".equals(c.getString(1))) || "audio_removed".equals(c.getString(1));
                 String summary=partial?"":LocalSummary.extract(full);
                 if(!summary.isBlank()&&!summary.replaceAll("\\s+"," ").equals(full.trim().replaceAll("\\s+"," "))){
                     title(body,"Summary",19);body.addView(text(summary,16,ink));
