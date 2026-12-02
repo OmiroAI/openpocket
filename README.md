@@ -14,7 +14,7 @@ The development preview targets arm64 Android 13+ and has been tested on Pixel 7
 
 Open [APK builds](https://github.com/OmiroAI/openpocket/actions/workflows/build.yml), select a successful run for the revision you want, and download **open-pocket-debug-apk** under **Artifacts**. Sign in to GitHub to download. Unzip the archive and verify it with `sha256sum -c SHA256SUMS` before sideloading the APK. CI preview builds use temporary debug signing keys. Android may reject an update from a different signing key. Uninstalling erases app-private recordings and settings.
 
-For local development, run `./android/gradlew -p android assembleDebug testDebugUnitTest` with JDK 17, Android SDK 35, a host C++ compiler and `glslc` on PATH for Vulkan shaders.
+For local development, initialize the pinned Muse dependency with `git submodule update --init android/vendor/portal-muse`, then run `./android/gradlew -p android assembleDebug testDebugUnitTest` with JDK 17, Android SDK 35, a host C++ compiler and `glslc` on PATH for Vulkan shaders.
 
 ### Set up your own destination
 

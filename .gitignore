@@ -34,3 +34,5 @@ runtime/
 *.dex
 *.class
 .cxx/
+
+.kotlin/

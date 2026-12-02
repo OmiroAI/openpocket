@@ -12,7 +12,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <application android:allowBackup="false" android:usesCleartextTraffic="${cleartextBench}" android:label="Open Pocket" android:theme="@style/PocketTheme">
+        <activity android:name=".MusePairActivity" android:label="Connect Muse" android:exported="false" />
+        <service android:name=".MusePairService" android:exported="false" android:foregroundServiceType="dataSync" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

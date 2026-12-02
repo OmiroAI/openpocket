@@ -144,6 +144,8 @@ final class ProcessingSettings {
                 (d,i) -> edit(null,i==0,false)).show()));
             card.addView(activity.settingRow("Names and common phrases", this::phrases));
             card.addView(activity.settingRow("Send transcripts · " + book.options().optString("agent","None"), this::routing));
+            card.addView(activity.settingRow("Connect Muse", () -> activity.startActivity(
+                new android.content.Intent(activity, MusePairActivity.class))));
             card.addView(activity.settingRow("Agent instructions", this::agentInstructions));
             for (ProviderBook.Choice choice : choices) if (choice.active()) {
                 Switch automatic = new Switch(activity);
