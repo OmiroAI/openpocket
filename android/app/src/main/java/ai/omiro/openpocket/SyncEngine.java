@@ -13,15 +13,52 @@ import org.json.JSONObject;
 final class SyncEngine {
     interface Listener { void changed(String status); }
     interface Result { void done(String error); }
-    private final Context context; private final Store store;private final AppSettings settings;private final SecureStore secrets;private final Listener listener;
+    private final Context context; final Store store;private final AppSettings settings;private final SecureStore secrets;private volatile Listener listener;
+    private static SyncEngine shared;
+    static synchronized SyncEngine shared(Context context){
+        if(shared==null){
+            Context app=context.getApplicationContext();
+            shared=new SyncEngine(app,new Store(app),new AppSettings(app),new SecureStore(app),null);
+        }
+        return shared;
+    }
+    void listener(Listener value){listener=value;}
+    final androidx.lifecycle.MutableLiveData<String> transferStatus=new androidx.lifecycle.MutableLiveData<>();
+    private volatile boolean transferring;
+    private volatile boolean screenVisible;
+    boolean transferring(){return transferring;}
+    synchronized void cancelTransfer(){
+        if(transferring){transferring=false;disconnect();transferStatus.postValue("");}
+    }
+    private synchronized boolean beginTransfer(){
+        if(!screenVisible)return false;
+        try{context.startForegroundService(new android.content.Intent(context,PocketTransferService.class));}
+        catch(IllegalStateException | SecurityException unavailable){return false;}
+        transferring=true;
+        transferStatus.postValue("Starting download");
+        return true;
+    }
+    private synchronized void endTransfer(){
+        transferring=false;
+        transferStatus.postValue("");
+        if(!screenVisible)disconnect();
+    }
     private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
     private final AgentApi api=new AgentApi();
     private volatile PocketWifiClient wifi;private boolean wifiThisCycle;private long wifiRetryAfter;
     private volatile boolean yieldDownloads;private volatile long foregroundVersion;
     private volatile PocketBleClient pocket;private volatile boolean visible;private volatile String playingPath;private long lastProgress;
     SyncEngine(Context context,Store store,AppSettings settings,SecureStore secrets,Listener listener){this.context=context.getApplicationContext();this.store=store;this.settings=settings;this.secrets=secrets;this.listener=listener;worker.execute(store::recoverActive);worker.scheduleWithFixedDelay(this::cycle,2,30,TimeUnit.SECONDS);}
-    void visible(boolean value){visible=value;if(value)syncNow();else{foregroundVersion++;api.cancel();PocketWifiClient w=wifi;if(w!=null)w.close();PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;clearCaptureState();}}
-    void stop(){visible(false);worker.shutdownNow();}
+    synchronized void visible(boolean value){
+        screenVisible=value;
+        if(value){visible=true;syncNow();}
+        else{foregroundVersion++;if(!transferring)disconnect();}
+    }
+    private void disconnect(){
+        visible=false;foregroundVersion++;api.cancel();
+        PocketWifiClient w=wifi;if(w!=null)w.close();
+        PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;clearCaptureState();
+    }
     void syncNow(){if(!worker.isShutdown())worker.execute(this::cycle);}
     void playing(String path){playingPath=path;}
     void retry(String id){worker.execute(()->{store.retry(id);cycle();});}
@@ -102,9 +139,9 @@ final class SyncEngine {
         long requestedVersion=foregroundVersion;yieldDownloads=true;
         worker.execute(()->{int completed=0;String error=null;
             try{
-                if(!visible||foregroundVersion!=requestedVersion)throw new AgentApi.Failure("Action cancelled after leaving the app");
+                if(!screenVisible||foregroundVersion!=requestedVersion)throw new AgentApi.Failure("Action cancelled after leaving the app");
                 for(String id:ids){
-                    if(!visible||foregroundVersion!=requestedVersion)throw new AgentApi.Failure("Action stopped because the app closed");
+                    if(!screenVisible||foregroundVersion!=requestedVersion)throw new AgentApi.Failure("Action stopped because the app closed");
                     Recording r=store.recording(id);if(r==null)continue;
                     if(action.equals("retry")){if(r.state.equals("failed")){store.retry(id);completed++;}}
                     else if(action.equals("clean")){if(r.state.equals("delivered")&&removeLocal(r))completed++;}
@@ -122,7 +159,7 @@ final class SyncEngine {
             }
         });
     }
-    private void cycle(){if(!visible||worker.isShutdown())return;store.retryDue();cleanup();
+    private void cycle(){if(!screenVisible||!visible||worker.isShutdown())return;store.retryDue();cleanup();
         try{String address=settings.device();if(!address.isBlank())syncPocket(address);}catch(Exception e){PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;if(visible){store.event("recorder",safe(e));changed(safe(e));}}
         if(visible){long downloads=store.recordings().stream().filter(r->"failed".equals(r.state)&&r.localPath==null).count();changed(downloads>0?downloads+" downloads need attention":pocket!=null&&pocket.isConnected()?"Pocket connected · queue checked":"Pocket disconnected · local queue checked");}
     }
@@ -187,7 +224,19 @@ final class SyncEngine {
         if(wifiThisCycle){try{wifiThisCycle=pocket.battery()>10;}catch(Exception unavailable){wifiThisCycle=false;}}
         if(!visible)return;try{long[] space=pocket.storage();settings.storage(address,space[0],space[1]);}catch(Exception unavailable){settings.invalidateStorage();}
         if(!visible)return;changed("Discovering recordings");List<PocketFile> files=pocket.listIdleRecorder();for(PocketFile file:files)store.discover(address,file,null);changed("Found "+files.size()+" recordings");
-        for(Recording r:store.recordings()){if(!visible||yieldDownloads)return;if(address.equalsIgnoreCase(r.device)&&r.onPocket&&"pending".equals(r.state))download(r);}
+        List<Recording> pending=store.recordings().stream().filter(r->address.equalsIgnoreCase(r.device)&&"pending".equals(r.state)).collect(java.util.stream.Collectors.toList());
+        if(pending.isEmpty()||yieldDownloads||!beginTransfer())return;
+        android.os.PowerManager.WakeLock awake=context.getSystemService(android.os.PowerManager.class)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"OpenPocket:download");
+        awake.setReferenceCounted(false);
+        try{
+            for(Recording r:pending){
+                if(!transferring||yieldDownloads)return;
+                awake.acquire(30*60*1000L);
+                try{download(r);}finally{if(awake.isHeld())awake.release();}
+            }
+        }finally{endTransfer();}
+
     }
     private void download(Recording r){File directory=new File(context.getFilesDir(),"recordings");if(!directory.isDirectory()&&!directory.mkdirs()){fail(r,"Private storage unavailable");return;}
         String stem=Protocol.remoteStem(r.device,r.file);File temp=new File(directory,"."+stem+".part"),target=new File(directory,stem+".mp3");
@@ -217,5 +266,5 @@ final class SyncEngine {
     static String safe(Exception e){if(e instanceof AgentApi.Failure)return ((AgentApi.Failure)e).safe;if(e instanceof SecurityException)return "Bluetooth permission is required";if(e instanceof javax.net.ssl.SSLException)return "Server certificate could not be verified";if(e instanceof java.net.SocketException||e instanceof java.net.UnknownHostException||e instanceof java.net.SocketTimeoutException)return "Network unavailable";if(e instanceof InterruptedException||e instanceof IOException)return "Transfer interrupted";if(e instanceof IllegalStateException){String m=e.getMessage();if(m!=null&&m.length()<100)return m;}return "Operation failed; check configuration and retry";}
     private void cleanup(){long before=System.currentTimeMillis()-TimeUnit.DAYS.toMillis(7);for(Recording r:store.recordings())if("delivered".equals(r.state)&&r.deliveredAt>0&&r.deliveredAt<=before)removeLocal(r);}
     private boolean removeLocal(Recording r){if(store.processingNeedsAudio(r.id)||r.localPath==null||r.localPath.equals(playingPath))return false;File expected=new File(new File(context.getFilesDir(),"recordings"),r.device.equals("phone")?new File(r.file).getName():Protocol.remoteStem(r.device,r.file)+".mp3");if(!expected.getAbsolutePath().equals(r.localPath))return false;if(expected.exists()&&!expected.delete())return false;store.clearLocal(r.id);store.event("storage","Delivered local copy removed");return true;}
-    private void changed(String status){listener.changed(status);}
+    private void changed(String status){Listener target=listener;if(target!=null)target.changed(status);if(transferring)transferStatus.postValue(status);}
 }

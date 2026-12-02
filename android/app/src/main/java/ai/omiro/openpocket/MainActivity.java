@@ -23,73 +23,35 @@ public class MainActivity extends Activity {
     private Store store;private AppSettings settings;private SecureStore secrets;private SyncEngine engine;
     private LinearLayout root,content;private ScrollView scroll;private TextView liveStatus;private String status="Ready to connect";private boolean settingsScreen;private boolean attentionOnly;
     private final androidx.lifecycle.Observer<String> processingUpdates=id->{if(!settingsScreen)renderRecordings();};
-    private boolean libraryScreen, deliveredOnly, phoneSource, controlPending, phonePaused;
-    private long phonePauseAt, phonePausedMillis;
-    private MediaRecorder phoneMic;
-    private File phoneFile;
+    private boolean libraryScreen, deliveredOnly, phoneSource, controlPending;
     private MicWaveform waveform;
-    private long phoneStarted, phoneElapsed;
-
-    private void startPhone() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 11);
-            return;
-        }
-        MediaRecorder mic = new MediaRecorder(this);
-        try {
-            File dir = new File(getFilesDir(), "recordings");
-            if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException();
-            phoneFile = File.createTempFile("phone-", ".m4a", dir);
-            mic.setAudioSource(MediaRecorder.AudioSource.MIC);
-            mic.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            mic.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-            mic.setOutputFile(phoneFile);
-            mic.prepare();
-            mic.start();
-            phonePaused=false; phonePausedMillis=0;
-            phoneStarted = System.currentTimeMillis();
-            phoneElapsed = SystemClock.elapsedRealtime();
-            phoneMic = mic;
-            waveform = new MicWaveform(this, mic, accent);
-            renderRecordings();
-        } catch (Exception error) {
-            mic.release();
-            if (phoneFile != null) phoneFile.delete();
-            phoneFile = null;
-            toast("Could not start the phone microphone");
-        }
+    private MediaRecorder waveformSource;
+    private final androidx.lifecycle.Observer<PhoneCaptureService> captureUpdates=capture->{
+        MediaRecorder mic=capture==null?null:capture.mic;
+        if(mic!=waveformSource){waveformSource=mic;waveform=mic==null?null:new MicWaveform(this,mic,accent);}
+        if(capture!=null)offerSessionNotifications();
+        if(!settingsScreen)renderRecordings();
+    };
+    private void offerSessionNotifications(){
+        if(!hasWindowFocus() || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED ||
+            getPreferences(MODE_PRIVATE).getBoolean("asked_session_notifications",false))return;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("asked_session_notifications",true).apply();
+        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},13);
     }
-    private void stopPhone() {
-        if (phoneMic == null) return;
-        try {
-            phoneMic.stop();
-            store.savePhone(phoneFile, phoneStarted, (phoneDurationMillis())/1000, null, true);
-            engine.syncNow();
-        } catch (RuntimeException error) {
-            toast("Phone recording could not be finalized");
-        } catch (Exception error) {
-            toast("Phone audio saved locally but could not be queued");
-        } finally {
-            phoneMic.release();
-            phoneMic = null;
-            waveform = null;
-            phoneFile = null;
-            renderRecordings();
+    private void startPhone(){
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},11);return;
         }
+        startForegroundService(new Intent(this,PhoneCaptureService.class).setAction("start"));
     }
-    private void confirmDiscardPhone() {
-        MediaRecorder capture=phoneMic;
+    private void commandPhone(String action){startService(new Intent(this,PhoneCaptureService.class).setAction(action));}
+    private void stopPhone(){commandPhone("save");}
+    private void confirmDiscardPhone(){
+        PhoneCaptureService capture=PhoneCaptureService.session.getValue();
         if(capture==null)return;
         confirmRemoval("Discard this recording?","The audio will be deleted from this phone.",
-            phonePaused?"Keep paused":"Keep recording","Discard",()->{
-                if(phoneMic!=capture)return;
-                capture.release();
-                phoneMic=null;
-                waveform=null;
-                boolean deleted=phoneFile.delete() || !phoneFile.exists();
-                phoneFile=null;
-                renderRecordings();
-                toast(deleted?"Recording discarded":"Could not delete the temporary audio file");
+            capture.paused?"Keep paused":"Keep recording","Discard",()->{
+                if(PhoneCaptureService.session.getValue()==capture)commandPhone("discard");
             });
     }
 
@@ -99,14 +61,15 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){super.onCreate(state);
         ink=getColor(R.color.pocket_ink); muted=getColor(R.color.pocket_muted); paper=getColor(R.color.pocket_page);
         accent=getColor(R.color.pocket_accent); soft=getColor(R.color.pocket_soft); surface=getColor(R.color.pocket_surface);
-        store=new Store(this);settings=new AppSettings(this);secrets=new SecureStore(this);phoneSource=getPreferences(MODE_PRIVATE).getBoolean("phone_source",settings.device().isBlank());engine=new SyncEngine(this,store,settings,secrets,s->runOnUiThread(()->{status=s;if(liveStatus!=null && !phoneSource)liveStatus.setText(friendlyStatus(s));if(transferProgress!=null&&s.contains("%")){transferProgress.setVisibility(View.VISIBLE);try{transferProgress.setIndeterminate(false);transferProgress.setProgress(Integer.parseInt(s.substring(s.lastIndexOf("·")+1).replace("%", "").trim()));}catch(Exception ignored){}}if(!settingsScreen&&!s.contains("%"))renderRecordings();else if(settingsScreen)updateStorage();}));getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);render();new ProcessingSettings(this,store).setup();}
-    @Override protected void onStart(){super.onStart();ProcessingWorker.updates.observeForever(processingUpdates);store.scheduleProcessing();if(locationEnabled())store.location.start();if(!BuildConfig.DEBUG||!getIntent().getBooleanExtra("bench",false))engine.visible(true);}
-    @Override protected void onStop(){super.onStop();ProcessingWorker.updates.removeObserver(processingUpdates);store.location.stop();stopPhone();stopScan();stopPlayback();engine.visible(false);}
-    @Override protected void onDestroy(){engine.stop();super.onDestroy();}
+        engine=SyncEngine.shared(this);store=engine.store;settings=new AppSettings(this);secrets=new SecureStore(this);phoneSource=getPreferences(MODE_PRIVATE).getBoolean("phone_source",settings.device().isBlank());getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);render();new ProcessingSettings(this,store).setup();}
+    private final SyncEngine.Listener syncUpdates=s->runOnUiThread(()->{status=s;if(engine.transferring())offerSessionNotifications();if(liveStatus!=null && !phoneSource)liveStatus.setText(friendlyStatus(s));if(transferProgress!=null&&s.contains("%")){transferProgress.setVisibility(View.VISIBLE);try{transferProgress.setIndeterminate(false);transferProgress.setProgress(Integer.parseInt(s.substring(s.lastIndexOf("·")+1).replace("%", "").trim()));}catch(Exception ignored){}}if(!settingsScreen&&!s.contains("%"))renderRecordings();else if(settingsScreen)updateStorage();});
+    @Override protected void onStart(){super.onStart();engine.listener(syncUpdates);PhoneCaptureService.session.observeForever(captureUpdates);ProcessingWorker.updates.observeForever(processingUpdates);store.scheduleProcessing();if(locationEnabled())store.location.start();if(!BuildConfig.DEBUG||!getIntent().getBooleanExtra("bench",false))engine.visible(true);}
+    @Override protected void onStop(){super.onStop();engine.listener(null);ProcessingWorker.updates.removeObserver(processingUpdates);store.location.stop();PhoneCaptureService.session.removeObserver(captureUpdates);stopScan();stopPlayback();engine.visible(false);}
+
     private boolean hasPermissions(){return checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED&&checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED;}
     private boolean permission(){if(hasPermissions()&&(!settings.preferWifi()||checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES)==PackageManager.PERMISSION_GRANTED))return true;requestPermissions(new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.NEARBY_WIFI_DEVICES},10);return false;}
     private void withPermission(Runnable action){if(permission())action.run();else afterPermission=action;}
-    @Override public void onRequestPermissionsResult(int code,String[] p,int[] results){super.onRequestPermissionsResult(code,p,results);if(code==12){setLocation(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED);renderSettings();return;}if(code==11){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)startPhone();else toast("Microphone permission is needed to record on this phone");return;}Runnable next=afterPermission;afterPermission=null;if(hasPermissions()){if(next!=null)next.run();}else toast("Allow Nearby devices in Android Settings to connect to Pocket");}
+    @Override public void onRequestPermissionsResult(int code,String[] p,int[] results){super.onRequestPermissionsResult(code,p,results);if(code==13)return;if(code==12){setLocation(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED);renderSettings();return;}if(code==11){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)startPhone();else toast("Microphone permission is needed to record on this phone");return;}Runnable next=afterPermission;afterPermission=null;if(hasPermissions()){if(next!=null)next.run();}else toast("Allow Nearby devices in Android Settings to connect to Pocket");}
     int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
     private TextView text(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setPadding(0,dp(5),0,dp(5));return v;}
     private void title(LinearLayout parent,String value,int size){TextView v=text(value,size,ink);v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));parent.addView(v);}
@@ -323,23 +286,9 @@ public class MainActivity extends Activity {
                 }));
             });
     }
-    private long phoneDurationMillis() {
-        return (phonePaused ? phonePauseAt : SystemClock.elapsedRealtime()) - phoneElapsed - phonePausedMillis;
-    }
-
-    private void pausePhone() {
-        if (phoneMic == null) return;
-        try {
-            if (phonePaused) {
-                phoneMic.resume();
-                phonePausedMillis += SystemClock.elapsedRealtime() - phonePauseAt;
-            } else {
-                phoneMic.pause();
-                phonePauseAt = SystemClock.elapsedRealtime();
-            }
-            phonePaused = !phonePaused;
-            renderRecordings();
-        } catch (RuntimeException error) { toast("Microphone could not change recording state"); }
+    private void pausePhone(){
+        PhoneCaptureService capture=PhoneCaptureService.session.getValue();
+        if(capture!=null)commandPhone(capture.paused?"resume":"pause");
     }
 
     private Button segment(LinearLayout row, String name, boolean selected, Runnable action) {
@@ -406,7 +355,8 @@ public class MainActivity extends Activity {
 
     private void captureControls(LinearLayout hero) {
         hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        boolean active=phoneSource ? phoneMic!=null : engine.recordingActive();
+        PhoneCaptureService capture=PhoneCaptureService.session.getValue();
+        boolean active=phoneSource ? capture!=null : engine.recordingActive();
         if(!active && !controlPending) {
             LinearLayout sources=new LinearLayout(this);
             sourceOption(sources,"Pocket",false);
@@ -414,8 +364,8 @@ public class MainActivity extends Activity {
             hero.addView(sources,new LinearLayout.LayoutParams(-1,-2));
         }
         if(active) {
-            boolean paused=phoneSource ? phonePaused : engine.lastControl==PocketBleClient.Control.PAUSE;
-            long elapsed=phoneSource ? phoneDurationMillis() : engine.captureDurationMillis();
+            boolean paused=phoneSource ? capture.paused : engine.lastControl==PocketBleClient.Control.PAUSE;
+            long elapsed=phoneSource ? capture.duration() : engine.captureDurationMillis();
             if(elapsed>=0) {
                 Chronometer timer=new Chronometer(this);
                 timer.setBase(SystemClock.elapsedRealtime()-elapsed);
@@ -429,7 +379,7 @@ public class MainActivity extends Activity {
                 engine.lastControl==null ? "Pocket is active" : "Recording on Pocket",20);
             if(phoneSource && waveform!=null){
                 if(waveform.getParent() instanceof ViewGroup parent)parent.removeView(waveform);
-                waveform.paused(phonePaused);
+                waveform.paused(capture.paused);
                 hero.addView(waveform,new LinearLayout.LayoutParams(-1,dp(44)));
             }
             boolean unknown=!phoneSource && engine.lastControl==null;
