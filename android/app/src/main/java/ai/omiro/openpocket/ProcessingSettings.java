@@ -302,12 +302,13 @@ final class ProcessingSettings {
 
     private void recordingNote(Recording recording, TextView preview) {
         LinearLayout form=form();
-        label(form,"This note stays with the recording. Your agent receives the version saved when sending begins. Later edits stay on this phone.");
+        EditText title=noteInput(form,"Recording name",store.title(recording.id),"e.g. Design review");
+        title.setSingleLine(true);
         EditText input=noteInput(form,"Context (optional)",store.recordingContext(recording.id),
             "What was this meeting about? What should the agent focus on?");
-        dialog("Recording context",form,"Save",()->{
+        dialog("Edit recording",form,"Save",()->{
             String value=input.getText().toString().trim();
-            store.saveRecordingContext(recording.id,value);
+            store.editRecording(recording.id,title.getText().toString().trim(),value);
             preview.setText(value);
             preview.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);
         });
@@ -466,7 +467,7 @@ final class ProcessingSettings {
         String note=store.recordingContext(recording.id);
         preview.setText(note);
         preview.setVisibility(note.isEmpty()?View.GONE:View.VISIBLE);
-        view.addView(activity.settingRow("Recording context",()->recordingNote(recording,preview)));
+        view.addView(activity.settingRow("Edit name and context",()->recordingNote(recording,preview)));
         view.addView(preview);
         try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,error,stage FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()){
@@ -486,7 +487,7 @@ final class ProcessingSettings {
                             new Thread(() -> {
                                 boolean sent = false;
                                 try {
-                                    MuseTranscript.send(app,recording.createdIso,transcript,note,new ProviderBook(app,store).options().optString("agentInstructions"));
+                                    MuseTranscript.send(app,recording.createdIso,transcript,store.title(recording.id)+"\n"+store.recordingContext(recording.id),new ProviderBook(app,store).options().optString("agentInstructions"));
                                     sent=true;
                                 } catch(Exception ignored) {}
                                 try(Store result=new Store(app)){result.finishManualSend(recording.id,sent);}
@@ -503,7 +504,19 @@ final class ProcessingSettings {
                     } catch(Exception e){activity.toast("Unable to read agent settings");}
                 }
                 if(!c.getString(0).isEmpty()){
-                    TextView transcript=new TextView(activity);transcript.setText(c.getString(0));transcript.setTextIsSelectable(true);view.addView(transcript);
+                    String full=c.getString(0);
+                    TextView summary=new TextView(activity);
+                    summary.setTextIsSelectable(true);
+                    summary.setVisibility(View.GONE);
+                    view.addView(activity.button("Summarize on this phone",()->{
+                        summary.setText(LocalSummary.extract(full));
+                        summary.setVisibility(View.VISIBLE);
+                    }));
+                    view.addView(summary);
+                    TextView transcript=new TextView(activity);
+                    transcript.setText(full);transcript.setTextIsSelectable(true);transcript.setVisibility(View.GONE);
+                    view.addView(activity.button("Full transcript",()->transcript.setVisibility(transcript.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)));
+                    view.addView(transcript);
                 }
                 if(!c.isNull(1))action(view,"Retry processing",()->{
                     store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{recording.id});store.scheduleProcessing();

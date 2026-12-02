@@ -88,6 +88,9 @@ final class SyncEngine {
     void approveOriginal(String id){worker.execute(()->{store.approveOriginal(id);cycle();});}
     void reassign(String id){worker.execute(()->{String active=settings.destinationId();if(active!=null&&store.reassign(id,active))changed("Destination assignment updated");else changed("An attempted delivery must finish at its original destination");});}
     void deleteFromPocket(Recording r){worker.execute(()->{try{if(pocket==null||!pocket.isConnected()||!settings.device().equalsIgnoreCase(r.device))throw new AgentApi.Failure("Connect to this recorder first");pocket.delete(new PocketFile(r.folder,r.file,r.durationSeconds));store.deletedFromPocket(r.id);settings.invalidateStorage();store.event("recorder","Confirmed deletion completed");changed("Deleted from Pocket");}catch(Exception e){changed("Deletion failed: "+safe(e));}});}
+    void deleteLibrary(Recording r,java.util.function.Consumer<Boolean> result){
+        worker.execute(()->result.accept(store.deleteFromLibrary(r,new File(context.getFilesDir(),"recordings"))));
+    }
     void cleanOne(Recording r){worker.execute(()->{if(("delivered".equals(r.state)||store.canRemoveAudio(r.id))&&removeLocal(r))changed("Delivered local copy removed");});}
     void bulk(String action,List<String> ids){
         long requestedVersion=foregroundVersion;yieldDownloads=true;
@@ -115,7 +118,7 @@ final class SyncEngine {
     }
     private void cycle(){if(!visible||worker.isShutdown())return;store.retryDue();cleanup();
         try{String address=settings.device();if(!address.isBlank())syncPocket(address);}catch(Exception e){PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;if(visible){store.event("recorder",safe(e));changed(safe(e));}}
-        if(visible){long downloads=0,uploads=0;for(Recording r:store.recordings())if(r.state.equals("failed")){if(r.localPath==null)downloads++;else uploads++;}changed(downloads+uploads>0?downloads+" download failures · "+uploads+" uploads need attention":pocket!=null&&pocket.isConnected()?"Pocket connected · queue checked":"Pocket disconnected · local queue checked");}
+        if(visible){long downloads=store.recordings().stream().filter(r->"failed".equals(r.state)&&r.localPath==null).count();changed(downloads>0?downloads+" downloads need attention":pocket!=null&&pocket.isConnected()?"Pocket connected · queue checked":"Pocket disconnected · local queue checked");}
     }
     private volatile boolean recorderBusy;
     volatile PocketBleClient.Control lastControl;
