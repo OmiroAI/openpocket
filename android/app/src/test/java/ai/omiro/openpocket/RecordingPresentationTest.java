@@ -21,9 +21,9 @@ public class RecordingPresentationTest {
     @Test public void downloadAndUploadFailuresAreDistinct(){
         Recording download=record("failed",null,"dest",true),upload=record("failed","local","dest",true);
         assertEquals("Download failed · Pocket → phone",RecordingPresentation.failureLabel(download,"Example Agent"));
-        assertEquals("Upload failed · phone → Example Agent",RecordingPresentation.failureLabel(upload,"Example Agent"));
+        assertEquals("Audio upload to Example Agent failed",RecordingPresentation.failureLabel(upload,"Example Agent"));
         Recording offline=new Recording("id","device","folder","file","failed","local","dest","Network unavailable",0,10,100,0,"date","hash",true,true,true);
-        assertEquals("Upload waiting · Example Agent unreachable",RecordingPresentation.failureLabel(offline,"Example Agent"));
+        assertEquals("Audio upload waiting · Example Agent unreachable",RecordingPresentation.failureLabel(offline,"Example Agent"));
         assertTrue(RecordingPresentation.failureHelp(offline).contains("Audio is safe on this phone"));
         assertTrue(RecordingPresentation.failureHelp(offline).contains("Tailscale"));
     }

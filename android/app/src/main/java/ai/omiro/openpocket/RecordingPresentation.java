@@ -8,7 +8,7 @@ final class RecordingPresentation {
     }
     static String failureLabel(Recording r,String destination){
         if(r.localPath==null)return "Download failed · Pocket → phone";
-        return "Network unavailable".equals(r.error)?"Upload waiting · "+destination+" unreachable":"Upload failed · phone → "+destination;
+        return "Network unavailable".equals(r.error)?"Audio upload waiting · "+destination+" unreachable":"Audio upload to "+destination+" failed";
     }
     static String failureHelp(Recording r){
         if(r.localPath==null)return r.error==null?"Reconnect Pocket and retry the download.":r.error;
