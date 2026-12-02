@@ -70,3 +70,12 @@ For Hermes, install the current [Open Pocket skill](../../integrations/hermes/op
 Offer an optional model download under **On this phone** to suggest an editable title and a one-sentence description from the finished transcript. Run it after Whisper releases its memory. The original transcript stays available if generation fails. Short recordings with little usable speech should retain the date-based title. Long recordings would need section summaries followed by a final pass.
 
 A first candidate is the 4-bit Gemma 3 1B instruction model. The published LiteRT-LM CPU benchmark reports 529 MB of model weights and 1,009 MB peak resident memory on a Galaxy S24 Ultra. Measure the packaged download, latency, peak memory and factual accuracy on Pixel 7 Pro before shipping it. Compare generated titles with a transcript excerpt, including multilingual speech and long meetings. [Mobile model card and measurements](https://huggingface.co/litert-community/Gemma3-1B-IT)
+
+
+### Switching apps during capture or download
+
+Start phone recording while Open Pocket is visible. You can switch apps or lock the screen while recording. The recording notification offers Pause, Resume and Stop and save. Grant notification permission to use these controls from the notification drawer. Reopen Record for the same controls.
+
+Once a Pocket download starts, its current batch can finish over Bluetooth or Wi-Fi while the screen is off or another app is open. Approve Android’s Wi-Fi connection request when prompted. The transfer notification shows progress and offers Cancel. Opening Open Pocket starts discovery again. Explicitly force-stopping the app interrupts active sessions.
+
+For device verification, switch apps during a recording, pause and resume from the notification, lock the screen, then stop and play the saved file. Repeat with a batch of recorder downloads and check that each file plays and the transfer notification clears. Check cancellation during transfer and verify that returning to Record restores the controls.
