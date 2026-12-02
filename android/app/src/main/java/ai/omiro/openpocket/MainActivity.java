@@ -180,7 +180,8 @@ public class MainActivity extends Activity {
         String previousDay="";
         for(Recording r:records){String day=DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(r.createdAt));if(!day.equals(previousDay)){eyebrow(content,day);previousDay=day;}
             LinearLayout item=card();
-            String name=r.title.isBlank()?(r.device.equals("phone")?"Phone":"Pocket")+" · "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(r.createdAt)):r.title;
+            String name=r.title.isBlank()?(r.device.equals("phone")?"Phone recording":"Pocket recording"):r.title;
+            String captured=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(new Date(r.createdAt));
             String processing=store.processingStatus(r.id);
             String state=recordingStatus(r,processing);
             boolean failed=(r.localPath==null && r.state.equals("failed")) || (processing!=null && processing.contains("needs attention"));
@@ -188,6 +189,7 @@ public class MainActivity extends Activity {
             heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             heading.setMaxLines(2);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
             item.addView(heading);
+            item.addView(text(captured,13,muted));
             LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);item.addView(line);
             int icon=failed?R.drawable.ic_issue:"Transcript delivered".equals(state)?R.drawable.ic_delivered:state.startsWith("Transcribed")?R.drawable.ic_text:processing!=null?R.drawable.ic_time:R.drawable.ic_recordings;
             android.widget.ImageView statusIcon=new android.widget.ImageView(this);
@@ -210,7 +212,7 @@ public class MainActivity extends Activity {
                 });
                 menu.show();
             });
-            item.setOnClickListener(v->details(r.id));item.setFocusable(true);item.setContentDescription(name+". "+state+". Open details");
+            item.setOnClickListener(v->details(r.id));item.setFocusable(true);item.setContentDescription(name+". "+captured+". "+state+". Open details");
         }
         scroll.post(()->scroll.scrollTo(0,y));}
     private void tileAction(LinearLayout line,int icon,String label,View.OnClickListener action){
