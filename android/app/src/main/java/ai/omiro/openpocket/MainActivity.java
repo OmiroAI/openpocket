@@ -156,8 +156,14 @@ public class MainActivity extends Activity {
             check.setEnabled(!busy);
             connection.addView(check);
         }
-        title(content,"Latest recording",19);
-        if(records.size()>1)records.subList(1,records.size()).clear();
+        title(content,"Recent recordings",19);
+        int end=Math.min(5,records.size());
+        if(end<records.size()){
+            DateFormat day=DateFormat.getDateInstance(DateFormat.MEDIUM);
+            String lastDay=day.format(new Date(records.get(end-1).createdAt));
+            while(end<records.size() && lastDay.equals(day.format(new Date(records.get(end).createdAt))))end++;
+            records.subList(end,records.size()).clear();
+        }
         } else {
             LinearLayout filters=new LinearLayout(this);
             filter(filters,"All",!attentionOnly && !deliveredOnly,0);
