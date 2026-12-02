@@ -32,3 +32,23 @@ For an OpenAI-compatible inference server, Qwen3-1.7B at Q4_K_M is a candidate f
 LiquidAI’s 350M extraction model is smaller (about 219 MiB at Q4_K_M) and specializes in structured extraction. In the same schedule-note test it repeatedly chose one mentioned event as the subject. A JSON schema constrained the fields but did not correct the interpretation. The 350M instruction model also changed its category when the prompt examples changed. These tests cover a small English sample. Check other languages, noisy transcripts and long recordings before choosing a default.
 
 [Extraction model card](https://huggingface.co/LiquidAI/LFM2-350M-Extract) · [350M instruction model](https://huggingface.co/LiquidAI/LFM2.5-350M) · [Qwen3-1.7B weights](https://huggingface.co/Qwen/Qwen3-1.7B) · [Quantized Qwen weights tested](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF)
+
+### Pixel 7 Pro model comparison
+
+Eight short transcripts cover personal notes, informal exchanges and working meetings, including one Czech note. Seven inputs were synthetic. The same three examples and metadata instructions were used for each model. CPU inference used four threads in llama.cpp b12919, greedy decoding and a 150-token output limit. All models used Q4_K_M weights except SmolLM2, which used the publisher’s Q8_0 file. Only transcript text was processed. These figures exclude transcription, model loading and downloading.
+
+| Model | File | Correct category visible | Valid JSON with all three fields | Median warm request |
+| --- | ---: | ---: | ---: | ---: |
+| Gemma 3 270M IT | 241 MiB | 2/8 | 6/8 | 0.5 s |
+| SmolLM2 360M Instruct | 369 MiB | 2/8 | 7/8 | 0.9 s |
+| Qwen3.5 0.8B | 508 MiB | 7/8 | 8/8 | 1.5 s |
+| Gemma 3 1B IT | 769 MiB | 8/8 | 7/8 | 1.9 s |
+| Qwen3 1.7B | 1,056 MiB | 6/8 | 8/8 | 2.3 s |
+
+Category scoring reads the emitted label even when JSON is malformed. Format scoring requires a parseable object, an allowed category, and nonempty title and description. Warm latency is the median of the last three items in each four-item group. Qwen3 1.7B’s first four measurements are from the earlier run with the same prompt and inputs.
+
+Gemma 3 1B classified the conversations most consistently. Qwen3.5 0.8B is a smaller candidate with reliable formatting in this trial. Both picked up an unrelated participant from a prompt example in one description. One Czech example is insufficient to select a multilingual default. The scores also do not establish performance on long recordings or battery drain.
+
+[Gemma 3 1B](https://huggingface.co/google/gemma-3-1b-it) · [Gemma 3 270M](https://huggingface.co/google/gemma-3-270m-it) · [Qwen3.5 0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) · [SmolLM2 360M](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct)
+
+In a second Gemma 3 1B run, requiring the three fields through llama.cpp’s JSON schema produced 8/8 parseable cards and 8/8 correct categories. The film description still borrowed a participant from an example. Structured decoding fixed the output format while leaving the factual error visible.
