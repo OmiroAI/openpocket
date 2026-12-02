@@ -17,7 +17,8 @@ public class BenchInstrumentation extends Instrumentation {
     private void check(boolean condition,String description){if(!condition)throw new AssertionError(description);}
     @Override public void onStart(){Bundle result=new Bundle();try{
         Context context=getTargetContext();
-        if("share".equals(args.getString("mode"))){share(context);result.putString("stream","PASS: audio-only restart, read-only audio URI, short and long transcript sharing");}
+        if("summary".equals(args.getString("mode"))){summary(context);result.putString("stream","PASS: completed transcript queued and summary persisted with original provider");}
+        else if("share".equals(args.getString("mode"))){share(context);result.putString("stream","PASS: audio-only restart, read-only audio URI, short and long transcript sharing");}
         else if("library-delete".equals(args.getString("mode"))){libraryDelete(context);result.putString("stream","PASS: both deletion scopes");}
         else if("standalone".equals(args.getString("mode"))){standalone(context);result.putString("stream","PASS: local transcript committed by background worker");}
         else if("providers".equals(args.getString("mode"))){providers(context);result.putString("stream","PASS: upgrade, provider defaults, spelling hints and queued job isolation");}
@@ -29,6 +30,45 @@ public class BenchInstrumentation extends Instrumentation {
         finish(-1,result);
     }catch(Throwable e){result.putString("stream","FAIL: "+e.getClass().getSimpleName()+" "+safe(e)+"\n");finish(0,result);}}
     private String safe(Throwable e){if(e instanceof AssertionError)return e.getMessage();if(e instanceof AgentApi.Failure)return e.getMessage();return "Inspect app behavior; private configuration withheld";}
+    private void summary(Context context)throws Exception{
+        check(context.getPackageName().endsWith(".standalonebench"),"Use an isolated benchmark installation");
+        String port=args.getString("fixturePort");
+        String kind=args.getString("kind",SummaryWorker.API);
+        boolean api=kind.equals(SummaryWorker.API);
+        String id=UUID.randomUUID().toString();
+        try(Store store=new Store(context)){
+            var db=store.getWritableDatabase();
+            String previous=SummaryWorker.profile(store);
+            try{
+                JSONObject config=new JSONObject().put("kind",kind).put("model","fixture-model")
+                    .put("url","http://127.0.0.1:"+port+(api?"/v1":"/summary")).put("token","synthetic-fixture-key");
+                SummaryWorker.configure(context,store,config);
+                db.execSQL("INSERT INTO processing(id,profile,transcript) VALUES(?,'fixture','Alex agreed to send the mockup by Friday.')",new Object[]{id});
+                db.execSQL("UPDATE processing SET stage='done' WHERE id=?",new Object[]{id});
+                SummaryWorker.configure(context,store,null);
+                store.scheduleProcessing();
+                long deadline=android.os.SystemClock.elapsedRealtime()+150000;
+                while(android.os.SystemClock.elapsedRealtime()<deadline){
+                    try(var c=db.rawQuery("SELECT summary,summary_error FROM processing WHERE id=?",new String[]{id})){
+                        c.moveToFirst();
+                        check(c.isNull(1),"Summary job failed");
+                        if(!c.isNull(0)){
+                            String summary=c.getString(0).toLowerCase(Locale.ROOT);
+                            check(summary.contains("alex") && summary.contains("friday"),"Owner or deadline missing");
+                            return;
+                        }
+                    }
+                    Thread.sleep(200);
+                }
+                throw new AssertionError("Summary job timed out");
+            }finally{
+                db.delete("processing","id=?",new String[]{id});
+                db.delete("summary_config",null,null);
+                if(previous!=null)db.execSQL("INSERT INTO summary_config VALUES(1,?)",new Object[]{previous});
+            }
+        }
+    }
+
     private void share(Context context) throws Exception {
         String db="share-test-"+UUID.randomUUID()+".db";
         File directory=new File(context.getFilesDir(),"recordings");

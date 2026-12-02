@@ -57,6 +57,7 @@ public final class ProcessingWorker extends Worker {
                     if(isStopped())return Result.success();
                     if(rerun){
                         db.execSQL("UPDATE processing SET transcript=rerun_draft,rerun_draft=NULL,stage='done',progress=NULL WHERE id=? AND stage='transcribe'",new Object[]{id});
+                        SummaryWorker.schedule(getApplicationContext(),store);
                         updates.postValue(id);
                         return Result.success();
                     }
@@ -64,6 +65,7 @@ public final class ProcessingWorker extends Worker {
                         config.optBoolean("reviewBeforeSend") ? "review" : "route";
                     if(stage.equals("route")) store.beginAgentDelivery(id,"transcribe");
                     else db.execSQL("UPDATE processing SET stage=? WHERE id=? AND stage='transcribe'",new Object[]{stage,id});
+                    SummaryWorker.schedule(getApplicationContext(),store);
                 }
                 if(stage.equals("route") && !isStopped()){
                     try(Cursor c=db.rawQuery("SELECT transcript,route_context FROM processing WHERE id=? AND stage='route'",new String[]{id})){
