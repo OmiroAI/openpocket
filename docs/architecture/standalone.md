@@ -1,6 +1,6 @@
 # Standalone processing
 
-The existing app already captures phone audio, downloads Pocket files, stores local recording metadata in SQLite, and protects credentials with Android Keystore. Previously the API accepted audio and a Python worker coordinated transcription and agent processing. The mobile workflow keeps the existing capture paths and moves chunk checkpoints, transcripts, provider selection and routing into the phone. The legacy audio API remains available for existing destinations.
+The existing app already captures phone audio, downloads Pocket files, stores local recording metadata in SQLite, and protects credentials with Android Keystore. Previously the API accepted audio and a Python worker coordinated transcription and agent processing. The mobile workflow keeps the existing capture paths and moves chunk checkpoints, transcripts, provider selection and routing into the phone. The backend still serves its legacy audio API to compatible clients. Android keeps legacy delivery records locally and sends new transcripts through its configured agent integration.
 
 ## Phone recording
 

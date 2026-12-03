@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import org.json.JSONObject;
 
 final class SyncEngine {
     interface Listener { void changed(String status); }
@@ -44,7 +43,6 @@ final class SyncEngine {
         if(!screenVisible)disconnect();
     }
     private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
-    private final AgentApi api=new AgentApi();
     private volatile PocketWifiClient wifi;private boolean wifiThisCycle;private long wifiRetryAfter;
     private volatile boolean yieldDownloads;private volatile long foregroundVersion;
     private volatile PocketBleClient pocket;private volatile boolean visible;private volatile String playingPath;private long lastProgress;
@@ -55,22 +53,13 @@ final class SyncEngine {
         else{foregroundVersion++;if(!transferring)disconnect();}
     }
     private void disconnect(){
-        visible=false;foregroundVersion++;api.cancel();
+        visible=false;foregroundVersion++;
         PocketWifiClient w=wifi;if(w!=null)w.close();
         PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;clearCaptureState();
     }
     void syncNow(){if(!worker.isShutdown())worker.execute(this::cycle);}
     void playing(String path){playingPath=path;}
     void retry(String id){worker.execute(()->{store.retry(id);cycle();});}
-    void destination(String name,String url,String token,Result result){api.cancel();worker.execute(()->{try{
-        urlCheck(name,url,token);String normalized=AgentApi.validUrl(url);JSONObject info=api.info(normalized,token);
-        if(info.getInt("api_version")!=1)throw new AgentApi.Failure("Unsupported service API");
-        Destination current=store.destination(settings.destinationId());
-        if(current!=null && current.name.equals(name) && current.url.equals(normalized) && current.remoteId.equals(info.getString("destination_id"))){secrets.put("upload:"+current.id,token);}
-        else{Destination d=store.saveDestination(name,normalized,info.getString("destination_id"));secrets.put("upload:"+d.id,token);settings.destinationId(d.id);store.bindUnassigned(d.id);}
-        store.event("settings","Agent destination verified");result.done(null);changed("Agent destination saved");
-    }catch(Exception e){result.done(safe(e));}});}
-    private void urlCheck(String name,String url,String token)throws Exception{if(name.isBlank()||name.length()>80||token.length()<32)throw new AgentApi.Failure("Enter an agent name and its upload token");AgentApi.validUrl(url);}
     private String recorderKey(String address)throws Exception{
         String key=secrets.get("binding:"+address);
         if(key==null&&address.equalsIgnoreCase(settings.device())){
@@ -122,8 +111,6 @@ final class SyncEngine {
             result.done(null);cycle();
         }catch(Exception e){if(pocket!=null)pocket.close();pocket=null;result.done(safe(e));}});
     }
-    void approveOriginal(String id){worker.execute(()->{store.approveOriginal(id);cycle();});}
-    void reassign(String id){worker.execute(()->{String active=settings.destinationId();if(active!=null&&store.reassign(id,active))changed("Destination assignment updated");else changed("An attempted delivery must finish at its original destination");});}
     void deleteFromPocket(Recording r){worker.execute(()->{try{if(pocket==null||!pocket.isConnected()||!settings.device().equalsIgnoreCase(r.device))throw new AgentApi.Failure("Connect to this recorder first");pocket.delete(new PocketFile(r.folder,r.file,r.durationSeconds));store.deletedFromPocket(r.id);settings.invalidateStorage();store.event("recorder","Confirmed deletion completed");changed("Deleted from Pocket");}catch(Exception e){changed("Deletion failed: "+safe(e));}});}
     void deleteLibrary(Recording r,boolean audioOnly,java.util.function.Consumer<Boolean> result){
         worker.execute(()->{
@@ -154,7 +141,7 @@ final class SyncEngine {
                 }
             }catch(Exception e){error=safe(e);}finally{
                 yieldDownloads=false;
-                String summary=(action.equals("upload")?"Upload action finished · check recording statuses":action+": "+completed+" completed")+(error==null?"":" · stopped: "+error);
+                String summary=(action+": "+completed+" completed")+(error==null?"":" · stopped: "+error);
                 store.event("bulk",summary);changed(summary);
             }
         });

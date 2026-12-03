@@ -56,8 +56,8 @@ public class MainActivity extends Activity {
     }
 
     private final Handler handler=new Handler();private MediaPlayer player;private ScanCallback scanning;
-    private Runnable afterPermission;private ProgressBar transferProgress;private TextView recorderFeedback,agentFeedback,storageUsage;private boolean agentSaving;private Runnable scanTimeout;
-    private EditText deviceInput,bindingInput,nameInput,urlInput,tokenInput;
+    private Runnable afterPermission;private ProgressBar transferProgress;private TextView recorderFeedback,storageUsage;private Runnable scanTimeout;
+    private EditText deviceInput,bindingInput;
     @Override public void onCreate(Bundle state){super.onCreate(state);
         ink=getColor(R.color.pocket_ink); muted=getColor(R.color.pocket_muted); paper=getColor(R.color.pocket_page);
         accent=getColor(R.color.pocket_accent); soft=getColor(R.color.pocket_soft); surface=getColor(R.color.pocket_surface);
@@ -480,7 +480,7 @@ public class MainActivity extends Activity {
             if(ids.isEmpty()){toast("No eligible recordings");return;}
             String action=which==2?"retry":which==5?"clean":"delete";
             String message=which==2?"Retry "+ids.size()+" failed transfers. Existing destinations are kept.":which==5?"Remove "+ids.size()+" delivered playback copies from this phone. Pocket originals and delivery history are kept.":"Permanently delete "+ids.size()+" listed originals from the selected Pocket. This cannot be undone. Newly discovered recordings are not included.\n\n"+undelivered+" have no confirmed delivery."+(undelivered>0?" You may lose recordings that have no other copy.":"");
-            if(which<3){engine.bulk(action,ids);toast(ids.size()+" transfers queued; paused destinations stay paused");return;}
+            if(which<3){engine.bulk(action,ids);toast(ids.size()+" downloads queued");return;}
             new AlertDialog.Builder(this).setTitle(which>=3&&which<=4?"Delete Pocket originals?":"Confirm bulk action").setMessage(message+"\n\nThe current transfer finishes first. Keep the app open.").setNegativeButton("Cancel",null).setPositiveButton(action.equals("delete")?"Delete "+ids.size()+" originals":"Continue",(d,w)->{engine.bulk(action,ids);toast("Action queued after the current transfer");}).show();
     }
     private void showPocketStorage(LinearLayout parent){
@@ -495,7 +495,7 @@ public class MainActivity extends Activity {
     }
     private String label(String state){return state.substring(0,1).toUpperCase(Locale.US)+state.substring(1);}
     private String formatBytes(long bytes){return bytes>=1000000000?String.format(Locale.US,"%.1f GB",bytes/1000000000.0):bytes>=1000000?String.format(Locale.US,"%.1f MB",bytes/1000000.0):String.format(Locale.US,"%.1f KB",bytes/1000.0);}
-    private String retention(Recording r){long days=Math.max(0,(r.deliveredAt+7*86400000L-System.currentTimeMillis()+86399999)/86400000L);return "Local copy · cleanup in "+days+" days";}
+
     EditText field(LinearLayout group,String name,String value,boolean secret){TextView label=text(name,13,muted);group.addView(label);EditText e=new EditText(this);e.setId(View.generateViewId());label.setLabelFor(e.getId());e.setSingleLine(true);e.setTextSize(16);e.setTextColor(ink);e.setText(value);if(secret){e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);e.setSaveEnabled(false);e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);}else e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);group.addView(e,new LinearLayout.LayoutParams(-1,dp(52)));return e;}
     private boolean hasBinding(){try{return secrets.get("binding:"+settings.device())!=null||secrets.get("pocket_binding")!=null;}catch(Exception e){return false;}}
     private void saveRecorder(String address,String key){engine.recorder(address,key,error->runOnUiThread(()->{if(error==null){toast("Pocket saved. Connecting…");if(settingsScreen)renderSettings();}else{if(recorderFeedback!=null)recorderFeedback.setText(error);toast(error);}}));}
@@ -509,7 +509,7 @@ public class MainActivity extends Activity {
         else { store.location.stop(); store.location.forget(); }
     }
     @Override protected void onResume(){super.onResume();if(settingsScreen && content!=null)renderSettings();}
-    private void renderSettings(){String draftName=nameInput==null?null:nameInput.getText().toString(),draftUrl=urlInput==null?null:urlInput.getText().toString(),draftToken=tokenInput==null?null:tokenInput.getText().toString();liveStatus=null;content.removeAllViews();
+    private void renderSettings(){liveStatus=null;content.removeAllViews();
         LinearLayout recorder=card();title(recorder,"Pocket",19);showPocketStorage(recorder);recorderFeedback=text(settings.device().isBlank()?"No recorder selected":"Recorder saved · reconnects automatically",14,muted);recorder.addView(recorderFeedback);recorder.addView(button(settings.device().isBlank()?"Find Pocket":"Change recorder",()->withPermission(this::scan)));
         LinearLayout advanced=column();advanced.setVisibility(View.GONE);deviceInput=field(advanced,"Recorder address",settings.device(),false);bindingInput=field(advanced,hasBinding()?"Binding key saved · leave blank to keep it":"Binding key","",true);advanced.addView(button("Save recorder",()->withPermission(()->saveRecorder(deviceInput.getText().toString().trim().toUpperCase(Locale.US),bindingInput.getText().toString().trim()))));Button details=button("Device details",()->{advanced.setVisibility(advanced.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);});details.setBackgroundColor(Color.TRANSPARENT);recorder.addView(details);recorder.addView(advanced);
         Switch fast=new Switch(this);fast.setText("Prefer Wi-Fi downloads");fast.setTextSize(15);fast.setTextColor(ink);fast.setMinHeight(dp(56));fast.setChecked(settings.preferWifi());fast.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent,0xff999faa}));fast.setOnCheckedChangeListener((v,on)->{settings.preferWifi(on);if(on)permission();});recorder.addView(fast);recorder.addView(text("Falls back to Bluetooth if Wi-Fi is unavailable. Some VPNs can interrupt the direct connection to Pocket.",13,muted));
