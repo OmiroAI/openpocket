@@ -2,10 +2,23 @@
 
 An authorized tester can supplement the independent offline QA run with a physical-device observation. Use a disposable test installation and synthetic fixtures. The offline QA job runs without ADB, radios or access to user accounts.
 
-For an Android candidate, build the app and its instrumentation APK from a clean checkout of the full PR head SHA. Record both APK SHA-256 digests, then install those exact files in the isolated test profile. Check the instrumentation target before starting. For candidates with the Android sharing fixture, run:
+From a clean checkout of the full PR head, initialize the SDK submodule and build the standalone bench variant and its test APK together. Run these commands from the repository root.
 
 ```sh
-adb shell am instrument -w -e mode share \
+git submodule update --init android/vendor/portal-muse
+./android/gradlew -p android -PstandaloneBench assembleDebug assembleDebugAndroidTest
+app=android/app/build/outputs/apk/debug/app-debug.apk
+tests=android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+sha256sum "$app" "$tests"
+```
+
+Set `TEST_USER` to the numeric Android user ID of the disposable test profile. Install both hashed APKs in that profile. Confirm that the listed bench runner targets `ai.omiro.openpocket.standalonebench` before running the synthetic sharing fixture.
+
+```sh
+adb install --user "${TEST_USER:?Set the disposable profile ID}" -r "$app"
+adb install --user "$TEST_USER" -r "$tests"
+adb shell pm list instrumentation ai.omiro.openpocket.standalonebench
+adb shell am instrument --user "$TEST_USER" -w -e mode share \
   ai.omiro.openpocket.standalonebench.test/ai.omiro.openpocket.BenchInstrumentation
 ```
 
