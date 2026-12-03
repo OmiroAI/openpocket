@@ -39,6 +39,7 @@ public final class ProcessingWorker extends Worker {
                 JSONObject config=new JSONObject(new SecureStore(getApplicationContext()).get("processing:"+profile));
                 Recording r=store.recording(id);
                 if(stage.equals("transcribe")){
+                    if(r==null || r.localPath==null)return Result.success();
                     synchronized(MODEL_SLOT){
                         if(isStopped())return Result.retry();
                         activeRecording=id;

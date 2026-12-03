@@ -244,7 +244,13 @@ final class Store extends SQLiteOpenHelper {
         getWritableDatabase().update("recordings",v,"id=?",new String[]{id});
     }
     synchronized void downloaded(String id,String path,long size,String hash) {
-        ContentValues v=new ContentValues();v.put("state","downloaded");v.put("local_path",path);v.put("size",size);v.put("sha256",hash);v.putNull("error");v.put("updated_at",System.currentTimeMillis());getWritableDatabase().update("recordings",v,"id=?",new String[]{id});
+        ContentValues v=new ContentValues();v.put("state","downloaded");v.put("local_path",path);v.put("size",size);v.put("sha256",hash);v.putNull("error");v.put("updated_at",System.currentTimeMillis());SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            db.execSQL("UPDATE processing SET error=NULL WHERE id=? AND stage='transcribe' AND EXISTS(SELECT 1 FROM recordings WHERE id=? AND local_path IS NULL)",new Object[]{id,id});
+            db.update("recordings",v,"id=?",new String[]{id});
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
         scheduleProcessing();
     }
     synchronized void delivered(String id,String receipt,long acceptedAt) {

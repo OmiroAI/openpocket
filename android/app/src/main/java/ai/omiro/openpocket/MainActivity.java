@@ -166,7 +166,8 @@ public class MainActivity extends Activity {
             String captured=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(new Date(r.createdAt));
             String processing=store.processingStatus(r.id);
             String state=recordingStatus(r,processing);
-            boolean failed=(r.localPath==null && r.state.equals("failed")) || (processing!=null && processing.contains("needs attention"));
+            boolean downloadFailed=r.localPath==null && r.state.equals("failed");
+            boolean failed=downloadFailed || (processing!=null && processing.contains("needs attention"));
             TextView heading=text(name,17,ink);
             heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             heading.setMaxLines(2);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -199,8 +200,8 @@ public class MainActivity extends Activity {
                     new AlertDialog.Builder(this).setTitle("Delete Pocket original?").setMessage("Permanently deletes the audio from the recorder.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(dialog,index)->engine.deleteFromPocket(r)).show();return true;
                 });
                 menu.getMenu().add("Delete from this phone…").setOnMenuItemClickListener(m->{confirmLibraryDelete(r);return true;});
-                if(failed)menu.getMenu().add(processing!=null?"Retry processing":"Retry download").setOnMenuItemClickListener(m->{
-                    if(processing!=null){store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{r.id});ProcessingWorker.queueReviewed(this,r.id);}
+                if(failed)menu.getMenu().add(downloadFailed?"Retry download":"Retry processing").setOnMenuItemClickListener(m->{
+                    if(!downloadFailed){store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{r.id});ProcessingWorker.queueReviewed(this,r.id);}
                     else engine.retry(r.id);
                     return true;
                 });
