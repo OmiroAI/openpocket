@@ -5,5 +5,6 @@
 - `architecture/`: implementation decisions and integration contracts as they are made.
 - `kodi-context.md`: concise, reviewed repository lessons for Kodi workers.
 - `security.md`: rules for local media and credentials.
+- [Real-device QA evidence](hardware-qa.md) for Android candidates.
 
 Keep durable decisions and their evidence in this directory. The Android implementation has not been specified yet.
