@@ -93,7 +93,29 @@ final class ProviderBook {
     }
 
     void routeExisting(String id,JSONObject route) throws Exception {
-        store.getWritableDatabase().execSQL("UPDATE processing SET stage='route', profile=?,route_context=(SELECT trim(title || char(10) || agent_context) FROM recordings WHERE recordings.id=processing.id) WHERE id=? AND stage='done' AND coalesce(progress,'')!='Transcript delivered'",new Object[]{snapshot(route),id});
+        SQLiteDatabase db=store.getWritableDatabase();
+        db.beginTransaction();
+        try(Cursor row=db.rawQuery("SELECT profile FROM processing WHERE id=? AND stage='done' AND coalesce(progress,'')!='Transcript delivered'",new String[]{id})){
+            if(!row.moveToFirst())return;
+            JSONObject combined=new JSONObject(route.toString());
+            JSONObject original=read(row.getString(0));
+            for(String key:List.of("local","model","gpu","whisperUrl","whisperToken","phrases")){
+                if(original.has(key))combined.put(key,original.get(key));
+            }
+            db.execSQL("UPDATE processing SET profile=? WHERE id=?",new Object[]{snapshot(combined),id});
+            store.beginAgentDelivery(id,"done");
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
+
+    boolean hasTranscriptionProfile(String id) throws Exception {
+        try(Cursor row=store.getReadableDatabase().rawQuery("SELECT profile FROM processing WHERE id=?",new String[]{id})){
+            return row.moveToFirst() && read(row.getString(0)).has("local");
+        }
+    }
+
+    void rerunWith(String id,Choice choice) throws Exception {
+        store.rerunTranscription(id,jobSnapshot(choice.config(),options()));
     }
 
     void restoreForTranscription(Recording recording) throws Exception {

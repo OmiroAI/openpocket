@@ -530,6 +530,22 @@ final class ProcessingSettings {
         });
     }
 
+    void rerun(Recording recording){
+        try{
+            if(book.hasTranscriptionProfile(recording.id)){
+                store.rerunTranscription(recording.id,null);
+                return;
+            }
+            var choices=book.choices();
+            if(choices.isEmpty()){activity.toast("Add a transcription provider in Settings first.");return;}
+            new AlertDialog.Builder(activity).setTitle("Choose transcription provider")
+                .setItems(choices.stream().map(ProviderBook.Choice::name).toArray(String[]::new),(dialog,index)->{
+                    try{book.rerunWith(recording.id,choices.get(index));}
+                    catch(Exception e){activity.toast("Unable to queue transcription");}
+                }).show();
+        }catch(Exception e){activity.toast("Unable to read transcription settings");}
+    }
+
     void addRecordingActions(PopupMenu menu,Recording recording){
         if(recording.localPath!=null && new File(recording.localPath).isFile())
             action(menu,"Share audio",()->share(recording,null));
@@ -560,7 +576,7 @@ final class ProcessingSettings {
                     }
                 }
                 if(recording.localPath!=null && ("done".equals(c.getString(2)) || "review".equals(c.getString(2))))
-                    action(menu,"Transcribe again",()->store.rerunTranscription(recording.id));
+                    action(menu,"Transcribe again",()->rerun(recording));
                 if("review".equals(c.getString(2))) action(menu,"Send to agent",()->{
                     store.beginAgentDelivery(recording.id,"review");
                     ProcessingWorker.queueReviewed(activity,recording.id);

@@ -173,6 +173,11 @@ public class BenchInstrumentation extends Instrumentation {
                 store.beginAgentDelivery(id,"review");
                 check("Planning meeting".equals(android.database.DatabaseUtils.stringForQuery(store.getReadableDatabase(),
                     "SELECT route_context FROM processing WHERE id=? AND stage='route'",new String[]{id})),"Retry lost original context");
+                store.getWritableDatabase().execSQL("UPDATE processing SET stage='done' WHERE id=?",new Object[]{id});
+                book.routeExisting(id,new JSONObject().put("agent","Generic webhook").put("agentUrl","https://new.example"));
+                check(book.hasTranscriptionProfile(id),"Sending the transcript lost its transcription provider");
+                check("Local revision".equals(android.database.DatabaseUtils.stringForQuery(store.getReadableDatabase(),
+                    "SELECT route_context FROM processing WHERE id=?",new String[]{id})),"Manual delivery changed context formatting");
                 book.remove(api.id());
                 check(legacyId.equals(android.database.DatabaseUtils.stringForQuery(store.getReadableDatabase(),
                     "SELECT profile FROM processing WHERE id='existing'",null)),"Queued job moved");

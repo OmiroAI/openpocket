@@ -67,8 +67,8 @@ final class Store extends SQLiteOpenHelper {
     private static void addRerunDraft(SQLiteDatabase db){
         db.execSQL("ALTER TABLE processing ADD COLUMN rerun_draft TEXT");
     }
-    void rerunTranscription(String id){
-        getWritableDatabase().execSQL("UPDATE processing SET stage='transcribe',rerun_draft='',chunks=0,error=NULL,progress=NULL WHERE id=? AND stage IN ('done','review') AND EXISTS(SELECT 1 FROM recordings WHERE recordings.id=processing.id AND local_path IS NOT NULL)",new Object[]{id});
+    void rerunTranscription(String id,String replacementProfile){
+        getWritableDatabase().execSQL("UPDATE processing SET stage='transcribe',profile=coalesce(?,profile),rerun_draft='',chunks=0,error=NULL,progress=NULL WHERE id=? AND (stage IN ('done','review') OR (stage='transcribe' AND error IS NOT NULL)) AND EXISTS(SELECT 1 FROM recordings WHERE recordings.id=processing.id AND local_path IS NOT NULL)",new Object[]{replacementProfile,id});
         ProcessingWorker.queueReviewed(app,id);
     }
     private static void addLibraryFields(SQLiteDatabase db){

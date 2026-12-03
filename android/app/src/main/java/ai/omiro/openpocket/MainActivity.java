@@ -201,6 +201,14 @@ public class MainActivity extends Activity {
                 });
                 menu.getMenu().add("Delete from this phone…").setOnMenuItemClickListener(m->{confirmLibraryDelete(r);return true;});
                 if(failed)menu.getMenu().add(downloadFailed?"Retry download":"Retry processing").setOnMenuItemClickListener(m->{
+                    if(!downloadFailed && "Transcription needs attention".equals(processing)){
+                        try{
+                            if(!new ProviderBook(this,store).hasTranscriptionProfile(r.id)){
+                                new ProcessingSettings(this,store).rerun(r);
+                                return true;
+                            }
+                        }catch(Exception e){toast("Unable to read transcription settings");return true;}
+                    }
                     if(!downloadFailed){store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{r.id});ProcessingWorker.queueReviewed(this,r.id);}
                     else engine.retry(r.id);
                     return true;
