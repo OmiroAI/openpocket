@@ -152,7 +152,7 @@ public class BenchInstrumentation extends Instrumentation {
                 check(!store.removeDeliveredCopy(r.id,root,null,Long.MAX_VALUE) && audio.exists(),"Undelivered audio removed");
             }
             store.getWritableDatabase().execSQL("UPDATE processing SET progress='Transcript delivered' WHERE id=?",new Object[]{r.id});
-            long delivery=store.confirmedDeliveryAt(r.id);
+            long delivery=store.recording(r.id).deliveredAt;
             check(delivery>0 && !store.removeDeliveredCopy(r.id,root,null,delivery-1),"Cleanup before retention expired");
             check(!store.removeDeliveredCopy(r.id,root,audio.getPath(),delivery),"Playing audio removed");
             check(store.removeDeliveredCopy(r.id,root,null,delivery) && !audio.exists(),"Delivered cleanup failed");
@@ -328,8 +328,17 @@ public class BenchInstrumentation extends Instrumentation {
             check(!store.reassign(id,a.id),"Uncertain delivery redirected");
             store.state(id,"failed",null,0,"Network unavailable");store.retry(id);
             check(store.recording(id).localPath.equals("/private/synthetic"),"Retry lost local audio");
+            store.getWritableDatabase().execSQL("INSERT INTO processing(id,profile,stage) VALUES(?,'fixture','done')",new Object[]{id});
+            check(!store.recording(id).delivered(),"Local transcription counted as delivery");
+            store.getWritableDatabase().execSQL("UPDATE processing SET progress='Transcript delivered' WHERE id=?",new Object[]{id});
+            store.getWritableDatabase().execSQL("UPDATE recordings SET local_path=NULL WHERE id=?",new Object[]{id});
+            r=store.recordings().get(0);
+            check(r.delivered() && RecordingPresentation.downloaded(r),"Cleaned transcript delivery missing from Library or progress");
+            check(RecordingPresentation.pocketDeletion(r,r.device,true),"Confirmed Pocket recording excluded from bulk deletion");
+            check(!RecordingPresentation.pocketDeletion(r,"other",true),"Bulk deletion included another recorder");
+            store.getWritableDatabase().execSQL("DELETE FROM processing WHERE id=?",new Object[]{id});
             store.delivered(id,"receipt",100);r=store.recording(id);
-            check(r.state.equals("delivered")&&store.confirmedDeliveryAt(id)==100&&r.deliveredAt==100,"Cleanup lost durable delivery");
+            check(r.state.equals("delivered")&&r.delivered()&&r.deliveredAt==100,"Cleanup lost durable delivery");
         }
         try(Store reopened=new Store(context,dbName)){check(reopened.recording(id).state.equals("delivered"),"State did not survive reopening");}
         SecureStore secrets=new SecureStore(context);String name="bench-"+UUID.randomUUID();secrets.put(name,"synthetic-test-secret");check("synthetic-test-secret".equals(secrets.get(name)),"Keystore round trip failed");String prefs=new String(Files.readAllBytes(new File(context.getApplicationInfo().dataDir,"shared_prefs/protected.xml").toPath()),StandardCharsets.UTF_8);check(!prefs.contains("synthetic-test-secret"),"Secret stored in plaintext");secrets.remove(name);

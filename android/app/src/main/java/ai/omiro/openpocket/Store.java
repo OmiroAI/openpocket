@@ -56,9 +56,15 @@ final class Store extends SQLiteOpenHelper {
         db.execSQL("UPDATE processing SET transcript_sent_at=? WHERE stage='done' AND progress='Transcript delivered'",new Object[]{System.currentTimeMillis()});
         db.execSQL("CREATE TRIGGER transcript_sent AFTER UPDATE OF progress ON processing WHEN NEW.stage='done' AND NEW.progress='Transcript delivered' BEGIN UPDATE processing SET transcript_sent_at=strftime('%s','now')*1000 WHERE id=NEW.id; END");
     }
+    private static final String RECORDING_ROWS =
+        "SELECT r.*, CASE WHEN p.stage='transcribe' THEN 0 " +
+        "WHEN r.state='delivered' AND r.receipt IS NOT NULL THEN r.delivered_at " +
+        "WHEN p.stage='done' AND p.progress='Transcript delivered' THEN coalesce(p.transcript_sent_at,0) " +
+        "ELSE 0 END AS confirmed_at FROM recordings r LEFT JOIN processing p ON p.id=r.id";
+
     List<Recording> recentRecordings(long now){
         ArrayList<Recording> rows=new ArrayList<>();
-        String query="SELECT r.* FROM recordings r LEFT JOIN processing p ON r.id=p.id WHERE r.created_at>? AND NOT (coalesce(p.stage,'')='done' AND coalesce(p.progress,'')='Transcript delivered' AND coalesce(p.transcript_sent_at,0)<=?) ORDER BY r.created_at DESC";
+        String query="SELECT * FROM ("+RECORDING_ROWS+") WHERE created_at>? AND (confirmed_at=0 OR confirmed_at>?) ORDER BY created_at DESC";
         try(Cursor c=getReadableDatabase().rawQuery(query,new String[]{Long.toString(now-86400000L),Long.toString(now-3600000L)})){
             while(c.moveToNext())rows.add(from(c));
         }
@@ -226,14 +232,14 @@ final class Store extends SQLiteOpenHelper {
         getWritableDatabase().update("recordings",v,"destination_id IS NULL AND id NOT IN (SELECT id FROM processing)",null);
     }
     synchronized Recording recording(String id) {
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT * FROM recordings WHERE id=?",new String[]{id})) { return c.moveToFirst()?from(c):null; }
+        try(Cursor c=getReadableDatabase().rawQuery(RECORDING_ROWS+" WHERE r.id=?",new String[]{id})) { return c.moveToFirst()?from(c):null; }
     }
     synchronized List<Recording> recordings() {
-        ArrayList<Recording> rows=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery("SELECT * FROM recordings ORDER BY created_at DESC",null)){while(c.moveToNext())rows.add(from(c));}return rows;
+        ArrayList<Recording> rows=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery(RECORDING_ROWS+" ORDER BY r.created_at DESC",null)){while(c.moveToNext())rows.add(from(c));}return rows;
     }
     private String str(Cursor c,String k){return c.getString(c.getColumnIndexOrThrow(k));}
     private long num(Cursor c,String k){return c.getLong(c.getColumnIndexOrThrow(k));}
-    private Recording from(Cursor c){Recording row = new Recording(str(c,"id"),str(c,"device"),str(c,"folder"),str(c,"file"),str(c,"state"),str(c,"local_path"),str(c,"destination_id"),str(c,"error"),num(c,"created_at"),num(c,"duration_seconds"),num(c,"size"),num(c,"delivered_at"),str(c,"created_iso"),str(c,"sha256"),num(c,"approved")==1,num(c,"attempted")==1,num(c,"on_pocket")==1);row.location=str(c,"location");row.title=str(c,"title");
+    private Recording from(Cursor c){Recording row = new Recording(str(c,"id"),str(c,"device"),str(c,"folder"),str(c,"file"),str(c,"state"),str(c,"local_path"),str(c,"destination_id"),str(c,"error"),num(c,"created_at"),num(c,"duration_seconds"),num(c,"size"),num(c,"confirmed_at"),str(c,"created_iso"),str(c,"sha256"),num(c,"approved")==1,num(c,"attempted")==1,num(c,"on_pocket")==1);row.location=str(c,"location");row.title=str(c,"title");
         String suggested=str(c,"generated_title");
         if(row.title.isBlank() && suggested!=null)row.title=suggested;
         row.category=str(c,"category");
@@ -256,23 +262,12 @@ final class Store extends SQLiteOpenHelper {
     synchronized void delivered(String id,String receipt,long acceptedAt) {
         ContentValues v=new ContentValues();v.put("state","delivered");v.put("receipt",receipt);v.put("delivered_at",acceptedAt);v.putNull("error");getWritableDatabase().update("recordings",v,"id=?",new String[]{id});
     }
-    long confirmedDeliveryAt(String id){
-        String sql = "SELECT CASE WHEN p.stage='transcribe' THEN 0 " +
-            "WHEN r.state='delivered' AND r.receipt IS NOT NULL THEN r.delivered_at " +
-            "WHEN p.stage='done' AND p.progress='Transcript delivered' THEN coalesce(p.transcript_sent_at,0) " +
-            "ELSE 0 END FROM recordings r LEFT JOIN processing p ON p.id=r.id WHERE r.id=?";
-        try(Cursor c=getReadableDatabase().rawQuery(sql,new String[]{id})){
-            return c.moveToFirst()?c.getLong(0):0;
-        }
-    }
-
     boolean removeDeliveredCopy(String id,java.io.File directory,String playingPath,long cutoff){
         SQLiteDatabase db=getWritableDatabase();
         db.beginTransaction();
         try{
-            long delivered=confirmedDeliveryAt(id);
-            if(delivered<=0 || delivered>cutoff)return false;
             Recording r=recording(id);
+            if(r==null || !r.delivered() || r.deliveredAt>cutoff)return false;
             if(r.localPath==null || r.localPath.equals(playingPath))return false;
             String name=r.device.equals("phone")?new java.io.File(r.file).getName():Protocol.remoteStem(r.device,r.file)+".mp3";
             java.io.File audio=new java.io.File(directory,name);

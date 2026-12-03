@@ -5,6 +5,8 @@ final class Recording {
     final long createdAt, durationSeconds, size, deliveredAt;
     String location, category, title="";
     final boolean approved, attempted, onPocket;
+    boolean delivered(){return deliveredAt>0;}
+
     Recording(String id,String device,String folder,String file,String state,String localPath,
               String destinationId,String error,long createdAt,long durationSeconds,long size,long deliveredAt,
               String createdIso,String sha256,boolean approved,boolean attempted,boolean onPocket) {

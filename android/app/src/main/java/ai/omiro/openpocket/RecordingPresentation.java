@@ -22,9 +22,9 @@ final class RecordingPresentation {
         return "downloaded".equals(r.state)&&r.localPath!=null&&r.destinationId!=null&&r.approved;
     }
     static boolean pocketDeletion(Recording r,String device,boolean deliveredOnly) {
-        return r.onPocket&&r.device.equalsIgnoreCase(device)&&(!deliveredOnly||"delivered".equals(r.state));
+        return r.onPocket&&r.device.equalsIgnoreCase(device)&&(!deliveredOnly||r.delivered());
     }
-    static boolean downloaded(Recording r) {return r.localPath!=null||"delivered".equals(r.state);}
+    static boolean downloaded(Recording r) {return r.localPath!=null||r.delivered();}
     static int color(Recording r) {
         if(!r.approved&&!"delivered".equals(r.state))return R.color.pocket_warning;
         switch(r.state){case "failed":return R.color.pocket_error;case "delivered":return R.color.pocket_delivered;
