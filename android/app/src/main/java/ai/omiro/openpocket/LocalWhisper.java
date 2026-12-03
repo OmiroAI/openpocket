@@ -6,7 +6,7 @@ import android.content.Context;
 import java.nio.charset.StandardCharsets;
 
 final class LocalWhisper implements Transcriber {
-    static synchronized File model(Context context,String name,java.util.function.IntConsumer progress) throws Exception {
+    static File model(Context context,String name,java.util.function.IntConsumer progress) throws Exception {
         WhisperModels.Variant variant = WhisperModels.load(context).require(name);
         return ModelFile.verified(context,variant.id,variant.url,variant.bytes,variant.sha256,progress);
     }

@@ -76,34 +76,49 @@ public class BenchInstrumentation extends Instrumentation {
     }
 
     private void modelConcurrency(Context context) throws Exception {
-        var source=File.createTempFile("model-fixture", ".dat",context.getCacheDir());
-        String cached="bench-"+UUID.randomUUID(), downloading="bench-"+UUID.randomUUID();
-        var executor=java.util.concurrent.Executors.newFixedThreadPool(2);
+        File directory=Files.createTempDirectory(context.getCacheDir().toPath(),"model-test").toFile();
+        Context fixture=new android.content.ContextWrapper(context){
+            @Override public File getFilesDir(){return directory;}
+            @Override public android.content.res.AssetManager getAssets(){return BenchInstrumentation.this.getContext().getAssets();}
+        };
+        String cached="bench-whisper-a", downloading="bench-whisper-b";
+        var executor=java.util.concurrent.Executors.newFixedThreadPool(3);
         var started=new java.util.concurrent.CountDownLatch(1);
         var release=new java.util.concurrent.CountDownLatch(1);
-        try{
-            Files.write(source.toPath(),new byte[]{1,2,3});
-            var url=source.toURI().toURL();
-            var hash=AgentApi.digest(source);
-            ModelFile.verified(context,cached,url,3,hash,p->{});
-            var first=executor.submit(()->ModelFile.verified(context,downloading,url,3,hash,p->{
-                started.countDown();
-                try{release.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}
-            }));
-            check(started.await(5,java.util.concurrent.TimeUnit.SECONDS),"Download did not start");
-            var second=executor.submit(()->ModelFile.verified(context,cached,url,3,hash,p->{}));
-            check(second.get(5,java.util.concurrent.TimeUnit.SECONDS).length()==3,"Cached model unavailable");
+        byte[] weights={1,2,3};
+        try(var server=new java.net.ServerSocket(39047,1,java.net.InetAddress.getByName("127.0.0.1"))){
+            Files.write(new File(directory,cached+".bin").toPath(),weights);
+            var serverTask=executor.submit(()->{
+                try(var client=server.accept()){
+                    client.setSoTimeout(5000);
+                    var reader=new BufferedReader(new InputStreamReader(client.getInputStream(),StandardCharsets.US_ASCII));
+                    check(reader.readLine().startsWith("GET /ggml-"+downloading+".bin "),"Unexpected fixture request");
+                    for(String header; (header=reader.readLine())!=null && !header.isEmpty();){}
+                    var out=client.getOutputStream();
+                    out.write("HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                    out.flush();
+                    started.countDown();
+                    release.await();
+                    out.write(weights);
+                }
+                return true;
+            });
+            var first=executor.submit(()->LocalWhisper.model(fixture,downloading,p->{}));
+            check(started.await(5,java.util.concurrent.TimeUnit.SECONDS),"Whisper download did not start");
+            var second=executor.submit(()->LocalWhisper.model(fixture,cached,p->{}));
+            check(second.get(5,java.util.concurrent.TimeUnit.SECONDS).length()==3,"Cached Whisper variant blocked");
             release.countDown();
             first.get(5,java.util.concurrent.TimeUnit.SECONDS);
+            serverTask.get(5,java.util.concurrent.TimeUnit.SECONDS);
         }finally{
             release.countDown();
             executor.shutdownNow();
             executor.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS);
             for(String id:List.of(cached,downloading)){
-                new File(context.getFilesDir(),id+".bin").delete();
+                new File(directory,id+".bin").delete();
                 context.getSharedPreferences("verified_models",Context.MODE_PRIVATE).edit().remove(id).apply();
             }
-            source.delete();
+            directory.delete();
         }
     }
 

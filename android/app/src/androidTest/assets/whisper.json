@@ -1,0 +1,19 @@
+{
+  "baseUrl": "http://127.0.0.1:39047/",
+  "runtime": "fixture",
+  "default": "bench-whisper-a",
+  "variants": [
+    {
+      "id": "bench-whisper-a",
+      "label": "bench-whisper-a",
+      "bytes": 3,
+      "sha256": "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81"
+    },
+    {
+      "id": "bench-whisper-b",
+      "label": "bench-whisper-b",
+      "bytes": 3,
+      "sha256": "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81"
+    }
+  ]
+}
