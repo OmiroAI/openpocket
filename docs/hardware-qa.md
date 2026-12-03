@@ -12,12 +12,13 @@ tests=android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 sha256sum "$app" "$tests"
 ```
 
-Set `TEST_USER` to the numeric Android user ID of the disposable test profile. Install both hashed APKs in that profile. Confirm that the listed bench runner targets `ai.omiro.openpocket.standalonebench` before running the synthetic sharing fixture.
+Set `TEST_USER` to the numeric Android user ID of the disposable test profile. Install both hashed APKs in that profile. Confirm that each package lookup prints an APK path for that profile, then run the synthetic sharing fixture with its bench runner.
 
 ```sh
 adb install --user "${TEST_USER:?Set the disposable profile ID}" -r "$app"
 adb install --user "$TEST_USER" -r "$tests"
-adb shell pm list instrumentation ai.omiro.openpocket.standalonebench
+adb shell pm path --user "$TEST_USER" ai.omiro.openpocket.standalonebench
+adb shell pm path --user "$TEST_USER" ai.omiro.openpocket.standalonebench.test
 adb shell am instrument --user "$TEST_USER" -w -e mode share \
   ai.omiro.openpocket.standalonebench.test/ai.omiro.openpocket.BenchInstrumentation
 ```
