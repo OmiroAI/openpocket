@@ -18,6 +18,7 @@ public class BenchInstrumentation extends Instrumentation {
     @Override public void onStart(){Bundle result=new Bundle();try{
         Context context=getTargetContext();
         if("summary".equals(args.getString("mode"))){summary(context);result.putString("stream","PASS: completed transcript queued and summary persisted with original provider");}
+        else if("models".equals(args.getString("mode"))){modelConcurrency(context);result.putString("stream","PASS: independent model verification during a blocked download");}
         else if("share".equals(args.getString("mode"))){share(context);result.putString("stream","PASS: audio-only restart, read-only audio URI, short and long transcript sharing");}
         else if("library-delete".equals(args.getString("mode"))){libraryDelete(context);result.putString("stream","PASS: both deletion scopes");}
         else if("standalone".equals(args.getString("mode"))){standalone(context);result.putString("stream","PASS: local transcript committed by background worker");}
@@ -71,6 +72,38 @@ public class BenchInstrumentation extends Instrumentation {
                 db.delete("summary_config",null,null);
                 if(previous!=null)db.execSQL("INSERT INTO summary_config VALUES(1,?)",new Object[]{previous});
             }
+        }
+    }
+
+    private void modelConcurrency(Context context) throws Exception {
+        var source=File.createTempFile("model-fixture", ".dat",context.getCacheDir());
+        String cached="bench-"+UUID.randomUUID(), downloading="bench-"+UUID.randomUUID();
+        var executor=java.util.concurrent.Executors.newFixedThreadPool(2);
+        var started=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        try{
+            Files.write(source.toPath(),new byte[]{1,2,3});
+            var url=source.toURI().toURL();
+            var hash=AgentApi.digest(source);
+            ModelFile.verified(context,cached,url,3,hash,p->{});
+            var first=executor.submit(()->ModelFile.verified(context,downloading,url,3,hash,p->{
+                started.countDown();
+                try{release.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}
+            }));
+            check(started.await(5,java.util.concurrent.TimeUnit.SECONDS),"Download did not start");
+            var second=executor.submit(()->ModelFile.verified(context,cached,url,3,hash,p->{}));
+            check(second.get(5,java.util.concurrent.TimeUnit.SECONDS).length()==3,"Cached model unavailable");
+            release.countDown();
+            first.get(5,java.util.concurrent.TimeUnit.SECONDS);
+        }finally{
+            release.countDown();
+            executor.shutdownNow();
+            executor.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS);
+            for(String id:List.of(cached,downloading)){
+                new File(context.getFilesDir(),id+".bin").delete();
+                context.getSharedPreferences("verified_models",Context.MODE_PRIVATE).edit().remove(id).apply();
+            }
+            source.delete();
         }
     }
 
@@ -166,6 +199,12 @@ public class BenchInstrumentation extends Instrumentation {
                 check(snapshot.getBoolean("reviewBeforeSend") && "List actions".equals(snapshot.getString("agentInstructions")),"Missing delivery preferences");
                 store.discover("fixture",new PocketFile("2000-01-01","20000101000000",10),null);
                 String id=store.recordings().get(0).id;
+                store.state(id,"failed",null,0,"Network unavailable");
+                store.getWritableDatabase().execSQL("UPDATE processing SET error='Transcription needs attention' WHERE id=?",new Object[]{id});
+                store.retry(id);
+                check("pending".equals(store.recording(id).state),"Pocket download did not requeue");
+                store.downloaded(id,"/synthetic/test-only",3,"fixture");
+                check("Queued for transcription".equals(store.processingStatus(id)),"Download retained an obsolete transcription failure");
                 store.saveRecordingContext(id,"Planning meeting");
                 store.getWritableDatabase().execSQL("UPDATE processing SET stage='review' WHERE id=?",new Object[]{id});
                 store.beginAgentDelivery(id,"review");
@@ -178,6 +217,9 @@ public class BenchInstrumentation extends Instrumentation {
                 check(book.hasTranscriptionProfile(id),"Sending the transcript lost its transcription provider");
                 check("Local revision".equals(android.database.DatabaseUtils.stringForQuery(store.getReadableDatabase(),
                     "SELECT route_context FROM processing WHERE id=?",new String[]{id})),"Manual delivery changed context formatting");
+                store.getWritableDatabase().execSQL("UPDATE processing SET stage='done' WHERE id=?",new Object[]{id});
+                store.rerunTranscription(id,null);
+                check(store.processingNeedsAudio(id) && book.hasTranscriptionProfile(id),"Manual send broke retranscription");
                 book.remove(api.id());
                 check(legacyId.equals(android.database.DatabaseUtils.stringForQuery(store.getReadableDatabase(),
                     "SELECT profile FROM processing WHERE id='existing'",null)),"Queued job moved");
