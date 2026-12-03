@@ -6,7 +6,15 @@ import java.net.URL;
 import java.util.function.IntConsumer;
 
 final class ModelFile {
-    static synchronized File verified(Context context,String id,URL url,long bytes,String hash,IntConsumer progress)throws Exception{
+    private static final java.util.concurrent.ConcurrentMap<String,Object> locks = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static File verified(Context context,String id,URL url,long bytes,String hash,IntConsumer progress)throws Exception{
+        synchronized(locks.computeIfAbsent(id, key -> new Object())){
+            return verifyOrDownload(context,id,url,bytes,hash,progress);
+        }
+    }
+
+    private static File verifyOrDownload(Context context,String id,URL url,long bytes,String hash,IntConsumer progress)throws Exception{
         File directory = context.getFilesDir();
         File model = new File(directory, id + ".bin");
         var verified = context.getSharedPreferences("verified_models", Context.MODE_PRIVATE);
