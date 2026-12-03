@@ -114,6 +114,17 @@ public class BenchInstrumentation extends Instrumentation {
             Recording r=store.recordings().get(0);
             store.editRecording(r.id,"Test title","Test context");
             store.getWritableDatabase().execSQL("INSERT INTO processing(id,profile,transcript) VALUES(?,'fixture','partial text')",new Object[]{r.id});
+            for(String stage : List.of("review","route","manual_send","done")){
+                store.getWritableDatabase().execSQL("UPDATE processing SET stage=?, progress=NULL WHERE id=?",new Object[]{stage,r.id});
+                check(!store.removeDeliveredCopy(r.id,root,null,Long.MAX_VALUE) && audio.exists(),"Undelivered audio removed");
+            }
+            store.getWritableDatabase().execSQL("UPDATE processing SET progress='Transcript delivered' WHERE id=?",new Object[]{r.id});
+            long delivery=store.confirmedDeliveryAt(r.id);
+            check(delivery>0 && !store.removeDeliveredCopy(r.id,root,null,delivery-1),"Cleanup before retention expired");
+            check(!store.removeDeliveredCopy(r.id,root,audio.getPath(),delivery),"Playing audio removed");
+            check(store.removeDeliveredCopy(r.id,root,null,delivery) && !audio.exists(),"Delivered cleanup failed");
+            Files.write(audio.toPath(),new byte[]{1,2,3});
+            store.downloaded(r.id,audio.getPath(),3,"fixture");
             check(store.deleteFromLibrary(r,root,true),"audio-only delete failed");
             check(!audio.exists() && store.recording(r.id).localPath==null,"audio still present");
             check(store.title(r.id).equals("Test title") && store.recordingContext(r.id).equals("Test context"),"metadata missing");
@@ -270,8 +281,8 @@ public class BenchInstrumentation extends Instrumentation {
             check(!store.reassign(id,a.id),"Uncertain delivery redirected");
             store.state(id,"failed",null,0,"Network unavailable");store.retry(id);
             check(store.recording(id).localPath.equals("/private/synthetic"),"Retry lost local audio");
-            store.delivered(id,"receipt",100);store.clearLocal(id);r=store.recording(id);
-            check(r.state.equals("delivered")&&r.localPath==null&&r.deliveredAt==100,"Cleanup lost durable delivery");
+            store.delivered(id,"receipt",100);r=store.recording(id);
+            check(r.state.equals("delivered")&&store.confirmedDeliveryAt(id)==100&&r.deliveredAt==100,"Cleanup lost durable delivery");
         }
         try(Store reopened=new Store(context,dbName)){check(reopened.recording(id).state.equals("delivered"),"State did not survive reopening");}
         SecureStore secrets=new SecureStore(context);String name="bench-"+UUID.randomUUID();secrets.put(name,"synthetic-test-secret");check("synthetic-test-secret".equals(secrets.get(name)),"Keystore round trip failed");String prefs=new String(Files.readAllBytes(new File(context.getApplicationInfo().dataDir,"shared_prefs/protected.xml").toPath()),StandardCharsets.UTF_8);check(!prefs.contains("synthetic-test-secret"),"Secret stored in plaintext");secrets.remove(name);

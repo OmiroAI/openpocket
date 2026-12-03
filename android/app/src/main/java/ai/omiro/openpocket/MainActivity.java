@@ -465,7 +465,7 @@ public class MainActivity extends Activity {
             if(which==0){withPermission(engine::syncNow);toast("New recordings will download automatically");return;}
             List<String> ids=new ArrayList<>();int undelivered=0;
             for(Recording r:store.recordings()){
-                boolean selected=which==2?(r.localPath==null && r.state.equals("failed")):which==5?r.state.equals("delivered")&&r.localPath!=null:RecordingPresentation.pocketDeletion(r,settings.device(),which==3);
+                boolean selected=which==2?(r.localPath==null && r.state.equals("failed")):which==5?r.localPath!=null&&store.confirmedDeliveryAt(r.id)>0:RecordingPresentation.pocketDeletion(r,settings.device(),which==3);
                 if(selected){ids.add(r.id);if(!r.state.equals("delivered"))undelivered++;}
             }
             if(ids.isEmpty()){toast("No eligible recordings");return;}
@@ -523,7 +523,7 @@ public class MainActivity extends Activity {
     private void updateStorage(){if(storageUsage==null)return;long used=0;for(Recording r:store.recordings())if(r.localPath!=null)used+=new File(r.localPath).length();storageUsage.setText(formatBytes(used)+" on this phone");}
     private String recordingStatus(Recording r,String processing){
         if("audio_removed".equals(r.state))return processing==null?"Audio removed":processing;
-        if(processing!=null && (r.localPath!=null || store.canRemoveAudio(r.id)))return processing;
+        if(processing!=null && (r.localPath!=null || store.confirmedDeliveryAt(r.id)>0))return processing;
         if(r.localPath!=null)return "Saved on phone";
         if(r.state.equals("delivered"))return "Local audio removed";
         return r.state.equals("failed")?"Download failed · Pocket → phone":label(r.state);

@@ -134,7 +134,7 @@ final class SyncEngine {
             result.accept(store.deleteFromLibrary(r,new File(context.getFilesDir(),"recordings"),audioOnly));
         });
     }
-    void cleanOne(Recording r){worker.execute(()->{if(("delivered".equals(r.state)||store.canRemoveAudio(r.id))&&removeLocal(r))changed("Delivered local copy removed");});}
+    void cleanOne(Recording r){worker.execute(()->{if(removeLocal(r,Long.MAX_VALUE))changed("Delivered local copy removed");});}
     void bulk(String action,List<String> ids){
         long requestedVersion=foregroundVersion;yieldDownloads=true;
         worker.execute(()->{int completed=0;String error=null;
@@ -144,7 +144,7 @@ final class SyncEngine {
                     if(!screenVisible||foregroundVersion!=requestedVersion)throw new AgentApi.Failure("Action stopped because the app closed");
                     Recording r=store.recording(id);if(r==null)continue;
                     if(action.equals("retry")){if(r.state.equals("failed")){store.retry(id);completed++;}}
-                    else if(action.equals("clean")){if(r.state.equals("delivered")&&removeLocal(r))completed++;}
+                    else if(action.equals("clean")){if(removeLocal(r,Long.MAX_VALUE))completed++;}
                     else if(action.equals("delete")){
                         if(!r.onPocket)continue;
                         if(pocket==null||!pocket.isConnected()||!settings.device().equalsIgnoreCase(r.device))throw new AgentApi.Failure("Connect to this recorder first");
@@ -264,7 +264,11 @@ final class SyncEngine {
     private void progress(String stage,long done,long total){long now=System.currentTimeMillis();if(now-lastProgress>300||done==total){lastProgress=now;changed(stage+" · "+(done*100/Math.max(1,total))+"%");}}
     private void fail(Recording r,String error){store.state(r.id,"failed",null,0,error);if(visible){String stage=r.localPath==null?"Download":"Upload";store.event(stage.toLowerCase(java.util.Locale.US),stage+": "+error);changed(stage+": "+error);}}
     static String safe(Exception e){if(e instanceof AgentApi.Failure)return ((AgentApi.Failure)e).safe;if(e instanceof SecurityException)return "Bluetooth permission is required";if(e instanceof javax.net.ssl.SSLException)return "Server certificate could not be verified";if(e instanceof java.net.SocketException||e instanceof java.net.UnknownHostException||e instanceof java.net.SocketTimeoutException)return "Network unavailable";if(e instanceof InterruptedException||e instanceof IOException)return "Transfer interrupted";if(e instanceof IllegalStateException){String m=e.getMessage();if(m!=null&&m.length()<100)return m;}return "Operation failed; check configuration and retry";}
-    private void cleanup(){long before=System.currentTimeMillis()-TimeUnit.DAYS.toMillis(7);for(Recording r:store.recordings())if("delivered".equals(r.state)&&r.deliveredAt>0&&r.deliveredAt<=before)removeLocal(r);}
-    private boolean removeLocal(Recording r){if(store.processingNeedsAudio(r.id)||r.localPath==null||r.localPath.equals(playingPath))return false;File expected=new File(new File(context.getFilesDir(),"recordings"),r.device.equals("phone")?new File(r.file).getName():Protocol.remoteStem(r.device,r.file)+".mp3");if(!expected.getAbsolutePath().equals(r.localPath))return false;if(expected.exists()&&!expected.delete())return false;store.clearLocal(r.id);store.event("storage","Delivered local copy removed");return true;}
+    private void cleanup(){long before=System.currentTimeMillis()-TimeUnit.DAYS.toMillis(7);for(Recording r:store.recordings())if(r.localPath!=null)removeLocal(r,before);}
+    private boolean removeLocal(Recording r,long cutoff){
+        if(!store.removeDeliveredCopy(r.id,new File(context.getFilesDir(),"recordings"),playingPath,cutoff))return false;
+        store.event("storage","Delivered local copy removed");
+        return true;
+    }
     private void changed(String status){Listener target=listener;if(target!=null)target.changed(status);if(transferring)transferStatus.postValue(status);}
 }

@@ -250,11 +250,32 @@ final class Store extends SQLiteOpenHelper {
     synchronized void delivered(String id,String receipt,long acceptedAt) {
         ContentValues v=new ContentValues();v.put("state","delivered");v.put("receipt",receipt);v.put("delivered_at",acceptedAt);v.putNull("error");getWritableDatabase().update("recordings",v,"id=?",new String[]{id});
     }
-    synchronized boolean canRemoveAudio(String id){
-        return android.database.DatabaseUtils.longForQuery(getReadableDatabase(),
-            "SELECT count(*) FROM processing WHERE id=? AND stage IN ('review','route','done')",new String[]{id})>0;
+    long confirmedDeliveryAt(String id){
+        String sql = "SELECT CASE WHEN p.stage='transcribe' THEN 0 " +
+            "WHEN r.state='delivered' AND r.receipt IS NOT NULL THEN r.delivered_at " +
+            "WHEN p.stage='done' AND p.progress='Transcript delivered' THEN coalesce(p.transcript_sent_at,0) " +
+            "ELSE 0 END FROM recordings r LEFT JOIN processing p ON p.id=r.id WHERE r.id=?";
+        try(Cursor c=getReadableDatabase().rawQuery(sql,new String[]{id})){
+            return c.moveToFirst()?c.getLong(0):0;
+        }
     }
-    synchronized void clearLocal(String id){ContentValues v=new ContentValues();v.putNull("local_path");getWritableDatabase().update("recordings",v,"id=? AND (state='delivered' OR EXISTS(SELECT 1 FROM processing p WHERE p.id=recordings.id AND p.stage IN ('review','route','done')))",new String[]{id});}
+
+    boolean removeDeliveredCopy(String id,java.io.File directory,String playingPath,long cutoff){
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            long delivered=confirmedDeliveryAt(id);
+            if(delivered<=0 || delivered>cutoff)return false;
+            Recording r=recording(id);
+            if(r.localPath==null || r.localPath.equals(playingPath))return false;
+            String name=r.device.equals("phone")?new java.io.File(r.file).getName():Protocol.remoteStem(r.device,r.file)+".mp3";
+            java.io.File audio=new java.io.File(directory,name);
+            if(!audio.getAbsolutePath().equals(r.localPath) || audio.exists()&&!audio.delete())return false;
+            db.execSQL("UPDATE recordings SET local_path=NULL WHERE id=?",new Object[]{id});
+            db.setTransactionSuccessful();
+            return true;
+        }finally{db.endTransaction();}
+    }
     synchronized void deletedFromPocket(String id){ContentValues v=new ContentValues();v.put("on_pocket",0);getWritableDatabase().update("recordings",v,"id=?",new String[]{id});}
     synchronized void retry(String id){getWritableDatabase().execSQL("UPDATE recordings SET state=CASE WHEN local_path IS NULL THEN 'pending' ELSE 'downloaded' END,error=NULL WHERE id=? AND state='failed'",new Object[]{id});}
     synchronized void approveOriginal(String id){ContentValues v=new ContentValues();v.put("approved",1);getWritableDatabase().update("recordings",v,"id=?",new String[]{id});}
