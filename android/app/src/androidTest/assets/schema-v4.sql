@@ -1,0 +1,6 @@
+CREATE TABLE destinations(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,remote_id TEXT NOT NULL)
+CREATE TABLE recordings(id TEXT PRIMARY KEY,device TEXT NOT NULL,folder TEXT NOT NULL,file TEXT NOT NULL,state TEXT NOT NULL,local_path TEXT,destination_id TEXT,error TEXT,created_at INTEGER NOT NULL,duration_seconds INTEGER NOT NULL,size INTEGER NOT NULL DEFAULT 0,delivered_at INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,created_iso TEXT NOT NULL,sha256 TEXT,approved INTEGER NOT NULL DEFAULT 1,attempted INTEGER NOT NULL DEFAULT 0,on_pocket INTEGER NOT NULL DEFAULT 1,receipt TEXT,location TEXT)
+CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at INTEGER NOT NULL,category TEXT NOT NULL,message TEXT NOT NULL)
+CREATE TABLE processing_config(singleton INTEGER PRIMARY KEY CHECK(singleton=1), profile TEXT NOT NULL)
+CREATE TABLE processing(id TEXT PRIMARY KEY,profile TEXT NOT NULL,stage TEXT NOT NULL DEFAULT 'transcribe',chunks INTEGER NOT NULL DEFAULT 0,transcript TEXT NOT NULL DEFAULT '',error TEXT,progress TEXT)
+CREATE TRIGGER queue_recording AFTER INSERT ON recordings BEGIN INSERT OR IGNORE INTO processing(id,profile) SELECT NEW.id,profile FROM processing_config; END

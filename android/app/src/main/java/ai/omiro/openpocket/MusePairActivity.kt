@@ -1,0 +1,154 @@
+package ai.omiro.openpocket
+
+import android.app.Activity
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Bundle
+import android.text.InputType
+import android.view.WindowInsets
+import android.view.View
+import android.view.WindowManager
+import android.widget.*
+
+class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListener {
+    companion object {
+        @JvmStatic fun connectionLabel(context: android.content.Context): String {
+            val prefs = context.getSharedPreferences("muse-pair-screen", MODE_PRIVATE)
+            return when {
+                MuseVault(context).state().credentials == null -> "Not paired"
+                prefs.getBoolean("verified", false) || prefs.getString("status", "") == "Your Muse replied to the test." -> "Paired and verified"
+                else -> "Paired · verification pending"
+            }
+        }
+    }
+    private lateinit var helper: Button
+    private lateinit var openMuse: Button
+    private lateinit var disconnect: Button
+    private val vault by lazy { MuseVault(this) }
+    private val state by lazy { getSharedPreferences("muse-pair-screen", MODE_PRIVATE) }
+    private lateinit var token: EditText
+    private lateinit var paste: Button
+    private lateinit var portal: Button
+    private lateinit var start: Button
+    private lateinit var cancel: Button
+    private lateinit var status: TextView
+    private lateinit var instructions: TextView
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    override fun onCreate(saved: Bundle?) {
+        super.onCreate(saved)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(24))
+        }
+        instructions = TextView(this).apply { textSize = 17f }
+        token = EditText(this).apply {
+            hint = "Personal gadget SDK token"
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            isSaveEnabled = false
+        }
+        portal = Button(this).apply {
+            text = "Open Muse token portal"
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://gadgets.muse.ai/settings/sdk-tokens"))) }
+        }
+        paste = Button(this).apply {
+            text = "Paste SDK token"
+            setOnClickListener {
+                val clipboard = getSystemService(ClipboardManager::class.java)
+                val value = clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+                if (value.startsWith("mgst_")) token.setText(value)
+                else token.error = "Copy your personal SDK token from the Muse Gadgets portal first"
+            }
+        }
+        start = Button(this).apply { setOnClickListener { proceed() } }
+        cancel = Button(this).apply {
+            text = "Stop"
+            setOnClickListener { stopService(Intent(this@MusePairActivity, MusePairService::class.java)) }
+        }
+        status = TextView(this).apply { textSize = 16f; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        val back = Button(this).apply { text = "‹  Back to settings"; setOnClickListener { finish() } }
+        openMuse = Button(this).apply {
+            text = "Open Muse to pair a device"
+            setOnClickListener {
+                val intent = packageManager.getLaunchIntentForPackage("com.facebook.aura")
+                if (intent != null) startActivity(intent) else Toast.makeText(context, "Open the official Muse app", Toast.LENGTH_LONG).show()
+            }
+        }
+        helper = Button(this).apply {
+            text = "Get Muse Pair for your computer"
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/OmiroAI/muse-pair/actions/workflows/build.yml"))) }
+        }
+        disconnect = Button(this).apply {
+            text = "Disconnect"
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MusePairActivity).setTitle("Disconnect Muse?")
+                    .setMessage("Open Pocket will forget this connection. You can also remove the gadget in Muse’s device settings.")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Disconnect") { _, _ ->
+                        vault.disconnect()
+                        state.edit().clear().apply()
+                        render()
+                    }.show()
+            }
+        }
+        listOf(back, instructions, token, paste, start, portal, status, openMuse, helper, cancel, disconnect).forEach { content.addView(it) }
+        setContentView(ScrollView(this).apply {
+            addView(content)
+            setOnApplyWindowInsetsListener { view, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+        })
+    }
+    private fun proceed() {
+        if (MusePairService.active) return
+        val paired = vault.state().credentials != null
+        if (!paired) {
+            val input = token.text.toString().trim()
+            if (input.isNotEmpty()) {
+                if (!Regex("mgst_[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]").matches(input)) {
+                    token.error = "Use the complete token from the Muse Gadgets portal"
+                    return
+                }
+                vault.write("sdk", input)
+                token.text.clear()
+                val clip = getSystemService(ClipboardManager::class.java)
+                if (clip.primaryClip?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.text?.toString() == input) clip.clearPrimaryClip()
+            } else if (vault.read("sdk") == null) {
+                token.error = "Enter your gadget SDK token"
+                return
+            }
+        }
+        start.isEnabled = false
+        startForegroundService(Intent(this, MusePairService::class.java).setAction(if (paired) MusePairService.SEND else MusePairService.PAIR))
+    }
+    override fun onStart() {
+        super.onStart()
+        state.registerOnSharedPreferenceChangeListener(this)
+        render()
+    }
+    override fun onStop() { state.unregisterOnSharedPreferenceChangeListener(this); super.onStop() }
+    override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) = render()
+    private fun render() {
+        val paired = vault.state().credentials != null
+        val active = MusePairService.active
+        instructions.text = when {
+            paired -> "Muse · " + connectionLabel(this)
+            active -> "Start Muse Pair on your nearby computer. In Muse, choose Devices → Add a device and approve the matching name. Open Pocket will check the connection automatically."
+            else -> "Connect your personal Muse. Enter your Gadget SDK token to begin."
+        }
+        helper.visibility = if (active && !paired) View.VISIBLE else View.GONE
+        openMuse.visibility = helper.visibility
+        disconnect.visibility = if (paired && !active) View.VISIBLE else View.GONE
+        token.visibility = if (paired || active) View.GONE else View.VISIBLE
+        portal.visibility = token.visibility
+        paste.visibility = token.visibility
+        start.text = if (paired) "Check connection" else "Continue"
+        start.isEnabled = !active
+        cancel.visibility = if (active) View.VISIBLE else View.GONE
+        status.text = state.getString("status", "")
+    }
+}
