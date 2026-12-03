@@ -34,6 +34,7 @@ class Receiver(BaseHTTPRequestHandler):
             self.send_response(503 if first else 200)
             self.end_headers()
             if not first:
+                self.wfile.write(json.dumps({"status": "accepted", "delivery_id": receipt["recording_id"]}).encode())
                 print("Verified WAV, transcript, signature and retry without retranscription.", flush=True)
         else:
             self.send_error(404)
