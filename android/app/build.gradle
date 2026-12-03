@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android' version '2.2.10'
+    id 'org.jetbrains.kotlin.plugin.serialization' version '2.2.10'
+}
+kotlin { jvmToolchain(17) }
+
+android {
+    sourceSets.main.java.srcDirs += rootProject.file('vendor/portal-muse/android/muse/src/main/kotlin')
+    packaging.resources.excludes += ['META-INF/versions/*/OSGI-INF/MANIFEST.MF', 'META-INF/INDEX.LIST']
+    namespace 'ai.omiro.openpocket'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+    externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' } }
+    sourceSets.main.assets.srcDir rootProject.file('../core/models')
+    buildFeatures { buildConfig true }
+
+    defaultConfig {
+        applicationId 'ai.omiro.openpocket'
+        if (project.hasProperty('standaloneBench')) applicationIdSuffix '.standalonebench'
+        minSdk 33
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild { cmake { arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DGGML_VULKAN=ON' } }
+        targetSdk 35
+        testInstrumentationRunner 'ai.omiro.openpocket.BenchInstrumentation'
+        manifestPlaceholders = [cleartextBench: 'false']
+        versionCode 1
+        versionName '0.5.0-dev'
+    }
+    buildTypes {
+        debug {
+            if (project.hasProperty('standaloneBench')) manifestPlaceholders = [cleartextBench: 'true']
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions { unitTests.returnDefaultValues = true }
+}
+
+dependencies {
+    implementation project(':gemma')
+    implementation 'androidx.core:core:1.9.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.82'
+    implementation 'androidx.work:work-runtime:2.9.1'
+    testImplementation 'junit:junit:4.13.2'
+}
