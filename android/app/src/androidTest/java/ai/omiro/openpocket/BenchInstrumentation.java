@@ -131,15 +131,13 @@ public class BenchInstrumentation extends Instrumentation {
             .put("whisperUrl","https://voice.example/transcribe");
         secrets.put("processing:"+legacyId,legacy.toString());
         try {
-            try (Store before = new Store(context,database)) {
-                var db = before.getWritableDatabase();
-                check(new ProviderBook(context,before).needsSetup(),"Fresh install skipped setup");
-                db.execSQL("DROP TABLE providers");
-                db.execSQL("DROP TABLE provider_settings");
+            // Exercise the actual legacy schema, independently of future Store migrations.
+            try (var db = context.openOrCreateDatabase(database, Context.MODE_PRIVATE, null);
+                 var schema = new BufferedReader(new InputStreamReader(
+                     getContext().getAssets().open("schema-v4.sql"), StandardCharsets.UTF_8))) {
+                for (String statement; (statement = schema.readLine()) != null;) db.execSQL(statement);
                 db.execSQL("INSERT INTO processing_config VALUES(1,?)",new Object[]{legacyId});
                 db.execSQL("INSERT INTO processing(id,profile) VALUES('existing',?)",new Object[]{legacyId});
-                db.execSQL("ALTER TABLE recordings DROP COLUMN agent_context");
-                db.execSQL("ALTER TABLE processing DROP COLUMN route_context");
                 db.setVersion(4);
             }
             try (Store store = new Store(context,database)) {

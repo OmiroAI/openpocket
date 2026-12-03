@@ -121,7 +121,7 @@ final class Store extends SQLiteOpenHelper {
 
     void beginAgentDelivery(String id,String fromStage) {
         getWritableDatabase().execSQL("UPDATE processing SET stage='route',route_context=" +
-            "(SELECT trim(title || char(10) || agent_context) FROM recordings WHERE recordings.id=processing.id) WHERE id=? AND stage=?",
+            "(SELECT trim(title || char(10) || agent_context, char(10) || ' ') FROM recordings WHERE recordings.id=processing.id) WHERE id=? AND stage=?",
             new Object[]{id,fromStage});
     }
 
