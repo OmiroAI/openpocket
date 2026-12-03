@@ -98,7 +98,14 @@ public class MainActivity extends Activity {
     void refreshScreen(){if(settingsScreen)renderSettings();else renderRecordings();}
     private void render(){root=column();root.setFocusableInTouchMode(true);root.requestFocus();root.setBackgroundColor(paper);setContentView(root);
         root.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(0,bars.top,0,bars.bottom);return insets;});root.requestApplyInsets();
-        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(20),dp(12),dp(12),dp(8));TextView heading=text(settingsScreen?"Settings":libraryScreen?"Library":"Record",32,ink);heading.setTypeface(Typeface.create("sans-serif-medium",0));header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));ImageButton more=new ImageButton(this);more.setImageResource(R.drawable.ic_more);more.setColorFilter(ink);more.setContentDescription("More options");more.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf((accent & 0x00ffffff) | 0x18000000),null,background(Color.WHITE,24)));more.setOnClickListener(v->bulkActions(v));header.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(header);
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(20),dp(12),dp(12),dp(8));
+        android.widget.ImageView logo=new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.pocket_logo);
+        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(dp(36),dp(44));
+        logoParams.setMarginEnd(dp(10));
+        header.addView(logo,logoParams);
+        TextView heading=text(settingsScreen?"Settings":libraryScreen?"Library":"Record",32,ink);heading.setTypeface(Typeface.DEFAULT_BOLD);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));ImageButton more=new ImageButton(this);more.setImageResource(R.drawable.ic_more);more.setColorFilter(ink);more.setContentDescription("More options");more.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf((accent & 0x00ffffff) | 0x18000000),null,background(Color.WHITE,24)));more.setOnClickListener(v->bulkActions(v));header.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(header);
         scroll=new ScrollView(this);scroll.setFillViewport(true);content=column();content.setPadding(dp(20),0,dp(20),dp(16));scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         View divider=new View(this);divider.setBackgroundColor(getColor(R.color.pocket_divider));root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         LinearLayout nav=new LinearLayout(this);nav.setBackgroundColor(surface);nav.addView(navItem("Record",!settingsScreen&&!libraryScreen,0),new LinearLayout.LayoutParams(0,-2,1));nav.addView(navItem("Library",!settingsScreen&&libraryScreen,1),new LinearLayout.LayoutParams(0,-2,1));nav.addView(navItem("Settings",settingsScreen,2),new LinearLayout.LayoutParams(0,-2,1));root.addView(nav);
@@ -441,9 +448,11 @@ public class MainActivity extends Activity {
         }
         ImageButton record=new ImageButton(this);
         record.setImageResource(R.drawable.ic_mic);
-        record.setColorFilter(surface);
+        record.setColorFilter(ink);
+        GradientDrawable recordFace=background(getColor(R.color.pocket_wave),48);
+        recordFace.setStroke(dp(2),ink);
         record.setBackground(new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x30ffffff),background(accent,48),null));
+            android.content.res.ColorStateList.valueOf(0x20000000),recordFace,null));
         String name=phoneSource?"Record on this phone":"Record on Pocket";
         record.setContentDescription(name);
         record.setEnabled(!controlPending);
