@@ -202,7 +202,7 @@ public class MainActivity extends Activity {
         heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
         identity.addView(heading);
         long seconds=r.durationSeconds;
-        String duration=android.text.format.DateUtils.formatElapsedTime(Math.max(0,seconds));
+        String duration=RecordingPresentation.compactDuration(seconds);
         String time=android.text.format.DateFormat.getTimeFormat(this).format(new Date(r.createdAt));
         LinearLayout metadata=new LinearLayout(this);
         metadata.setGravity(Gravity.CENTER_VERTICAL);
@@ -252,14 +252,16 @@ public class MainActivity extends Activity {
         ImageButton button=new ImageButton(this);
         button.setImageResource(icon);
         button.setColorFilter(ink);
-        button.setPadding(dp(14),dp(14),dp(14),dp(14));
+        button.setPadding(dp(14),dp(3),dp(14),dp(25));
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         button.setContentDescription(label);
         button.setTooltipText(label);
         button.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x18701fa3),null,background(surface,24)));
         button.setOnClickListener(action);
-        row.addView(button,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        LinearLayout.LayoutParams target=new LinearLayout.LayoutParams(dp(48),dp(48));
+        target.gravity=Gravity.TOP;
+        row.addView(button,target);
     }
 
     private String audioLocation(Recording r){

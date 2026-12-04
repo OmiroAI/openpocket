@@ -10,6 +10,11 @@ public class RecordingPresentationTest {
         assertEquals("1 hr 0 min 0 sec",RecordingPresentation.duration(3600));
         assertEquals("25 hr 2 min 3 sec",RecordingPresentation.duration(90123));
     }
+    @Test public void tileDurationDistinguishesElapsedTimeFromClockTime(){
+        assertEquals("0s",RecordingPresentation.compactDuration(-1));
+        assertEquals("12m 18s",RecordingPresentation.compactDuration(738));
+        assertEquals("1h 0m 2s",RecordingPresentation.compactDuration(3602));
+    }
     @Test public void percentageUsesCommittedAudioAndReservesCompletion(){
         assertEquals(-1,RecordingPresentation.transcriptionPercent(1,0));
         assertEquals(0,RecordingPresentation.transcriptionPercent(0,10));
