@@ -92,4 +92,4 @@ the protected GitHub environment android-release with ANDROID_KEYSTORE_BASE64,
 ANDROID_STORE_PASSWORD, ANDROID_KEY_PASSWORD and ANDROID_KEY_ALIAS. Require a
 release reviewer, increment versionCode and versionName, then tag a reviewed main
 commit with a v-prefixed version. The release workflow signs and verifies the APK
-and attaches it and SHA256SUMS to a draft GitHub release.
+and automatically publishes a GitHub release containing the APK and SHA256SUMS.

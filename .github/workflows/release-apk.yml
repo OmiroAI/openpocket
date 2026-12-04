@@ -42,7 +42,7 @@ jobs:
           "$tools/apksigner" sign --ks "$store" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out open-pocket.apk "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" verify --verbose open-pocket.apk
           sha256sum open-pocket.apk > SHA256SUMS
-      - name: Create draft for release review
+      - name: Publish signed APK and checksum
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" open-pocket.apk SHA256SUMS --verify-tag --draft --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" open-pocket.apk SHA256SUMS --verify-tag --generate-notes
