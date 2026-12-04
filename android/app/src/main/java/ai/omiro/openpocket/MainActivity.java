@@ -187,7 +187,7 @@ public class MainActivity extends Activity {
         String summary=store.summaryStatus(r.id,settings.summaries());
         LinearLayout tile=new LinearLayout(this);
         tile.setGravity(Gravity.CENTER_VERTICAL);
-        tile.setMinimumHeight(dp(64));
+        tile.setMinimumHeight(dp(52));
         tile.setPadding(dp(12),dp(2),dp(4),dp(2));
         tile.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x18701fa3),background(surface,10),null));
@@ -207,20 +207,26 @@ public class MainActivity extends Activity {
         LinearLayout metadata=new LinearLayout(this);
         metadata.setGravity(Gravity.CENTER_VERTICAL);
         identity.addView(metadata);
-        metadata.addView(tileText(time+" · ",12,muted));
+        metadata.addView(tileText(time+" · "+duration+" · ",12,muted));
         if(r.onPocket)addGlyph(metadata,R.drawable.ic_pocket,muted,16);
         if(r.localPath!=null)addGlyph(metadata,R.drawable.ic_phone,muted,16);
         if(!r.onPocket && r.localPath==null)addGlyph(metadata,R.drawable.ic_audio_removed,muted,16);
-        metadata.addView(tileText(" · "+duration,12,muted));
         tileAction(tile,R.drawable.ic_more,"More recording actions",v->recordingActions(v,r));
 
-        LinearLayout line=new LinearLayout(this);
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        identity.addView(line);
+        boolean firstStatus=true;
         for(TileStatus status:TileStatus.forRecording(r,state,summary,ProcessingWorker.isSending(r.id))){
-            int tint=status.phase()==TileStatus.Phase.ACTIVE?accent:
-                status.phase()==TileStatus.Phase.DONE?getColor(R.color.pocket_delivered):muted;
-            addGlyph(line,status.icon(),tint,24);
+            boolean active=status.phase()==TileStatus.Phase.ACTIVE;
+            LinearLayout line=metadata;
+            if(active){
+                line=new LinearLayout(this);
+                line.setGravity(Gravity.CENTER_VERTICAL);
+                identity.addView(line);
+            }else if(firstStatus){
+                metadata.addView(tileText(" · ",12,muted));
+                firstStatus=false;
+            }
+            int tint=active?accent:status.phase()==TileStatus.Phase.DONE?getColor(R.color.pocket_delivered):muted;
+            addGlyph(line,status.icon(),tint,active?24:16);
             switch(status.phase()){
                 case QUEUED -> addGlyph(line,R.drawable.ic_time,muted,16);
                 case FAILED -> addGlyph(line,R.drawable.ic_issue,getColor(R.color.pocket_warning),16);
