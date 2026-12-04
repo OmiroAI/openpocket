@@ -87,36 +87,48 @@ flowchart TD
     A -->|Save on phone with transcription enabled| C
     A -. Save phone audio only .-> Audio([Ready · Audio ready])
     B -. Download finishes without transcription .-> Audio
-    B -. Download needs intervention .-> E[Needs attention]
-    C -. Transcription needs intervention .-> E
+    B -. Download needs intervention .-> E[Download failed]
+    C -. Transcription needs intervention .-> T[Transcription failed]
     E -. Retry download .-> B
-    E -. Retry transcription .-> C
+    T -. Retry transcription .-> C
     D -. Remove Library entry .-> X([Removed])
     classDef main fill:#e7f3ef,stroke:#22634c,color:#102f25,stroke-width:3px
     class A,B,C,D,S,R main
 ```
 
-| Primary label | Mapping and action |
-| --- | --- |
-| **Recording** | Active or paused capture. Show “Paused” and Resume when paused. |
-| **Getting audio** | Pocket discovery, queue, transfer, or scheduled download retry. Show the specific step. During transfer show progress for this recording and the active connection. |
-| **Preparing transcript** | Audio is local and initial transcription is queued, fetching a model, running, or waiting for an automatic retry. Playback is available. |
-| **Ready** | The user can read a saved transcript, or play local audio when transcription is off. Use the detail “Transcript ready” or “Audio ready”. A rerun can show “Updating transcript” while the previous transcript stays readable. |
-| **Needs attention** | An initial download or transcription requires intervention. Name the failed step, explain the reason, and offer its recovery action. Give this priority over an idle processing entry. |
-| **Removed** | Deleting the entry ends its Library lifecycle. Removing only one audio copy updates its location and available actions. |
+### Proposed recording card states
 
-**Keep optional work visible on a ready recording.** For example, a card can say **Ready · Transcript ready**, with **Summary failed · Retry** beneath it. Delivery can likewise say **Ready to send**, **Sending**, **Sent**, or **Delivery uncertain · Check Muse**. The last case calls for checking the destination before deciding whether to send again. Neither optional task should hide a readable transcript.
+Read each row as it would appear on one recording. The icon identifies the step. The adjacent text distinguishes waiting, working, and ready. For a failure, keep the attempted step’s icon and add **one shared warning triangle** immediately beside it. An automatic retry keeps the step icon with “Waiting to retry”; add the warning when the user needs to act.
+
+| State | Icon | Explanation |
+| --- | --- | --- |
+| **Recording** | ![Recording](../assets/recording-status/recording.svg) | Capture is active. |
+| **Paused** | ![Pause](../assets/recording-status/pause.svg) | Capture can resume. |
+| **Waiting to download** | ![Download](../assets/recording-status/download.svg) | The recording is queued. Show its position when known. |
+| **Downloading** | ![Download](../assets/recording-status/download.svg) | Show the transfer percentage and Bluetooth or Wi-Fi on this card. |
+| **Audio ready** | ![Play](../assets/recording-status/play.svg) | Audio is on the phone and available for playback. |
+| **Preparing transcript** | ![Document](../assets/recording-status/doc.svg) | Show what is happening under the label, such as “Waiting”, “Downloading model”, or “Transcribing”. Audio remains playable. |
+| **Transcript ready** | ![Document](../assets/recording-status/doc.svg) | Tap to read. During a rerun, keep the saved transcript accessible and show “Updating transcript”. |
+| **Summarizing** | ![Summary](../assets/recording-status/summary.svg) | The transcript is readable while the summary is queued or running. |
+| **Summary ready** | ![Summary](../assets/recording-status/summary.svg) | Tap to read the saved summary. |
+| **Ready to send / Sending transcript** | ![Send](../assets/recording-status/send.svg) | Offer Send when review is required. Show “Sending transcript” once delivery starts. |
+| **Transcript delivered** | ![Delivery](../assets/recording-status/delivery.svg) | The destination confirmed delivery. |
+| **Download failed** | ![Download](../assets/recording-status/download.svg) ![Warning](../assets/recording-status/issue.svg) | Open the reason and offer Retry download. Suppress downstream transcription queue status. |
+| **Transcription failed** | ![Document](../assets/recording-status/doc.svg) ![Warning](../assets/recording-status/issue.svg) | Open the reason and offer Retry transcription. Keep playback available. |
+| **Summary failed** | ![Summary](../assets/recording-status/summary.svg) ![Warning](../assets/recording-status/issue.svg) | Show the reason and Retry summary alongside the readable transcript. |
+| **Delivery failed** | ![Send](../assets/recording-status/send.svg) ![Warning](../assets/recording-status/issue.svg) | Show the reason and Retry delivery. The transcript and any finished summary remain available. |
+| **Delivery uncertain** | ![Send](../assets/recording-status/send.svg) ![Warning](../assets/recording-status/issue.svg) | Ask the user to check the destination before resending. The warning signals an unresolved outcome. |
 
 ### Audio location on the recording card
 
 Give audio location its own line, visible during and after processing. These are proposed labels and icon concepts. “Pocket” names the recorder explicitly, since the phone is also a device.
 
-| Icon concept | Audio location | When to show it |
+| State | Icon | Explanation |
 | --- | --- | --- |
-| Recorder | **On Pocket only** | The original is on Pocket. A queued, partial, or failed download still has this location. |
-| Phone | **On phone only** | Phone capture saved locally, or Pocket acknowledged deletion and the downloaded phone copy remains. |
-| Recorder + phone | **On Pocket and phone** | The app has confirmed the original and finished checking and saving the phone copy. |
-| Crossed-out audio | **Audio removed completely** | Both copies are confirmed absent. A retained transcript or summary can still be opened. If the user deletes the entire Library entry, show the result in the deletion confirmation. |
+| **On Pocket only** | ![Pocket recorder](../assets/recording-status/pocket.svg) | The original is on Pocket. A queued, partial, or failed download still has this location. |
+| **On phone only** | ![Phone](../assets/recording-status/phone.svg) | Phone capture saved locally, or Pocket acknowledged deletion and the downloaded phone copy remains. |
+| **On Pocket and phone** | ![Pocket recorder](../assets/recording-status/pocket.svg) ![Phone](../assets/recording-status/phone.svg) | The app has confirmed the original and finished checking and saving the phone copy. |
+| **Audio removed completely** | ![Removed](../assets/recording-status/removed.svg) | Both copies are confirmed absent. A retained transcript or summary can still be opened. If the user deletes the entire Library entry, show the result in the deletion confirmation. |
 
 A disconnected Pocket leaves its last known location intact. If deletion is awaiting confirmation, say so. Pair each icon with its label so the user can distinguish “last seen on Pocket” from “deleted from Pocket”.
 
@@ -150,14 +162,14 @@ The shapes above come from the released Android drawables. The spinning ring is 
 
 | Glyph | Meaning in 0.5.0 |
 | --- | --- |
-| Warning triangle | Download failed, or the processing status contains “needs attention”. The same shape covers download, transcription and agent delivery errors. |
-| Clock | Default when a processing entry exists and no more specific glyph matches. Can accompany **Pending** or **Downloading**, as well as queued, waiting, model download or uncertain delivery states. |
-| Vertical waveform | Generic recording when no processing entry or more specific icon applies. Active transcription uses a second, visually similar waveform. |
-| Text in a square | Status starts with “Transcribed”, including “ready for review”. |
-| Double check | “Transcript delivered”. Also used with a spinning ring while sending. |
-| Lines with sparkle | Summary indicator. Clock overlay means queued, spinning ring means summarizing, warning overlay means summary needs attention. The plain glyph covers both AI summary ready and on-device excerpts available. |
+| ![Warning](../assets/recording-status/issue.svg) Warning triangle | Download failed, or the processing status contains “needs attention”. The same shape covers download, transcription and agent delivery errors. |
+| ![Time](../assets/recording-status/time.svg) Clock | Default when a processing entry exists and no more specific glyph matches. Can accompany **Pending** or **Downloading**, as well as queued, waiting, model download or uncertain delivery states. |
+| ![Recording](../assets/recording-status/recording.svg) ![Transcribing](../assets/recording-status/transcribing.svg) Vertical waveform | Generic recording when no processing entry or more specific icon applies. Active transcription uses a second, visually similar waveform. |
+| ![Document](../assets/recording-status/doc.svg) Text in a square | Status starts with “Transcribed”, including “ready for review”. |
+| ![Delivery](../assets/recording-status/delivery.svg) Double check | “Transcript delivered”. Also used with a spinning ring while sending. |
+| ![Summary](../assets/recording-status/summary.svg) Lines with sparkle | Summary indicator. Clock overlay means queued, spinning ring means summarizing, warning overlay means summary needs attention. The plain glyph covers both AI summary ready and on-device excerpts available. |
 | Spinning ring | Work is active. It can represent recording download, transcription (including model preparation), sending, or summarization depending on the underlying glyph. |
-| Play, pencil, trash, overflow | Actions for playback, editing, deletion and more options. Play appears when the recording has a local audio path. |
+| ![Play](../assets/recording-status/play.svg) ![Edit](../assets/recording-status/edit.svg) ![Trash](../assets/recording-status/trash.svg) ![More](../assets/recording-status/more.svg) Play, pencil, trash, overflow | Actions for playback, editing, deletion and more options. Play appears when the recording has a local audio path. |
 
 **Why a failed download can look queued.** A discovered file can already have a transcription entry. If its transfer fails, the Library checks the missing local path and failed transfer state and gives the card a warning triangle labeled “Download failed · Pocket → phone”. Tap that same card with no transcript and the reader asks only for the processing status. An inactive transcription entry yields “Queued for transcription”. With no processing entry, the reader instead says “No transcript yet”. The overflow menu offers “Retry download” for the failed transfer. This explains how the two surfaces can disagree for one recording.
 
