@@ -98,11 +98,12 @@ flowchart TD
 
 ### Recording card mockups
 
-Six snapshots of the same recording. The first two show one transfer moving from the queue to Bluetooth. The next four show possible processing outcomes. Each card is drawn at 360 layout units wide. The percentage belongs to the recording named on the card. The audio location changes only when the phone copy is verified or Pocket confirms deletion.
+Each mockup is a 360 × 64 layout-unit Library row at default text size. The title, time and duration anchor the first line. Processing icons sit below; the separate group on the right shows audio location. Only active work gets a visible verb and loader. Tap anywhere on the row for full status, playback, transcript, retry or connection controls. Let long titles truncate and the row grow for larger system text.
 
 ![Morning walk — Waiting to download](../assets/recording-cards/queued.svg)
 ![Morning walk — Downloading](../assets/recording-cards/downloading.svg)
 
+![Morning walk — Transcribing](../assets/recording-cards/transcribing.svg)
 ![Morning walk — Transcription failed](../assets/recording-cards/transcription-failed.svg)
 ![Morning walk — Summarizing](../assets/recording-cards/summarizing.svg)
 
@@ -111,16 +112,16 @@ Six snapshots of the same recording. The first two show one transfer moving from
 
 ### Proposed recording card states
 
-Every background step uses the same visual rule. **The main icon answers “which step?” The color, small mark, and label answer “what is happening?”** Apply color to the icons and progress indicator. Keep the label in normal high-contrast text and the audio-location line neutral.
+The state names in the table below are also the accessible names in the Library. On the compact row, only active processing uses a visible label. Details retain the full wording and actions.
 
-| Phase | Appearance on a light card | When it changes |
+| Phase | Appearance on a light row | Example |
 | --- | --- | --- |
-| **Queued** | Slate gray `#59636E` + clock. “Waiting to …” or “Waiting to retry …”. | Work has been scheduled. Stay gray until the worker actually starts that step for this recording. |
-| **Active** | Blue `#1759A6` + open progress ring. Use a verb such as “Transcribing”. | Show measured progress when available. Otherwise use an indeterminate indicator. With reduced motion, keep the open ring static and retain the verb. |
-| **Complete** | Green `#237044` + check. Name the usable result. | Audio is verified on the phone, the transcript or summary is saved, or the destination confirms delivery. A quiet, static check marks completion. |
-| **Needs action** | Neutral step icon + one amber `#925000` warning triangle. Name the issue. | Show the reason and the recovery action. When a retry is scheduled, return to gray; switch to blue when work resumes. |
+| **Queued** | Muted step glyph + clock. | Document + clock means waiting to transcribe. A scheduled retry returns here. |
+| **Active** | Purple step glyph + small loader immediately beside it, followed by the active verb. | “Transcribing” starts when the worker runs. Use a static open ring with reduced motion. |
+| **Complete** | One static step glyph in the existing delivered green, `#28684F`. | A green document means the transcript is readable. A green summary glyph beside it means both are ready. |
+| **Needs action** | Step glyph + amber warning triangle. | Open a document with a warning to see why transcription failed and retry. |
 
-**Why blue while working?** Green answers “Can I use it now?” A summary can still fail while it is running. Blue preserves that distinction, and the clock, open ring, check, and warning make the same sequence readable in grayscale. In dark mode use lighter theme equivalents against the actual card surface. Announce the step and phase together to screen readers, for example “Summary, waiting to retry”.
+The colors come from the [Android theme](../../android/app/src/main/res/values/theme.xml): muted plum for waiting, Pocket purple for activity, delivered green for confirmed results and amber for warnings. Phase remains identifiable without color: clock, loader, bare glyph or warning. Announce both the step and phase to screen readers.
 
 | State | Icon | Explanation |
 | --- | --- | --- |
@@ -145,11 +146,11 @@ Every background step uses the same visual rule. **The main icon answers “whic
 | **Delivery failed** | ![Delivery · attention](../assets/recording-status/send-attention.svg) | Keep the saved work available and offer Retry delivery. |
 | **Delivery uncertain** | ![Delivery · needs action](../assets/recording-status/send-attention.svg) | Check the destination before resending. |
 
-When several stages coexist, show the first unfinished prerequisite. A failed download takes priority over an idle transcription entry. Once a transcript is readable, keep “Transcript ready” visible and show summary or delivery progress on its own line.
+When several stages coexist, show the first unfinished prerequisite. A failed download takes priority over an idle transcription entry. Once a transcript is readable, keep the completed document glyph visible beside the summary or delivery indicator.
 
 ### Audio location on the recording card
 
-Give audio location its own line, visible during and after processing. The proposed Pocket icon is a wide, filled audio cassette with two reels. The phone is a tall, outlined screen. The silhouettes stay distinct when both appear together. “Pocket” names the recorder explicitly, since the phone is also a device.
+Keep audio location in the trailing icon group, visible during and after processing. The proposed Pocket icon is a wide, filled audio cassette with two reels. The phone is a tall, outlined screen. The silhouettes stay distinct when both appear together. “Pocket” names the recorder explicitly, since the phone is also a device.
 
 | State | Icon | Explanation |
 | --- | --- | --- |
@@ -158,17 +159,11 @@ Give audio location its own line, visible during and after processing. The propo
 | **On Pocket and phone** | ![Cassette representing Pocket](../assets/recording-status/pocket.svg) ![Phone](../assets/recording-status/phone.svg) | The app has confirmed the original and finished checking and saving the phone copy. |
 | **Audio removed completely** | ![Removed](../assets/recording-status/removed.svg) | Both copies are confirmed absent. A retained transcript or summary can still be opened. If the user deletes the entire Library entry, show the result in the deletion confirmation. |
 
-A disconnected Pocket leaves its last known location intact. If deletion is awaiting confirmation, say so. Pair each icon with its label so the user can distinguish “last seen on Pocket” from “deleted from Pocket”.
+A disconnected Pocket leaves its last known location intact. If deletion is awaiting confirmation, say so. Expose the location label to screen readers and in details, including “last seen on Pocket” when relevant.
 
 ### Download progress on the recording card
 
-Show progress on the active recording. The card already identifies the file, so its percentage has one clear meaning. For example:
-
-> **Morning walk**<br>
-> ↓ Downloading · 40% · Bluetooth<br>
-> **Audio location** · On Pocket only
-
-Use a determinate progress bar when the total is known. Other queued cards can say **Waiting to download**. For a batch, put **2 of 5 recordings downloaded** in the Downloads section. After the file is verified, remove its transfer bar, update the location to **On Pocket and phone**, and show the next processing step. On failure, replace the bar with **Download failed** and a retry action on that recording.
+The active row shows the loader and “Downloading · 40% · Bluetooth”. The percentage belongs to this file. Omit it until the size is known. Open the row for transfer details and Switch to Wi-Fi. Keep batch progress in Downloads. Once the phone copy is verified, update the location icons and show the next processing step. A failed transfer shows the download glyph and warning; tapping the row opens the reason and Retry download.
 
 ## Where the audio remains
 
