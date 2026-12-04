@@ -8,7 +8,7 @@ New installations open a short setup dialog. One tap selects the offline default
 
 ## Recording tiles
 
-Recent recordings and Library share a two-line tile. More is the only header action. Under the title, dots separate the time, last known audio locations and duration. Processing indicators sit below the metadata. Tap the row to open details; More exposes retry and deletion actions. Text can grow with system font size.
+Recent recordings and Library share a two-line tile. More is the only header action. Under the title, dots separate the time, last known audio locations and duration. Processing indicators sit below the metadata. Tap the row to open details; More exposes retry and deletion actions. Processing glyphs use 24 dp, with 16 dp for storage, clocks, warnings and loaders. The More glyph is 20 dp inside a 48 dp touch target. Text can grow with system font size.
 
 Queued work shows the step glyph and a muted clock. Active work uses Pocket purple, a loader and a verb. Download progress belongs to the current file and includes its connection. Completion uses the step glyph alone in delivered green. A failure keeps the step glyph and adds the shared amber warning. Summary and delivery have independent indicators, so a readable transcript remains visible. The row announces its state and audio location to accessibility services.
 

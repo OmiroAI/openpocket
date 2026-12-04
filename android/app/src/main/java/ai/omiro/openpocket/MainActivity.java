@@ -208,9 +208,9 @@ public class MainActivity extends Activity {
         metadata.setGravity(Gravity.CENTER_VERTICAL);
         identity.addView(metadata);
         metadata.addView(tileText(time+" · ",12,muted));
-        if(r.onPocket)addGlyph(metadata,R.drawable.ic_pocket,muted);
-        if(r.localPath!=null)addGlyph(metadata,R.drawable.ic_phone,muted);
-        if(!r.onPocket && r.localPath==null)addGlyph(metadata,R.drawable.ic_audio_removed,muted);
+        if(r.onPocket)addGlyph(metadata,R.drawable.ic_pocket,muted,16);
+        if(r.localPath!=null)addGlyph(metadata,R.drawable.ic_phone,muted,16);
+        if(!r.onPocket && r.localPath==null)addGlyph(metadata,R.drawable.ic_audio_removed,muted,16);
         metadata.addView(tileText(" · "+duration,12,muted));
         tileAction(tile,R.drawable.ic_more,"More recording actions",v->recordingActions(v,r));
 
@@ -220,15 +220,15 @@ public class MainActivity extends Activity {
         for(TileStatus status:TileStatus.forRecording(r,state,summary,ProcessingWorker.isSending(r.id))){
             int tint=status.phase()==TileStatus.Phase.ACTIVE?accent:
                 status.phase()==TileStatus.Phase.DONE?getColor(R.color.pocket_delivered):muted;
-            addGlyph(line,status.icon(),tint);
+            addGlyph(line,status.icon(),tint,24);
             switch(status.phase()){
-                case QUEUED -> addGlyph(line,R.drawable.ic_time,muted);
-                case FAILED -> addGlyph(line,R.drawable.ic_issue,getColor(R.color.pocket_warning));
+                case QUEUED -> addGlyph(line,R.drawable.ic_time,muted,16);
+                case FAILED -> addGlyph(line,R.drawable.ic_issue,getColor(R.color.pocket_warning),16);
                 case ACTIVE -> {
                     ProgressBar ring=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
                     ring.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     ring.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(accent));
-                    line.addView(ring,new LinearLayout.LayoutParams(dp(14),dp(14)));
+                    line.addView(ring,new LinearLayout.LayoutParams(dp(16),dp(16)));
                     TextView verb=tileText(status.label(),13,ink);
                     verb.setPadding(dp(4),0,dp(4),0);
                     if(status.icon()==R.drawable.ic_download){
@@ -252,6 +252,8 @@ public class MainActivity extends Activity {
         ImageButton button=new ImageButton(this);
         button.setImageResource(icon);
         button.setColorFilter(ink);
+        button.setPadding(dp(14),dp(14),dp(14),dp(14));
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         button.setContentDescription(label);
         button.setTooltipText(label);
         button.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -265,13 +267,14 @@ public class MainActivity extends Activity {
         return r.localPath==null?"Audio removed completely":"On phone only";
     }
 
-    private void addGlyph(LinearLayout row,int icon,int color){
+    private void addGlyph(LinearLayout row,int icon,int color,int sizeDp){
         ImageView glyph=new ImageView(this);
         glyph.setImageResource(icon);
         glyph.setColorFilter(color);
         glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        glyph.setPadding(dp(1),dp(1),dp(1),dp(1));
-        row.addView(glyph,new LinearLayout.LayoutParams(dp(21),dp(23)));
+        LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(dp(sizeDp),dp(sizeDp));
+        bounds.setMarginEnd(dp(2));
+        row.addView(glyph,bounds);
     }
 
     private TextView downloadLabel;
