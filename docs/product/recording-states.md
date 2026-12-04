@@ -98,7 +98,7 @@ flowchart TD
 
 ### Recording card mockups
 
-Each mockup is a 360 × 68 layout-unit Library row at default text size. Under the title, dots separate the time, audio location and duration. The only trailing action is More, with a 48-unit touch target. Only active processing gets a visible verb and loader. Tap the tile for the transcript and playback. Tap the name or context in details to edit, then Save or Cancel. More exposes retry and deletion. Let long titles truncate and the row grow for larger system text.
+Each mockup is a 360 × 68 layout-unit Library row at default text size. Under the title, dots separate the time, audio location and duration. Processing glyphs are 24 units, storage glyphs and phase marks are 16, and More is 20 within a 48-unit touch target. Only active processing gets a visible verb and loader. Tap the tile for the transcript and playback. Tap the name or context in details to edit, then Save or Cancel. More exposes retry and deletion. Let long titles truncate and the row grow for larger system text.
 
 ![Morning walk — Waiting to download](../assets/recording-cards/queued.svg)
 ![Morning walk — Downloading](../assets/recording-cards/downloading.svg)
