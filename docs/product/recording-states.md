@@ -4,79 +4,106 @@ This guide follows the released Android app (tag `v0.5.0`, commit `14e2b93`). It
 
 A recording can have audio on Pocket, a playable phone copy, a completed transcript, and a summary still in progress at the same time. The Library combines these facts into one primary status icon and sometimes a second summary icon. Tapping the card opens the transcript reader.
 
-## Capture and download
+## 1. Full recording lifecycle in 0.5.0
 
-Each arrow names the user action or app event that changes the state. A batch runs the download path once per eligible recording.
+**Follow the thick arrows** for a Pocket recording with automatic download and a configured transcriber. A phone recording takes the shortcut from capture to local audio. The transcript is usable as soon as it is saved. Summary and delivery can then proceed independently.
 
-```mermaid
-flowchart TD
-    Idle -->|Start on phone or Pocket| Recording
-    Recording -->|Pause| Paused
-    Paused -->|Resume| Recording
-    Recording -->|Save or stop and save| Saved
-    Paused -->|Save or stop and save| Saved
-    Recording -->|Discard phone capture and confirm| Discarded
-    Paused -->|Discard phone capture and confirm| Discarded
-    Saved -->|Phone finishes saving| Local[Phone audio available]
-    Saved -->|Pocket saves original| Original[Audio on Pocket]
-    Original -->|Sync discovers file on idle recorder| Pending
-    Pending -->|Sync starts next file| Downloading
-    Downloading -->|Validate and save audio| Local
-    Pending -->|Storage check fails| Failed[Download failed]
-    Downloading -->|Transfer or validation fails| Failed
-    Failed -->|Retry download or eligible automatic retry| Pending
-    Downloading -->|Recover interrupted transfer on restart| Pending
-```
-
-**Progress scope.** “Download all new” requests a sync. The engine lists pending files and downloads them sequentially. “Downloading over Wi-Fi · 40%” and its Bluetooth equivalent measure bytes for the **current file**. The percentage carries neither a filename nor a batch position. When eligible, the app attempts Pocket Wi-Fi. If that attempt fails while the app is visible, it reports the fallback and reconnects over Bluetooth. The recording menu has no mid-transfer switch to Wi-Fi.
-
-## Transcription and delivery
-
-A database trigger can create a processing entry as soon as a Pocket file is discovered, if a processing profile is configured. The worker needs a local audio path to start transcription. A queue entry and a runnable transcription are therefore distinct facts.
+The diagram combines the facts the app keeps across the recording row, processing row, and active workers. Boxes describe observable states or milestones. Several can be true at once. Dotted arrows show optional work, errors, and user actions.
 
 ```mermaid
 flowchart TD
-    Queue[Queued for transcription] -->|Local audio available and worker starts| Work[Transcribing]
-    Work -->|Provider needs local model| Model[Downloading model]
-    Model -->|Model ready| Work
-    Work -->|Finish with no agent or complete a rerun| Text[Transcribed]
-    Work -->|Finish with review enabled| Review[Transcribed · ready for review]
-    Work -->|Finish with automatic delivery| Send[Sending transcript]
-    Review -->|Send to agent| Send
-    Text -->|Select available send action| Send
-    Send -->|Provider confirms success| Delivered[Transcript delivered]
-    Send -->|Muse send claimed| Muse[Delivery pending · check Muse]
-    Muse -->|Send returns successfully| Delivered
-    Muse -->|Outcome unknown| Uncertain[Delivery uncertain · check Muse]
-    Work -->|Retryable failure| WaitT[Waiting to retry transcription]
-    WaitT -->|Worker retries| Work
-    Send -->|Retryable failure before confirmation| WaitD[Waiting to retry agent delivery]
-    WaitD -->|Worker retries| Send
-    Work -->|Retries exhausted| ErrorT[Transcription needs attention]
-    Send -->|Retries exhausted| ErrorD[Agent delivery needs attention]
-    ErrorT -->|Retry processing or choose provider| Queue
-    ErrorD -->|Retry processing| Send
-    Review -->|Transcribe again with local audio| Queue
-    Text -->|Transcribe again with local audio| Queue
-    Delivered -->|Transcribe again with local audio| Queue
+    A([Start]) ==>|Press Record| B[Recording]
+    B ==>|Stop and save on Pocket| C[Original on Pocket]
+    C ==>|Sync discovers file| D[Download pending]
+    D ==>|Start next file| E[Downloading]
+    E ==>|Validate and save audio| F[Audio saved on phone]
+    F ==>|Processing entry exists| G[Queued with local audio]
+    G ==>|Worker starts| H[Transcribing]
+    H ==>|Finish and save transcript| I([Transcript available])
+    B -->|Save phone recording| F
+    B -. Pause .-> P[Paused]
+    P -. Resume .-> B
+    P -. Save on Pocket .-> C
+    P -. Save on phone .-> F
+    B -. Discard phone capture .-> X([Discarded])
+    P -. Discard phone capture .-> X
+    D -. Storage check fails .-> DF[Download failed]
+    E -. Transfer or validation fails .-> DF
+    DF -. Retry download .-> D
+    E -. Recover interrupted transfer .-> D
+    H -. Fetch required model .-> M[Downloading model]
+    M -. Model ready .-> H
+    H -. Retryable error .-> TW[Waiting to retry transcription]
+    TW -. Automatic retry .-> H
+    H -. Retries exhausted .-> TF[Transcription needs attention]
+    TF -. Retry processing .-> G
+    I -. Transcribe again with audio .-> G
+    I -. Review enabled .-> R[Ready for review]
+    R -. Send to agent .-> V[Sending transcript]
+    I -. Automatic or manual send .-> V
+    V -. Success .-> OK[Transcript delivered]
+    V -. Muse claims send .-> MU[Delivery pending]
+    MU -. Success .-> OK
+    MU -. Unknown outcome .-> U[Delivery uncertain]
+    V -. Retryable failure .-> DW[Waiting to retry delivery]
+    DW -. Automatic retry .-> V
+    V -. Retries exhausted .-> DE[Delivery needs attention]
+    DE -. Retry processing .-> V
+    I -. Excerpts enabled .-> EX[On-device excerpts available]
+    I -. Schedule AI summary .-> SQ[Summary queued]
+    EX -. Generate AI summary .-> SQ
+    SQ -. Worker starts .-> SW[Summarizing]
+    SW -. Save result .-> SR[Summary ready]
+    SW -. Temporary failure and retry .-> SQ
+    SW -. Job records error .-> SE[Summary needs attention]
+    SE -. Retry AI summary .-> SQ
+    C -. Delete original and receive acknowledgement .-> PD[Pocket copy removed]
+    F -. Delete audio only .-> AD[Phone audio removed]
+    AD -. Download and transcribe if original remains .-> D
+    F -. Delete entire Library entry .-> LD([Entry removed from phone])
+    classDef main fill:#e7f3ef,stroke:#22634c,color:#102f25,stroke-width:3px
+    class A,B,C,D,E,F,G,H,I main
 ```
 
-The reader can show a partial transcript while the worker runs. A rerun builds a draft while retaining the previous transcript. The recording’s audio location is independent of whether an agent received its transcript.
+**When transcription starts.** With a configured profile, inserting a recording creates its processing entry. For Pocket this can happen at discovery, **before download**. The worker starts transcription only once that recording also has local audio. Without a processing entry the recording can remain playable on the phone. During transcription the reader can show partial text. A rerun keeps the previous transcript while preparing a new draft.
 
-## Summary
+**Transfer progress.** The batch processes files sequentially. “Downloading over Wi-Fi · 40%” measures the current file. The message omits its name and batch position. An eligible Wi-Fi attempt can fall back to Bluetooth. The recording menu has no mid-transfer Wi-Fi switch.
+
+**Deletion can happen later.** The removal arrows attach to the copy they affect. A user can still delete audio after a transcript or summary is ready. The table below gives the exact scope, including deleting a Library entry with no local audio.
+
+## 2. Proposed user-facing lifecycle
+
+**Record → get audio onto the phone → prepare transcript → ready.** The card answers “What can I do with this recording now?” The status detail names the active step. This is a proposal for discussion.
 
 ```mermaid
 flowchart TD
-    T[Eligible transcript] -->|Excerpts enabled without an AI summary profile| E[On-device excerpts available]
-    T -->|AI summary job scheduled| Q[Summary queued]
-    E -->|Generate AI summary with configured provider| Q
-    Q -->|Worker starts job| S[Summarizing]
-    S -->|Result saved| R[Summary ready]
-    S -->|Job records an error| F[Summary needs attention]
-    F -->|Retry AI summary or generate with current provider| Q
+    A([Recording]) ==>|Save on Pocket| B[Getting audio]
+    B ==>|Download finishes and transcription is enabled| C[Preparing transcript]
+    C ==>|Transcript saved| D([Ready])
+    A -->|Save on phone with transcription enabled| C
+    A -. Save phone audio only .-> D
+    B -. Download finishes without transcription .-> D
+    B -. Download needs intervention .-> E[Needs attention]
+    C -. Transcription needs intervention .-> E
+    E -. Retry download .-> B
+    E -. Retry transcription .-> C
+    D -. Remove Library entry .-> X([Removed])
+    classDef main fill:#e7f3ef,stroke:#22634c,color:#102f25,stroke-width:3px
+    class A,B,C,D main
 ```
 
-Summary has its own status. A summary failure can appear beside a successful transcript. On-device excerpts are extracted from the transcript and can be available without running an AI summary job.
+| Primary label | Mapping and action |
+| --- | --- |
+| **Recording** | Active or paused capture. Show “Paused” and Resume when paused. |
+| **Getting audio** | Pocket discovery, queue, transfer, or scheduled download retry. Show the specific step. During transfer show filename, connection, per-file progress, and batch position when relevant. |
+| **Preparing transcript** | Audio is local and initial transcription is queued, fetching a model, running, or waiting for an automatic retry. Playback is available. |
+| **Ready** | The user can read a saved transcript, or play local audio when transcription is off. Use the detail “Transcript ready” or “Audio ready”. A rerun can show “Updating transcript” while the previous transcript stays readable. |
+| **Needs attention** | An initial download or transcription requires intervention. Name the failed step, explain the reason, and offer its recovery action. Give this priority over an idle processing entry. |
+| **Removed** | Deleting the entry ends its Library lifecycle. Removing only one audio copy updates its location and available actions. |
+
+**Keep optional work visible on a ready recording.** For example, a card can say **Ready · Transcript ready**, with **Summary failed · Retry** beneath it. Delivery can likewise say **Ready to send**, **Sending**, **Sent**, or **Delivery uncertain · Check Muse**. The last case calls for checking the destination before deciding whether to send again. Neither optional task should hide a readable transcript.
+
+**Keep copy location separate from progress.** Show whether audio is on Pocket, on the phone, or on both, using the last confirmed information. If neither copy is available, keep a saved transcript readable. If only the Library entry remains, show **Needs attention · Audio unavailable**. Pair the primary label with text even if its icon changes. This lets the icon discussion focus on five visible states, with removal represented by the entry disappearing.
 
 ## Where the audio remains
 
