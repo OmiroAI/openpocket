@@ -125,7 +125,7 @@ final class ProviderBook {
         db.beginTransaction();
         try{
             db.execSQL("INSERT OR IGNORE INTO processing(id,profile) VALUES(?,?)",new Object[]{recording.id,profile});
-            db.execSQL("UPDATE processing SET stage='transcribe',profile=?,rerun_draft='',chunks=0,error=NULL,progress=NULL WHERE id=? AND stage IN ('done','review','audio_removed')",new Object[]{profile,recording.id});
+            db.execSQL("UPDATE processing SET stage='transcribe',profile=?,rerun_draft='',draft_ends=NULL,chunks=0,error=NULL,progress=NULL WHERE id=? AND stage IN ('done','review','audio_removed')",new Object[]{profile,recording.id});
             db.execSQL("UPDATE recordings SET state='pending',error=NULL WHERE id=? AND on_pocket=1 AND local_path IS NULL",new Object[]{recording.id});
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}

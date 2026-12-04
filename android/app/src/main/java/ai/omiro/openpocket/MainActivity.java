@@ -185,20 +185,17 @@ public class MainActivity extends Activity {
         String processing=store.processingStatus(r.id);
         String state=recordingStatus(r,processing);
         String summary=store.summaryStatus(r.id,settings.summaries());
-        LinearLayout tile=column();
+        LinearLayout tile=new LinearLayout(this);
         tile.setGravity(Gravity.CENTER_VERTICAL);
         tile.setMinimumHeight(dp(64));
-        tile.setPadding(dp(12),0,dp(6),dp(3));
+        tile.setPadding(dp(12),dp(2),dp(4),dp(2));
         tile.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x18701fa3),background(surface,10),null));
         LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,-2);
         bounds.setMargins(0,dp(2),0,dp(2));
         content.addView(tile,bounds);
-        LinearLayout header=new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        tile.addView(header);
         LinearLayout identity=column();
-        header.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
+        tile.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
         TextView heading=tileText(name,16,ink);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
         heading.setSingleLine(true);
@@ -207,18 +204,19 @@ public class MainActivity extends Activity {
         long seconds=r.durationSeconds;
         String duration=android.text.format.DateUtils.formatElapsedTime(Math.max(0,seconds));
         String time=android.text.format.DateFormat.getTimeFormat(this).format(new Date(r.createdAt));
-        identity.addView(tileText(time+" · "+duration,12,muted));
-        tileAction(header,R.drawable.ic_play,"Play recording",r.localPath!=null,v->play(r));
-        tileAction(header,R.drawable.ic_edit,"Edit name and context",true,
-            v->new ProcessingSettings(this,store).recordingNote(r,null));
-        tileAction(header,R.drawable.ic_more,"More recording actions",true,v->recordingActions(v,r));
+        LinearLayout metadata=new LinearLayout(this);
+        metadata.setGravity(Gravity.CENTER_VERTICAL);
+        identity.addView(metadata);
+        metadata.addView(tileText(time+" · ",12,muted));
+        if(r.onPocket)addGlyph(metadata,R.drawable.ic_pocket,muted);
+        if(r.localPath!=null)addGlyph(metadata,R.drawable.ic_phone,muted);
+        if(!r.onPocket && r.localPath==null)addGlyph(metadata,R.drawable.ic_audio_removed,muted);
+        metadata.addView(tileText(" · "+duration,12,muted));
+        tileAction(tile,R.drawable.ic_more,"More recording actions",v->recordingActions(v,r));
 
-        LinearLayout footer=new LinearLayout(this);
-        footer.setGravity(Gravity.CENTER_VERTICAL);
-        tile.addView(footer);
         LinearLayout line=new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
-        footer.addView(line,new LinearLayout.LayoutParams(0,-2,1));
+        identity.addView(line);
         for(TileStatus status:TileStatus.forRecording(r,state,summary,ProcessingWorker.isSending(r.id))){
             int tint=status.phase()==TileStatus.Phase.ACTIVE?accent:
                 status.phase()==TileStatus.Phase.DONE?getColor(R.color.pocket_delivered):muted;
@@ -243,22 +241,14 @@ public class MainActivity extends Activity {
                 default -> { }
             }
         }
-        View divider=new View(this);
-        divider.setBackgroundColor(getColor(R.color.pocket_divider));
-        LinearLayout.LayoutParams edge=new LinearLayout.LayoutParams(dp(1),dp(18));
-        edge.setMargins(dp(6),0,dp(6),0);
-        footer.addView(divider,edge);
-        if(r.onPocket)addGlyph(footer,R.drawable.ic_pocket,muted);
-        if(r.localPath!=null)addGlyph(footer,R.drawable.ic_phone,muted);
-        if(!r.onPocket && r.localPath==null)addGlyph(footer,R.drawable.ic_audio_removed,muted);
         tile.setContentDescription(name+". "+captured+". "+RecordingPresentation.duration(seconds)+". "+state+
             (summary==null?"":". "+summary)+". "+audioLocation(r));
         tile.setFocusable(true);
         tile.setScreenReaderFocusable(true);
-        tile.setOnClickListener(v->readTranscript(r,name,captured));
+        tile.setOnClickListener(v->readTranscript(r,captured));
     }
 
-    private void tileAction(LinearLayout row,int icon,String label,boolean enabled,View.OnClickListener action){
+    private void tileAction(LinearLayout row,int icon,String label,View.OnClickListener action){
         ImageButton button=new ImageButton(this);
         button.setImageResource(icon);
         button.setColorFilter(ink);
@@ -267,8 +257,6 @@ public class MainActivity extends Activity {
         button.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x18701fa3),null,background(surface,24)));
         button.setOnClickListener(action);
-        button.setEnabled(enabled);
-        button.setAlpha(enabled?1f:0.35f);
         row.addView(button,new LinearLayout.LayoutParams(dp(48),dp(48)));
     }
 
@@ -628,11 +616,66 @@ public class MainActivity extends Activity {
         return recording.category==null?captured:recording.category+" · "+captured;
     }
 
-    private void readTranscript(Recording recording,String name,String captured){
+    private void detailIdentity(LinearLayout group,String id){
+        Recording current=store.recording(id);
+        group.removeAllViews();
+        if(current==null)return;
+        String fallback=current.device.equals("phone")?"Phone recording":"Pocket recording";
+        String name=current.title.isBlank()?fallback:current.title;
+        String context=store.recordingContext(id);
+        TextView title=text(name,22,ink);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView note=text(context.isBlank()?"Add context":context,15,muted);
+        group.addView(title);
+        group.addView(note);
+        title.setContentDescription(name+". Edit recording name");
+        note.setContentDescription(context.isBlank()?"Add recording context":context+". Edit context");
+        title.setFocusable(true);
+        note.setFocusable(true);
+        View.OnClickListener edit=source->{
+            group.removeAllViews();
+            EditText nameField=field(group,"Recording name",current.title,false);
+            nameField.setHint(fallback);
+            EditText contextField=field(group,"Context",context,false);
+            contextField.setSingleLine(false);
+            contextField.setMinLines(2);
+            contextField.setMaxLines(5);
+            contextField.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout controls=new LinearLayout(this);
+            group.addView(controls);
+            Button save=button("Save",()->{
+                String edited=nameField.getText().toString().trim();
+                String storedTitle=edited.equals(current.title)?store.title(id):edited;
+                store.editRecording(id,storedTitle,contextField.getText().toString().trim());
+                detailIdentity(group,id);
+                refreshScreen();
+            });
+            controls.addView(save,new LinearLayout.LayoutParams(0,-2,1));
+            controls.addView(button("Cancel",()->detailIdentity(group,id)),new LinearLayout.LayoutParams(0,-2,1));
+            EditText input=source==title?nameField:contextField;
+            input.requestFocus();
+            input.setSelection(input.length());
+            input.post(()->getSystemService(android.view.inputmethod.InputMethodManager.class)
+                .showSoftInput(input,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));
+        };
+        title.setOnClickListener(edit);
+        note.setOnClickListener(edit);
+    }
+
+    private void readTranscript(Recording recording,String captured){
         LinearLayout body=column();body.setPadding(dp(24),dp(12),dp(24),dp(24));
+        LinearLayout identity=column();
+        body.addView(identity);
+        detailIdentity(identity,recording.id);
         body.addView(text(recordingCaption(recording,captured)+" · "+RecordingPresentation.duration(recording.durationSeconds),14,muted));
         body.addView(text(audioLocation(recording),14,muted));
-        if(recording.localPath!=null)body.addView(button("Play recording",()->play(recording)));
+        if(recording.localPath!=null){
+            Button playback=new Button(this);
+            playback.setAllCaps(false);
+            playback.setText("Play recording");
+            playback.setOnClickListener(v->togglePlayback(recording,playback));
+            body.addView(playback);
+        }
         Button actions=new Button(this);
         actions.setText("Recording actions");
         actions.setAllCaps(false);
@@ -645,7 +688,7 @@ public class MainActivity extends Activity {
         details.addView(progressLabel);details.addView(bar,new LinearLayout.LayoutParams(-1,dp(8)));
         TextView partial=text("",17,ink);partial.setTextIsSelectable(true);details.addView(partial);
         ScrollView scroll=new ScrollView(this);scroll.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(name).setView(scroll).setPositiveButton("Close",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(this).setView(scroll).setPositiveButton("Close",null).create();
         androidx.lifecycle.Observer<String> observer=new androidx.lifecycle.Observer<>(){
             private int lastChunks=-1;
             private boolean wasTranscribing;
@@ -674,17 +717,17 @@ public class MainActivity extends Activity {
                         if(percent>=0)bar.setProgress(percent);
                         if(lastChunks<0 && c.getInt(2)!=0){
                             Button previous=button("View previous transcript",()->{
-                                try(var t=store.getReadableDatabase().rawQuery("SELECT transcript FROM processing WHERE id=?",new String[]{recording.id})){
+                                try(var t=store.getReadableDatabase().rawQuery("SELECT transcript,transcript_ends FROM processing WHERE id=?",new String[]{recording.id})){
                                     if(t.moveToFirst())new AlertDialog.Builder(MainActivity.this).setTitle("Previous transcript")
-                                        .setMessage(t.getString(0)).setPositiveButton("Close",null).show();
+                                        .setMessage(TranscriptReader.format(t.getString(0),t.getString(1))).setPositiveButton("Close",null).show();
                                 }
                             });
                             details.addView(previous);
                         }
                         if(chunks!=lastChunks){
                             lastChunks=chunks;
-                            try(var t=store.getReadableDatabase().rawQuery("SELECT coalesce(rerun_draft,transcript) FROM processing WHERE id=?",new String[]{recording.id})){
-                                if(t.moveToFirst())partial.setText(t.getString(0));
+                            try(var t=store.getReadableDatabase().rawQuery("SELECT coalesce(rerun_draft,transcript), CASE WHEN rerun_draft IS NULL THEN transcript_ends ELSE draft_ends END FROM processing WHERE id=?",new String[]{recording.id})){
+                                if(t.moveToFirst())partial.setText(TranscriptReader.format(t.getString(0),t.getString(1)));
                             }
                         }
                         return;
@@ -698,14 +741,17 @@ public class MainActivity extends Activity {
                 showTranscript(details,recording);
             }
         };
-        dialog.setOnDismissListener(d->ProcessingWorker.updates.removeObserver(observer));
+        dialog.setOnDismissListener(d->{
+            ProcessingWorker.updates.removeObserver(observer);
+            stopPlayback();
+        });
         dialog.show();
         ProcessingWorker.updates.observeForever(observer);
         if(ProcessingWorker.updates.getValue()==null)observer.onChanged(null);
     }
 
     private void showTranscript(LinearLayout body,Recording recording){
-        try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,stage,rerun_draft IS NOT NULL,summary,summary_profile,summary_error FROM processing WHERE id=?",new String[]{recording.id})){
+        try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,stage,rerun_draft IS NOT NULL,summary,summary_profile,summary_error,transcript_ends FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()&&!c.getString(0).isBlank()){
                 String full=c.getString(0);
                 boolean partial=!LocalSummary.available(c.getString(1),c.getInt(2)!=0);
@@ -728,7 +774,7 @@ public class MainActivity extends Activity {
                     });
                 }
                 title(body,partial?"Transcript so far":"Transcript",19);
-                TextView transcript=text(full,17,ink);transcript.setTextIsSelectable(true);body.addView(transcript);
+                TextView transcript=text(TranscriptReader.format(full,c.getString(6)),17,ink);transcript.setLineSpacing(dp(3),1f);transcript.setTextIsSelectable(true);body.addView(transcript);
             }else{
                 String status=store.processingStatus(recording.id);
                 body.addView(text(status==null?"No transcript yet":status,16,muted));
@@ -736,8 +782,54 @@ public class MainActivity extends Activity {
         }
     }
     private void history(){String value=String.join("\n\n",store.events());TextView v=text(value.isEmpty()?"No transfers yet.":value,14,ink);v.setPadding(dp(20),dp(10),dp(20),dp(10));ScrollView box=new ScrollView(this);box.addView(v);new AlertDialog.Builder(this).setTitle("Transfer history").setView(box).setPositiveButton("Close",null).show();}
-    private void play(Recording r){stopPlayback();try{if(r.localPath==null||!new File(r.localPath).isFile()){toast("Local audio is unavailable");return;}engine.playing(r.localPath);player=new MediaPlayer();player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());player.setDataSource(r.localPath);player.setOnPreparedListener(p->p.start());player.setOnCompletionListener(p->stopPlayback());player.setOnErrorListener((p,a,b)->{stopPlayback();toast("Unable to play this recording");return true;});player.prepareAsync();new AlertDialog.Builder(this).setTitle("Playing recording").setMessage("Audio plays from this phone's private storage.").setPositiveButton("Stop",(d,w)->stopPlayback()).setOnCancelListener(d->stopPlayback()).show();}catch(Exception e){stopPlayback();toast("Unable to play this recording");}}
-    private void stopPlayback(){if(player!=null){player.release();player=null;}if(engine!=null)engine.playing(null);}
+    private Button playbackControl;
+    private void togglePlayback(Recording recording,Button control){
+        try{
+            if(player!=null && playbackControl==control){
+                if(player.isPlaying()){
+                    player.pause();
+                    control.setText("Resume playback");
+                }else{
+                    player.start();
+                    control.setText("Pause playback");
+                }
+                return;
+            }
+            stopPlayback();
+            if(!new File(recording.localPath).isFile()){
+                toast("Local audio is unavailable");
+                return;
+            }
+            engine.playing(recording.localPath);
+            playbackControl=control;
+            control.setEnabled(false);
+            player=new MediaPlayer();
+            player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            player.setDataSource(recording.localPath);
+            player.setOnPreparedListener(prepared->{
+                if(prepared!=player)return;
+                prepared.start();
+                control.setEnabled(true);
+                control.setText("Pause playback");
+            });
+            player.setOnCompletionListener(finished->{if(finished==player)stopPlayback();});
+            player.setOnErrorListener((failed,what,extra)->{
+                if(failed==player){stopPlayback();toast("Unable to play this recording");}
+                return true;
+            });
+            player.prepareAsync();
+        }catch(Exception e){stopPlayback();toast("Unable to play this recording");}
+    }
+    private void stopPlayback(){
+        if(player!=null){player.release();player=null;}
+        if(playbackControl!=null){
+            playbackControl.setText("Play recording");
+            playbackControl.setEnabled(true);
+            playbackControl=null;
+        }
+        if(engine!=null)engine.playing(null);
+    }
     private void chooseRecorder(String address){
         try{
             if(secrets.get("binding:"+address)!=null||(address.equals(settings.device())&&hasBinding())){

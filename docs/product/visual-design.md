@@ -8,9 +8,11 @@ New installations open a short setup dialog. One tap selects the offline default
 
 ## Recording tiles
 
-Recent recordings and Library share a two-line tile. The header keeps Play, Edit and More in 48 dp touch targets. Play becomes available when local audio exists. Tap the row to open details; More exposes retry and deletion actions. The lower line separates processing indicators from the last known Pocket and phone copies. Text can grow with system font size.
+Recent recordings and Library share a two-line tile. More is the only header action. Under the title, dots separate the time, last known audio locations and duration. Processing indicators sit below the metadata. Tap the row to open details; More exposes retry and deletion actions. Text can grow with system font size.
 
 Queued work shows the step glyph and a muted clock. Active work uses Pocket purple, a loader and a verb. Download progress belongs to the current file and includes its connection. Completion uses the step glyph alone in delivered green. A failure keeps the step glyph and adds the shared amber warning. Summary and delivery have independent indicators, so a readable transcript remains visible. The row announces its state and audio location to accessibility services.
+
+Recording details offer inline play, pause and resume when phone audio exists. Tap the name or context to edit in place; Save commits both fields and Cancel discards the draft. New transcriptions show elapsed audio-block start times at 30-second intervals. Silent blocks are skipped. Existing untimed text uses sentence-based paragraphs. A rerun replaces the saved text and its timing together. Speaker identity is unavailable from these transcription results; sharing and agent delivery use the original plain text.
 
 [MainActivity](../../android/app/src/main/java/ai/omiro/openpocket/MainActivity.java) owns the layout and actions. [TileStatus](../../android/app/src/main/java/ai/omiro/openpocket/TileStatus.java) maps recording and worker states to indicators. [SyncEngine](../../android/app/src/main/java/ai/omiro/openpocket/SyncEngine.java) supplies file-specific progress. [Recording presentation tests](../../android/app/src/test/java/ai/omiro/openpocket/RecordingPresentationTest.java) cover download precedence and concurrent processing states.
 

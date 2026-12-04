@@ -358,19 +358,6 @@ final class ProcessingSettings {
         } catch(Exception e){activity.toast("Could not read agent instructions");}
     }
 
-    void recordingNote(Recording recording, TextView preview) {
-        LinearLayout form=form();
-        EditText title=noteInput(form,"Recording name",store.title(recording.id),"e.g. Design review");
-        title.setSingleLine(true);
-        EditText input=noteInput(form,"Context (optional)",store.recordingContext(recording.id),
-            "What was this meeting about? What should the agent focus on?");
-        dialog("Edit recording",form,"Save",()->{
-            String value=input.getText().toString().trim();
-            store.editRecording(recording.id,title.getText().toString().trim(),value);
-            if(preview!=null){preview.setText(value);preview.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);}
-        });
-    }
-
     private void copySetup(String message) {
         activity.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Open Pocket setup",message));
     }

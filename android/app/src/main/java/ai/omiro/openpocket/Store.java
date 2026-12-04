@@ -21,7 +21,7 @@ final class Store extends SQLiteOpenHelper {
     final CaptureLocation location;
     private final Context app;
     Store(Context context) { this(context,"openpocket.db"); }
-    Store(Context context,String name) { super(context,name,null,11); app=context.getApplicationContext(); location = new CaptureLocation(context); }
+    Store(Context context,String name) { super(context,name,null,12); app=context.getApplicationContext(); location = new CaptureLocation(context); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE destinations(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,remote_id TEXT NOT NULL)");
         db.execSQL("CREATE TABLE recordings(id TEXT PRIMARY KEY,device TEXT NOT NULL,folder TEXT NOT NULL,file TEXT NOT NULL,state TEXT NOT NULL,local_path TEXT,destination_id TEXT,error TEXT,created_at INTEGER NOT NULL,duration_seconds INTEGER NOT NULL,size INTEGER NOT NULL DEFAULT 0,delivered_at INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,created_iso TEXT NOT NULL,sha256 TEXT,approved INTEGER NOT NULL DEFAULT 1,attempted INTEGER NOT NULL DEFAULT 0,on_pocket INTEGER NOT NULL DEFAULT 1,receipt TEXT,location TEXT)");
@@ -34,8 +34,14 @@ final class Store extends SQLiteOpenHelper {
         addDeliveryClock(db);
         SummaryWorker.schema(db);
         addRecordingMetadata(db);
+        addTranscriptOffsets(db);
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); if(oldVersion<11)addRecordingMetadata(db); }
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); if(oldVersion<11)addRecordingMetadata(db); if(oldVersion<12)addTranscriptOffsets(db); }
+    private static void addTranscriptOffsets(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE processing ADD COLUMN transcript_ends TEXT");
+        db.execSQL("ALTER TABLE processing ADD COLUMN draft_ends TEXT");
+    }
+
     private static void addRecordingMetadata(SQLiteDatabase db){
         db.execSQL("ALTER TABLE recordings ADD COLUMN generated_title TEXT");
         db.execSQL("ALTER TABLE recordings ADD COLUMN category TEXT");
@@ -74,7 +80,7 @@ final class Store extends SQLiteOpenHelper {
         db.execSQL("ALTER TABLE processing ADD COLUMN rerun_draft TEXT");
     }
     void rerunTranscription(String id,String replacementProfile){
-        getWritableDatabase().execSQL("UPDATE processing SET stage='transcribe',profile=coalesce(?,profile),rerun_draft='',chunks=0,error=NULL,progress=NULL WHERE id=? AND (stage IN ('done','review') OR (stage='transcribe' AND error IS NOT NULL)) AND EXISTS(SELECT 1 FROM recordings WHERE recordings.id=processing.id AND local_path IS NOT NULL)",new Object[]{replacementProfile,id});
+        getWritableDatabase().execSQL("UPDATE processing SET stage='transcribe',profile=coalesce(?,profile),rerun_draft='',draft_ends=NULL,chunks=0,error=NULL,progress=NULL WHERE id=? AND (stage IN ('done','review') OR (stage='transcribe' AND error IS NOT NULL)) AND EXISTS(SELECT 1 FROM recordings WHERE recordings.id=processing.id AND local_path IS NOT NULL)",new Object[]{replacementProfile,id});
         ProcessingWorker.queueReviewed(app,id);
     }
     private static void addLibraryFields(SQLiteDatabase db){

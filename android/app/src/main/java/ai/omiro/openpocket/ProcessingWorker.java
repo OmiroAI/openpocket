@@ -48,9 +48,15 @@ public final class ProcessingWorker extends Worker {
                             new LocalWhisper(getApplicationContext(),config.getString("model"),config.optBoolean("gpu"),config.optString("phrases"),
                                 percent->progress(db,id,"Downloading model · "+percent+"%")):ProcessingHttp.whisper(config)){
                             String column=rerun?"rerun_draft":"transcript";
+                            String ends=rerun?"draft_ends":"transcript_ends";
+                            String joined="trim("+column+" || ' ' || ?1)";
+                            // Commit code-point offsets with the text. A resumed pre-upgrade
+                            // transcript keeps NULL offsets because its earlier boundaries are unknown.
+                            String checkpoint="UPDATE processing SET chunks=chunks+1,"+column+"="+joined+
+                                ","+ends+"=(CASE WHEN chunks=0 THEN '' ELSE "+ends+" || ',' END) || length("+joined+")"+
+                                " WHERE id=?2 AND chunks=?3 AND stage='transcribe'";
                             var pipeline=new ai.omiro.openpocket.core.TranscriptPipeline(provider,completed,
-                                (index,text)->db.execSQL("UPDATE processing SET chunks=chunks+1,"+column+"=trim("+column+" || ' ' || ?) WHERE id=? AND chunks=?",
-                                    new Object[]{text,id,index}),this::isStopped);
+                                (index,text)->db.execSQL(checkpoint,new Object[]{text,id,index}),this::isStopped);
                             AudioChunks.read(r.localPath,(index,samples,count)->{
                                 if(index>=completed)progress(db,id,"Transcribing · "+Math.min(r.durationSeconds,index*(long)AudioChunks.CHUNK_SECONDS)+" of "+r.durationSeconds+" sec");
                                 pipeline.accept(index,samples,count);
@@ -59,7 +65,7 @@ public final class ProcessingWorker extends Worker {
                     }
                     if(isStopped())return Result.success();
                     if(rerun){
-                        db.execSQL("UPDATE processing SET transcript=rerun_draft,rerun_draft=NULL,stage='done',progress=NULL WHERE id=? AND stage='transcribe'",new Object[]{id});
+                        db.execSQL("UPDATE processing SET transcript=rerun_draft,transcript_ends=draft_ends,draft_ends=NULL,rerun_draft=NULL,stage='done',progress=NULL WHERE id=? AND stage='transcribe'",new Object[]{id});
                         SummaryWorker.schedule(getApplicationContext(),store);
                         updates.postValue(id);
                         return Result.success();
