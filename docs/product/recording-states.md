@@ -96,6 +96,19 @@ flowchart TD
     class A,B,C,D,S,R main
 ```
 
+### Recording card mockups
+
+Six snapshots of the same recording. The first two show one transfer moving from the queue to Bluetooth. The next four show possible processing outcomes. Each card is drawn at 360 layout units wide. The percentage belongs to the recording named on the card. The audio location changes only when the phone copy is verified or Pocket confirms deletion.
+
+![Morning walk — Waiting to download](../assets/recording-cards/queued.svg)
+![Morning walk — Downloading](../assets/recording-cards/downloading.svg)
+
+![Morning walk — Transcription failed](../assets/recording-cards/transcription-failed.svg)
+![Morning walk — Summarizing](../assets/recording-cards/summarizing.svg)
+
+![Morning walk — Summary failed](../assets/recording-cards/summary-failed.svg)
+![Morning walk — Summary ready](../assets/recording-cards/summary-ready.svg)
+
 ### Proposed recording card states
 
 Every background step uses the same visual rule. **The main icon answers “which step?” The color, small mark, and label answer “what is happening?”** Apply color to the icons and progress indicator. Keep the label in normal high-contrast text and the audio-location line neutral.

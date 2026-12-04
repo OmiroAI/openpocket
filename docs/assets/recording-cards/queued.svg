@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="179" viewBox="0 0 360 179" role="img" aria-labelledby="title desc">
+<title id="title">Morning walk — Waiting to download</title>
+<desc id="desc">Waiting to download Next in the download queue.   On Pocket only</desc>
+<rect x="0.5" y="0.5" width="359" height="178" rx="16" fill="white" stroke="#d7dfe6"/>
+<g font-family="Roboto, Arial, sans-serif">
+<text x="18" y="33" font-size="21" font-weight="600" fill="#202631" text-anchor="start">Morning walk</text>
+<text x="18" y="55" font-size="13" font-weight="400" fill="#586576" text-anchor="start">Today, 08:42  ·  12 min 18 sec</text>
+<svg x="320" y="17" width="22" height="22" viewBox="0 0 26 26"><g transform="translate(1 1)"><path d="M12,4a2,2 0,1 0,0 4a2,2 0,1 0,0 -4M12,10a2,2 0,1 0,0 4a2,2 0,1 0,0 -4M12,16a2,2 0,1 0,0 4a2,2 0,1 0,0 -4" fill="#202631" /></g></svg>
+<svg x="17" y="76" width="40" height="21.8182" viewBox="0 0 44 24"><g transform="translate(1 1) scale(.91)"><path d="M12 3v12m-5-5 5 5 5-5 M4 16v5h16v-5" fill="none" stroke="#59636E" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g>
+  <g transform="translate(25 4) scale(.67)"><path d="M12,2a10,10 0,1 0,0.01 0z M12,4a8,8 0,1 1,-0.01 0z M11,7h2v5l4,2 -1,2 -5,-3z" fill="#59636E" fill-rule="evenodd" /></g></svg>
+<text x="65" y="93" font-size="16" font-weight="600" fill="#202631" text-anchor="start">Waiting to download</text>
+<text x="65" y="117" font-size="13" font-weight="400" fill="#49576a" text-anchor="start">Next in the download queue.</text>
+<rect x="18" y="132" width="324" height="1" rx="0" fill="#e1e6eb" stroke="none"/>
+<svg x="18" y="144" width="20" height="20" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="3" fill="#202631"/>
+  <rect x="4" y="7" width="16" height="7" rx="3.5" fill="#f5f7f8"/>
+  <g fill="#202631">
+    <circle cx="7.5" cy="10.5" r="1.7"/>
+    <circle cx="16.5" cy="10.5" r="1.7"/>
+  </g>
+  <path d="m6 20 2-4h8l2 4" fill="none" stroke="#f5f7f8" stroke-width="1.4"/></svg>
+<text x="46" y="159" font-size="13" font-weight="500" fill="#485565" text-anchor="start">On Pocket only</text></g>
+</svg>
