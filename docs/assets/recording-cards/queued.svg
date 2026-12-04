@@ -1,15 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="68" viewBox="0 0 360 68" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="52" viewBox="0 0 360 52" role="img" aria-labelledby="title desc">
 <title id="title">Morning walk</title>
 <desc id="desc">Waiting to download, audio on Pocket only</desc>
-<rect x=".5" y=".5" width="359" height="67" rx="10" fill="#fff" stroke="#D6C9DE"/>
+<rect x=".5" y=".5" width="359" height="51" rx="10" fill="#fff" stroke="#D6C9DE"/>
 <g font-family="Roboto, Arial, sans-serif">
 <text x="13" y="20" font-size="16" font-weight="600" fill="#201727">Morning walk</text>
-<text x="13" y="39" font-size="12" fill="#605567">08:42 ·</text>
-<text x="73" y="39" font-size="12" fill="#605567">· 12m 18s</text>
-<g transform="translate(13 42)"><g transform="translate(0 0)"><path d="M12 3v12m-5-5 5 5 5-5 M4 16v5h16v-5" fill="none" stroke="#605567" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g>
-  <g transform="translate(26 4) scale(.667)"><path d="M12,2a10,10 0,1 0,0.01 0z M12,4a8,8 0,1 1,-0.01 0z M11,7h2v5l4,2 -1,2 -5,-3z" fill="#605567" fill-rule="evenodd" /></g></g>
+<text x="13" y="39" font-size="12" fill="#605567">08:42 · 12m 18s ·</text>
+<text x="146" y="39" font-size="12" fill="#605567">·</text>
+<g transform="translate(155 26) scale(.667)"><g><path d="M12 3v12m-5-5 5 5 5-5 M4 16v5h16v-5" fill="none" stroke="#605567" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g>
+  <g transform="translate(27 0)"><path d="M12,2a10,10 0,1 0,0.01 0z M12,4a8,8 0,1 1,-0.01 0z M11,7h2v5l4,2 -1,2 -5,-3z" fill="#605567" fill-rule="evenodd" /></g></g>
 
-<g transform="translate(54 26) scale(.667)"><rect x="1" y="4" width="22" height="16" rx="3" fill="#605567"/>
+<g transform="translate(126 26) scale(.667)"><rect x="1" y="4" width="22" height="16" rx="3" fill="#605567"/>
   <rect x="4" y="7" width="16" height="7" rx="3.5" fill="#f5f7f8"/>
   <g fill="#605567">
     <circle cx="7.5" cy="10.5" r="1.7"/>

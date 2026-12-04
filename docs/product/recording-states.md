@@ -98,7 +98,7 @@ flowchart TD
 
 ### Recording card mockups
 
-Each mockup is a 360 × 68 layout-unit Library row at default text size. More sits at the top right, level with the title. Below it, dots separate the recording’s start time, audio location and duration (for example, 12m 18s). Processing glyphs are 24 units, storage glyphs and phase marks are 16, and More is 20 within a 48-unit touch target. Only active processing gets a visible verb and loader. Tap the tile for the transcript and playback. Tap the name or context in details to edit, then Save or Cancel. More exposes retry and deletion. Let long titles truncate and the row grow for larger system text.
+Each mockup is 360 layout units wide. Below the title, the row shows start time, duration, storage icons, then processing icons. Inline icons are 16 units. Only a running task adds a line below, with a 24-unit step glyph, loader and verb. Idle rows are 52 units tall and active examples are 68. More stays top right within a 48-unit touch target. Tap the tile for the transcript and playback. Tap the name or context in details to edit, then Save or Cancel. More exposes retry and deletion. Let long titles truncate and the row grow for larger system text.
 
 ![Morning walk — Waiting to download](../assets/recording-cards/queued.svg)
 ![Morning walk — Downloading](../assets/recording-cards/downloading.svg)
@@ -150,7 +150,7 @@ When several stages coexist, show the first unfinished prerequisite. A failed do
 
 ### Audio location on the recording card
 
-Keep audio location beside the time, visible during and after processing. The proposed Pocket icon is a wide, filled audio cassette with two reels. The phone is a tall, outlined screen. The silhouettes stay distinct when both appear together. “Pocket” names the recorder explicitly, since the phone is also a device.
+Keep audio location immediately after the duration, visible during and after processing. The proposed Pocket icon is a wide, filled audio cassette with two reels. The phone is a tall, outlined screen. The silhouettes stay distinct when both appear together. “Pocket” names the recorder explicitly, since the phone is also a device.
 
 | State | Icon | Explanation |
 | --- | --- | --- |
