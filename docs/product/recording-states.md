@@ -99,7 +99,7 @@ flowchart TD
 | Primary label | Mapping and action |
 | --- | --- |
 | **Recording** | Active or paused capture. Show “Paused” and Resume when paused. |
-| **Getting audio** | Pocket discovery, queue, transfer, or scheduled download retry. Show the specific step. During transfer show filename, connection, per-file progress, and batch position when relevant. |
+| **Getting audio** | Pocket discovery, queue, transfer, or scheduled download retry. Show the specific step. During transfer show progress for this recording and the active connection. |
 | **Preparing transcript** | Audio is local and initial transcription is queued, fetching a model, running, or waiting for an automatic retry. Playback is available. |
 | **Ready** | The user can read a saved transcript, or play local audio when transcription is off. Use the detail “Transcript ready” or “Audio ready”. A rerun can show “Updating transcript” while the previous transcript stays readable. |
 | **Needs attention** | An initial download or transcription requires intervention. Name the failed step, explain the reason, and offer its recovery action. Give this priority over an idle processing entry. |
@@ -107,7 +107,28 @@ flowchart TD
 
 **Keep optional work visible on a ready recording.** For example, a card can say **Ready · Transcript ready**, with **Summary failed · Retry** beneath it. Delivery can likewise say **Ready to send**, **Sending**, **Sent**, or **Delivery uncertain · Check Muse**. The last case calls for checking the destination before deciding whether to send again. Neither optional task should hide a readable transcript.
 
-**Keep copy location separate from progress.** Show whether audio is on Pocket, on the phone, or on both, using the last confirmed information. If neither copy is available, keep a saved transcript readable. If only the Library entry remains, show **Needs attention · Audio unavailable**. Pair the primary label with text even if its icon changes. This lets the icon discussion focus on five visible states, with removal represented by the entry disappearing.
+### Audio location on the recording card
+
+Give audio location its own line, visible during and after processing. These are proposed labels and icon concepts. “Pocket” names the recorder explicitly, since the phone is also a device.
+
+| Icon concept | Audio location | When to show it |
+| --- | --- | --- |
+| Recorder | **On Pocket only** | The original is on Pocket. A queued, partial, or failed download still has this location. |
+| Phone | **On phone only** | Phone capture saved locally, or Pocket acknowledged deletion and the downloaded phone copy remains. |
+| Recorder + phone | **On Pocket and phone** | The app has confirmed the original and finished checking and saving the phone copy. |
+| Crossed-out audio | **Audio removed completely** | Both copies are confirmed absent. A retained transcript or summary can still be opened. If the user deletes the entire Library entry, show the result in the deletion confirmation. |
+
+A disconnected Pocket leaves its last known location intact. If deletion is awaiting confirmation, say so. Pair each icon with its label so the user can distinguish “last seen on Pocket” from “deleted from Pocket”.
+
+### Download progress on the recording card
+
+Show progress on the active recording. The card already identifies the file, so its percentage has one clear meaning. For example:
+
+> **Morning walk**<br>
+> ↓ Downloading · 40% · Bluetooth<br>
+> **Audio location** · On Pocket only
+
+Use a determinate progress bar when the total is known. Other queued cards can say **Waiting to download**. For a batch, put **2 of 5 recordings downloaded** in the Downloads section. After the file is verified, remove its transfer bar, update the location to **On Pocket and phone**, and show the next processing step. On failure, replace the bar with **Download failed** and a retry action on that recording.
 
 ## Where the audio remains
 
@@ -123,7 +144,9 @@ The source name (“Pocket recording” or “Phone recording” when untitled) 
 
 ## What the Library icons mean
 
-The primary and summary indicators expose their labels through tooltips and accessibility descriptions. The ordinary card displays glyphs alongside duration and action buttons.
+![Released recording icons, labeled from Warning through More](../assets/recording-icons.svg)
+
+The shapes above come from the released Android drawables. The spinning ring is a runtime overlay. The primary and summary indicators expose their labels through tooltips and accessibility descriptions. The ordinary card displays glyphs alongside duration and action buttons.
 
 | Glyph | Meaning in 0.5.0 |
 | --- | --- |
