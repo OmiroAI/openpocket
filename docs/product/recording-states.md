@@ -98,7 +98,7 @@ flowchart TD
 
 ### Recording card mockups
 
-Each mockup is a 360 × 74 layout-unit Library row at default text size. The header pairs the title and time with Play, Edit and More. Each control has a 48-unit touch target; Play is dimmed until local audio is available. Processing icons sit below; the separate group on the right shows audio location. Only active work gets a visible verb and loader. Tap the tile body for the transcript and full status. More opens recording-specific actions, including retry and deletion. Let long titles truncate and the row grow for larger system text.
+Each mockup is a 360 × 68 layout-unit Library row at default text size. Under the title, dots separate the time, audio location and duration. The only trailing action is More, with a 48-unit touch target. Only active processing gets a visible verb and loader. Tap the tile for the transcript and playback. Tap the name or context in details to edit, then Save or Cancel. More exposes retry and deletion. Let long titles truncate and the row grow for larger system text.
 
 ![Morning walk — Waiting to download](../assets/recording-cards/queued.svg)
 ![Morning walk — Downloading](../assets/recording-cards/downloading.svg)
@@ -150,7 +150,7 @@ When several stages coexist, show the first unfinished prerequisite. A failed do
 
 ### Audio location on the recording card
 
-Keep audio location in the trailing icon group, visible during and after processing. The proposed Pocket icon is a wide, filled audio cassette with two reels. The phone is a tall, outlined screen. The silhouettes stay distinct when both appear together. “Pocket” names the recorder explicitly, since the phone is also a device.
+Keep audio location beside the time, visible during and after processing. The proposed Pocket icon is a wide, filled audio cassette with two reels. The phone is a tall, outlined screen. The silhouettes stay distinct when both appear together. “Pocket” names the recorder explicitly, since the phone is also a device.
 
 | State | Icon | Explanation |
 | --- | --- | --- |
