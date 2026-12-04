@@ -104,8 +104,8 @@ Read each row as it would appear on one recording. The icon identifies the step.
 | --- | --- | --- |
 | **Recording** | ![Recording](../assets/recording-status/recording.svg) | Capture is active. |
 | **Paused** | ![Pause](../assets/recording-status/pause.svg) | Capture can resume. |
-| **Waiting to download** | ![Download](../assets/recording-status/download.svg) | The recording is queued. Show its position when known. |
-| **Downloading** | ![Download](../assets/recording-status/download.svg) | Show the transfer percentage and Bluetooth or Wi-Fi on this card. |
+| **Waiting to download** | ![Download](../assets/recording-status/download.svg) ![Queued](../assets/recording-status/time.svg) | The clock marks this file as queued. Show its queue position when known. |
+| **Downloading** | ![Download](../assets/recording-status/download.svg) | When this file starts transferring, remove the clock and show a live progress bar and the connection, for example “40% · Bluetooth”. Use indeterminate progress until the total is known. |
 | **Audio ready** | ![Play](../assets/recording-status/play.svg) | Audio is on the phone and available for playback. |
 | **Preparing transcript** | ![Document](../assets/recording-status/doc.svg) | Show what is happening under the label, such as “Waiting”, “Downloading model”, or “Transcribing”. Audio remains playable. |
 | **Transcript ready** | ![Document](../assets/recording-status/doc.svg) | Tap to read. During a rerun, keep the saved transcript accessible and show “Updating transcript”. |
