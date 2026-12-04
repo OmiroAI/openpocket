@@ -24,8 +24,8 @@ android {
         targetSdk 35
         testInstrumentationRunner 'ai.omiro.openpocket.BenchInstrumentation'
         manifestPlaceholders = [cleartextBench: 'false']
-        versionCode 1
-        versionName '0.5.0-dev'
+        versionCode 2
+        versionName '0.5.0'
     }
     buildTypes {
         debug {
