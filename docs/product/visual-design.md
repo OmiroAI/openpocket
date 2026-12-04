@@ -2,9 +2,17 @@
 
 ## Current Android workflow
 
-The recording prototype is implemented with native Views. **Record** puts a Pocket / This phone selector above one microphone action and shows the latest recording below. Active recordings expose Pause or Resume and Stop and save. Pocket commands wait for the recorder's acknowledgement. **Library** opens to all recordings with one-tap filters for Needs attention and Delivered. Transfer and transcription states appear in words. **Settings** puts the default transcription provider first and keeps transcript routing independent.
+The recording prototype is implemented with native Views. **Record** puts a Pocket / This phone selector above one microphone action and shows the latest recording below. Active recordings expose Pause or Resume and Stop and save. Pocket commands wait for the recorder's acknowledgement. **Library** opens to all recordings with one-tap filters for Needs attention and Delivered. Active processing shows a short verb beside its glyph and loader. **Settings** puts the default transcription provider first and keeps transcript routing independent.
 
 New installations open a short setup dialog. One tap selects the offline default and starts the verified download. Choosing an API reveals only its address, model and optional key. Maybe later leaves capture available. Existing installations retain their workflow. The visual palette and semantic status colors live in `android/app/src/main/res/values/theme.xml` so another palette can retain the same hierarchy and controls.
+
+## Recording tiles
+
+Recent recordings and Library share a two-line tile. The header keeps Play, Edit and More in 48 dp touch targets. Play becomes available when local audio exists. Tap the row to open details; More exposes retry and deletion actions. The lower line separates processing indicators from the last known Pocket and phone copies. Text can grow with system font size.
+
+Queued work shows the step glyph and a muted clock. Active work uses Pocket purple, a loader and a verb. Download progress belongs to the current file and includes its connection. Completion uses the step glyph alone in delivered green. A failure keeps the step glyph and adds the shared amber warning. Summary and delivery have independent indicators, so a readable transcript remains visible. The row announces its state and audio location to accessibility services.
+
+[MainActivity](../../android/app/src/main/java/ai/omiro/openpocket/MainActivity.java) owns the layout and actions. [TileStatus](../../android/app/src/main/java/ai/omiro/openpocket/TileStatus.java) maps recording and worker states to indicators. [SyncEngine](../../android/app/src/main/java/ai/omiro/openpocket/SyncEngine.java) supplies file-specific progress. [Recording presentation tests](../../android/app/src/test/java/ai/omiro/openpocket/RecordingPresentationTest.java) cover download precedence and concurrent processing states.
 
 ## Earlier design iterations
 

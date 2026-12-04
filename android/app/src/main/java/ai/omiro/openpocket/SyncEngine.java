@@ -227,17 +227,24 @@ final class SyncEngine {
     }
     private void download(Recording r){File directory=new File(context.getFilesDir(),"recordings");if(!directory.isDirectory()&&!directory.mkdirs()){fail(r,"Private storage unavailable");return;}
         String stem=Protocol.remoteStem(r.device,r.file);File temp=new File(directory,"."+stem+".part"),target=new File(directory,stem+".mp3");
-        try{if(directory.getUsableSpace()<110_000_000)throw new AgentApi.Failure("Phone storage is low");store.state(r.id,"downloading",null,0,null);changed("Downloading recording");long size=downloadAudio(new PocketFile(r.folder,r.file,r.durationSeconds),temp);
+        try{if(directory.getUsableSpace()<110_000_000)throw new AgentApi.Failure("Phone storage is low");store.state(r.id,"downloading",null,0,null);changed("Downloading recording");long size=downloadAudio(r.id,new PocketFile(r.folder,r.file,r.durationSeconds),temp);
             MediaExtractor extractor=new MediaExtractor();try{extractor.setDataSource(temp.getAbsolutePath());if(extractor.getTrackCount()==0)throw new IOException();}finally{extractor.release();}
             String hash=AgentApi.digest(temp);java.nio.file.Files.move(temp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);
             store.downloaded(r.id,target.getAbsolutePath(),size,hash);store.event("download","Recording saved and checked");changed("Recording downloaded");
-        }catch(Exception e){temp.delete();fail(r,safe(e));}
+        }catch(Exception e){temp.delete();fail(r,safe(e));}finally{activeDownload=null;}
     }
-    private long downloadAudio(PocketFile file,File temp)throws Exception{
+    private record DownloadProgress(String id,String label){}
+    private volatile DownloadProgress activeDownload;
+    String downloadLabel(String id){
+        DownloadProgress update=activeDownload;
+        return update!=null && update.id().equals(id)?update.label():"Downloading";
+    }
+
+    private long downloadAudio(String id,PocketFile file,File temp)throws Exception{
         if(wifiThisCycle){
             PocketWifiClient client=new PocketWifiClient(context);wifi=client;
             try{if(!visible)throw new InterruptedException();changed("Joining Pocket Wi-Fi · approve Android’s connection prompt");
-                long size=client.download(pocket,file,temp,(done,total)->progress("Downloading over Wi-Fi",done,total));
+                long size=client.download(pocket,file,temp,(done,total)->progress(id,"Wi-Fi",done,total));
                 store.event("download","Wi-Fi transfer completed");return size;
             }catch(Exception e){wifiThisCycle=false;wifiRetryAfter=System.currentTimeMillis()+TimeUnit.MINUTES.toMillis(5);if(!visible)throw e;
                 store.event("download",safe(e)+" · retrying over Bluetooth");changed("Wi-Fi unavailable · using Bluetooth");
@@ -246,9 +253,16 @@ final class SyncEngine {
             }finally{client.close();wifi=null;}
         }
         if(!visible)throw new InterruptedException();
-        return pocket.download(file,temp,(done,total)->progress("Downloading over Bluetooth",done,total));
+        return pocket.download(file,temp,(done,total)->progress(id,"Bluetooth",done,total));
     }
-    private void progress(String stage,long done,long total){long now=System.currentTimeMillis();if(now-lastProgress>300||done==total){lastProgress=now;changed(stage+" · "+(done*100/Math.max(1,total))+"%");}}
+    private void progress(String id,String transport,long done,long total){
+        long now=System.currentTimeMillis();
+        if(now-lastProgress<=300 && done!=total)return;
+        lastProgress=now;
+        String percent=total>0?Math.min(100,done*100/total)+"%":"";
+        activeDownload=new DownloadProgress(id,"Downloading · "+(percent.isEmpty()?"":percent+" · ")+transport);
+        changed("Downloading over "+transport+(percent.isEmpty()?"":" · "+percent));
+    }
     private void fail(Recording r,String error){store.state(r.id,"failed",null,0,error);if(visible){String stage=r.localPath==null?"Download":"Upload";store.event(stage.toLowerCase(java.util.Locale.US),stage+": "+error);changed(stage+": "+error);}}
     static String safe(Exception e){if(e instanceof AgentApi.Failure)return ((AgentApi.Failure)e).safe;if(e instanceof SecurityException)return "Bluetooth permission is required";if(e instanceof javax.net.ssl.SSLException)return "Server certificate could not be verified";if(e instanceof java.net.SocketException||e instanceof java.net.UnknownHostException||e instanceof java.net.SocketTimeoutException)return "Network unavailable";if(e instanceof InterruptedException||e instanceof IOException)return "Transfer interrupted";if(e instanceof IllegalStateException){String m=e.getMessage();if(m!=null&&m.length()<100)return m;}return "Operation failed; check configuration and retry";}
     private void cleanup(){long before=System.currentTimeMillis()-TimeUnit.DAYS.toMillis(7);for(Recording r:store.recordings())if(r.localPath!=null)removeLocal(r,before);}
