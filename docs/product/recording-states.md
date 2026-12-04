@@ -98,26 +98,41 @@ flowchart TD
 
 ### Proposed recording card states
 
-Read each row as it would appear on one recording. The icon identifies the step. The adjacent text distinguishes waiting, working, and ready. For a failure, keep the attempted step’s icon and add **one shared warning triangle** immediately beside it. An automatic retry keeps the step icon with “Waiting to retry”; add the warning when the user needs to act.
+Every background step uses the same visual rule. **The main icon answers “which step?” The color, small mark, and label answer “what is happening?”** Apply color to the icons and progress indicator. Keep the label in normal high-contrast text and the audio-location line neutral.
+
+| Phase | Appearance on a light card | When it changes |
+| --- | --- | --- |
+| **Queued** | Slate gray `#59636E` + clock. “Waiting to …” or “Waiting to retry …”. | Work has been scheduled. Stay gray until the worker actually starts that step for this recording. |
+| **Active** | Blue `#1759A6` + open progress ring. Use a verb such as “Transcribing”. | Show measured progress when available. Otherwise use an indeterminate indicator. With reduced motion, keep the open ring static and retain the verb. |
+| **Complete** | Green `#237044` + check. Name the usable result. | Audio is verified on the phone, the transcript or summary is saved, or the destination confirms delivery. A quiet, static check marks completion. |
+| **Needs action** | Neutral step icon + one amber `#925000` warning triangle. Name the issue. | Show the reason and the recovery action. When a retry is scheduled, return to gray; switch to blue when work resumes. |
+
+**Why blue while working?** Green answers “Can I use it now?” A summary can still fail while it is running. Blue preserves that distinction, and the clock, open ring, check, and warning make the same sequence readable in grayscale. In dark mode use lighter theme equivalents against the actual card surface. Announce the step and phase together to screen readers, for example “Summary, waiting to retry”.
 
 | State | Icon | Explanation |
 | --- | --- | --- |
 | **Recording** | ![Recording](../assets/recording-status/recording.svg) | Capture is active. |
-| **Paused** | ![Pause](../assets/recording-status/pause.svg) | Capture can resume. |
-| **Waiting to download** | ![Download](../assets/recording-status/download.svg) ![Queued](../assets/recording-status/time.svg) | The clock marks this file as queued. Show its queue position when known. |
-| **Downloading** | ![Download](../assets/recording-status/download.svg) | When this file starts transferring, remove the clock and show a live progress bar and the connection, for example “40% · Bluetooth”. Use indeterminate progress until the total is known. |
-| **Audio ready** | ![Play](../assets/recording-status/play.svg) | Audio is on the phone and available for playback. |
-| **Preparing transcript** | ![Document](../assets/recording-status/doc.svg) | Show what is happening under the label, such as “Waiting”, “Downloading model”, or “Transcribing”. Audio remains playable. |
-| **Transcript ready** | ![Document](../assets/recording-status/doc.svg) | Tap to read. During a rerun, keep the saved transcript accessible and show “Updating transcript”. |
-| **Summarizing** | ![Summary](../assets/recording-status/summary.svg) | The transcript is readable while the summary is queued or running. |
-| **Summary ready** | ![Summary](../assets/recording-status/summary.svg) | Tap to read the saved summary. |
-| **Ready to send / Sending transcript** | ![Send](../assets/recording-status/send.svg) | Offer Send when review is required. Show “Sending transcript” once delivery starts. |
-| **Transcript delivered** | ![Delivery](../assets/recording-status/delivery.svg) | The destination confirmed delivery. |
-| **Download failed** | ![Download](../assets/recording-status/download.svg) ![Warning](../assets/recording-status/issue.svg) | Open the reason and offer Retry download. Suppress downstream transcription queue status. |
-| **Transcription failed** | ![Document](../assets/recording-status/doc.svg) ![Warning](../assets/recording-status/issue.svg) | Open the reason and offer Retry transcription. Keep playback available. |
-| **Summary failed** | ![Summary](../assets/recording-status/summary.svg) ![Warning](../assets/recording-status/issue.svg) | Show the reason and Retry summary alongside the readable transcript. |
-| **Delivery failed** | ![Send](../assets/recording-status/send.svg) ![Warning](../assets/recording-status/issue.svg) | Show the reason and Retry delivery. The transcript and any finished summary remain available. |
-| **Delivery uncertain** | ![Send](../assets/recording-status/send.svg) ![Warning](../assets/recording-status/issue.svg) | Ask the user to check the destination before resending. The warning signals an unresolved outcome. |
+| **Paused** | ![Pause](../assets/recording-status/pause.svg) | Resume capture when ready. |
+| **Waiting to download** | ![Download · queued](../assets/recording-status/download-queued.svg) | Show queue position if known. |
+| **Downloading** | ![Download · active](../assets/recording-status/download-active.svg) | Show per-file progress and connection, such as “40% · Bluetooth”. |
+| **Audio ready** | ![Download · complete](../assets/recording-status/download-complete.svg) | The verified audio can be played. |
+| **Download failed** | ![Download · attention](../assets/recording-status/download-attention.svg) | Explain the transfer issue and offer Retry download. |
+| **Waiting to transcribe** | ![Transcription · queued](../assets/recording-status/doc-queued.svg) | Show after local audio is available. |
+| **Transcribing** | ![Transcription · active](../assets/recording-status/doc-active.svg) | Show actual progress or “Downloading model” during model preparation. |
+| **Transcript ready** | ![Transcription · complete](../assets/recording-status/doc-complete.svg) | Tap to read. During a rerun the previous transcript remains available. |
+| **Transcription failed** | ![Transcription · attention](../assets/recording-status/doc-attention.svg) | Keep playback available and offer Retry transcription. |
+| **Waiting to summarize** | ![Summary · queued](../assets/recording-status/summary-queued.svg) | The transcript is already readable. |
+| **Summarizing** | ![Summary · active](../assets/recording-status/summary-active.svg) | Keep the transcript accessible while generating the summary. |
+| **Summary ready** | ![Summary · complete](../assets/recording-status/summary-complete.svg) | Tap to read the saved summary. |
+| **Summary failed** | ![Summary · attention](../assets/recording-status/summary-attention.svg) | Keep the transcript available and offer Retry summary. |
+| **Ready to send** | ![Send](../assets/recording-status/send.svg) | Awaiting your review. Show the Send action; delivery enters the queue only after approval. |
+| **Waiting to send** | ![Delivery · queued](../assets/recording-status/send-queued.svg) | Delivery has been scheduled automatically or after the user chose Send. |
+| **Sending transcript** | ![Delivery · active](../assets/recording-status/send-active.svg) | The app is contacting the destination. |
+| **Transcript delivered** | ![Delivery · complete](../assets/recording-status/send-complete.svg) | The destination confirmed delivery. |
+| **Delivery failed** | ![Delivery · attention](../assets/recording-status/send-attention.svg) | Keep the saved work available and offer Retry delivery. |
+| **Delivery uncertain** | ![Delivery · needs action](../assets/recording-status/send-attention.svg) | Check the destination before resending. |
+
+When several stages coexist, show the first unfinished prerequisite. A failed download takes priority over an idle transcription entry. Once a transcript is readable, keep “Transcript ready” visible and show summary or delivery progress on its own line.
 
 ### Audio location on the recording card
 
