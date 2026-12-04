@@ -7,6 +7,7 @@
 - [Implementation plan](product/implementation-plan.md): delivery stages and verification.
 - `kodi-context.md`: concise, reviewed repository lessons for Kodi workers.
 - `security.md`: rules for local media and credentials.
+- [Real-device QA evidence](hardware-qa.md) for Android candidates.
 
 Keep durable decisions and their evidence in this directory.
 
