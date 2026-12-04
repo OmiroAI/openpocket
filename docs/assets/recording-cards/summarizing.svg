@@ -1,24 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="64" viewBox="0 0 360 64" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="74" viewBox="0 0 360 74" role="img" aria-labelledby="title desc">
 <title id="title">Morning walk</title>
 <desc id="desc">Transcript ready, summarizing, audio on Pocket and phone</desc>
-<rect x=".5" y=".5" width="359" height="63" rx="10" fill="#fff" stroke="#D6C9DE"/>
+<rect x=".5" y=".5" width="359" height="73" rx="10" fill="#fff" stroke="#D6C9DE"/>
 <g font-family="Roboto, Arial, sans-serif">
-<text x="13" y="24" font-size="16" font-weight="600" fill="#201727">Morning walk</text>
-<text x="278" y="23" text-anchor="end" font-size="12" fill="#605567">08:42 · 12:18</text>
-<g transform="translate(13 33) scale(0.85)"><g transform="translate(1 1) scale(.91)"><path d="M4,4h16v16H4z M7,8v2h10V8z M7,12v2h10v-2z M7,16v1h6v-1z" fill="#28684F" fill-rule="evenodd" /></g></g>
-<g transform="translate(38 33) scale(0.85)"><g transform="translate(1 1) scale(.91)"><path d="M3,7h9M3,12h13M3,17h10" fill="none" stroke="#701FA3" stroke-width="2.2" stroke-linecap="round" />
+<text x="13" y="22" font-size="16" font-weight="600" fill="#201727">Morning walk</text>
+<text x="13" y="39" font-size="12" fill="#605567">08:42 · 12:18</text>
+<g transform="translate(13 48) scale(0.85)"><g transform="translate(1 1) scale(.91)"><path d="M4,4h16v16H4z M7,8v2h10V8z M7,12v2h10v-2z M7,16v1h6v-1z" fill="#28684F" fill-rule="evenodd" /></g></g>
+<g transform="translate(38 48) scale(0.85)"><g transform="translate(1 1) scale(.91)"><path d="M3,7h9M3,12h13M3,17h10" fill="none" stroke="#701FA3" stroke-width="2.2" stroke-linecap="round" />
     <path d="M18,1l1.4,3.6L23,6l-3.6,1.4L18,11l-1.4,-3.6L13,6l3.6,-1.4z" fill="#701FA3" /></g>
   <g transform="translate(25 4) scale(.67)"><circle cx="12" cy="12" r="8" fill="none" stroke="#701FA3" stroke-width="3" stroke-dasharray="38 13"/></g></g>
-<text x="80" y="49" fill="#201727" font-size="13">Summarizing</text>
-<path d="M290 11v42" stroke="#E8E0EC"/>
-<g transform="translate(307 23) scale(0.79)"><rect x="1" y="4" width="22" height="16" rx="3" fill="#605567"/>
+<text x="80" y="64" fill="#201727" font-size="13">Summarizing</text>
+<path d="M290 50v18" stroke="#E8E0EC"/>
+<g transform="translate(307 49) scale(0.79)"><rect x="1" y="4" width="22" height="16" rx="3" fill="#605567"/>
   <rect x="4" y="7" width="16" height="7" rx="3.5" fill="#f5f7f8"/>
   <g fill="#605567">
     <circle cx="7.5" cy="10.5" r="1.7"/>
     <circle cx="16.5" cy="10.5" r="1.7"/>
   </g>
   <path d="m6 20 2-4h8l2 4" fill="none" stroke="#f5f7f8" stroke-width="1.4"/></g>
-<g transform="translate(326 23) scale(0.79)"><rect x="6" y="1.5" width="12" height="21" rx="2.8" fill="none" stroke="#605567" stroke-width="2"/>
+<g transform="translate(326 49) scale(0.79)"><rect x="6" y="1.5" width="12" height="21" rx="2.8" fill="none" stroke="#605567" stroke-width="2"/>
   <path d="M10 4h4m-4 15.5h4" stroke="#605567" stroke-width="1.8" stroke-linecap="round"/></g>
+<g transform="translate(222 12) scale(.92)" opacity="1"><g transform="translate(1 1)"><path d="M8,5v14l11,-7z" fill="#202631" fill-rule="evenodd" /></g></g>
+<g transform="translate(270 12) scale(.92)" opacity="1"><g transform="translate(1 1)"><path d="M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25z M20.71,7.04a1,1 0,0 0,0 -1.42l-2.34,-2.34a1,1 0,0 0,-1.42 0l-1.83,1.83 3.75,3.75z" fill="#202631" fill-rule="evenodd" /></g></g>
+<g transform="translate(318 12) scale(.92)" opacity="1"><g transform="translate(1 1)"><path d="M12,4a2,2 0,1 0,0 4a2,2 0,1 0,0 -4M12,10a2,2 0,1 0,0 4a2,2 0,1 0,0 -4M12,16a2,2 0,1 0,0 4a2,2 0,1 0,0 -4" fill="#202631" /></g></g>
 </g>
 </svg>

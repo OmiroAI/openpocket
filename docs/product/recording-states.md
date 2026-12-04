@@ -98,7 +98,7 @@ flowchart TD
 
 ### Recording card mockups
 
-Each mockup is a 360 × 64 layout-unit Library row at default text size. The title, time and duration anchor the first line. Processing icons sit below; the separate group on the right shows audio location. Only active work gets a visible verb and loader. Tap anywhere on the row for full status, playback, transcript, retry or connection controls. Let long titles truncate and the row grow for larger system text.
+Each mockup is a 360 × 74 layout-unit Library row at default text size. The header pairs the title and time with Play, Edit and More. Each control has a 48-unit touch target; Play is dimmed until local audio is available. Processing icons sit below; the separate group on the right shows audio location. Only active work gets a visible verb and loader. Tap the tile body for the transcript and full status. More opens recording-specific actions, including retry and deletion. Let long titles truncate and the row grow for larger system text.
 
 ![Morning walk — Waiting to download](../assets/recording-cards/queued.svg)
 ![Morning walk — Downloading](../assets/recording-cards/downloading.svg)
