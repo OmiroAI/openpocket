@@ -61,7 +61,7 @@ flowchart TD
     F -. Delete audio only .-> AD[Phone audio removed]
     AD -. Download and transcribe if original remains .-> D
     F -. Delete entire Library entry .-> LD([Entry removed from phone])
-    classDef main fill:#e7f3ef,stroke:#22634c,color:#102f25,stroke-width:3px
+    classDef main fill:#F2E4FB,stroke:#701FA3,color:#201727,stroke-width:3px
     class A,B,C,D,E,F,G,H,I,SQ,SW,SR main
 ```
 
@@ -92,7 +92,7 @@ flowchart TD
     E -. Retry download .-> B
     T -. Retry transcription .-> C
     D -. Remove Library entry .-> X([Removed])
-    classDef main fill:#e7f3ef,stroke:#22634c,color:#102f25,stroke-width:3px
+    classDef main fill:#F2E4FB,stroke:#701FA3,color:#201727,stroke-width:3px
     class A,B,C,D,S,R main
 ```
 
@@ -118,10 +118,10 @@ The state names in the table below are also the accessible names in the Library.
 | --- | --- | --- |
 | **Queued** | Muted step glyph + clock. | Document + clock means waiting to transcribe. A scheduled retry returns here. |
 | **Active** | Purple step glyph + small loader immediately beside it, followed by the active verb. | “Transcribing” starts when the worker runs. Use a static open ring with reduced motion. |
-| **Complete** | One static step glyph in the existing delivered green, `#28684F`. | A green document means the transcript is readable. A green summary glyph beside it means both are ready. |
+| **Complete** | One static step glyph in Pocket purple, `#701FA3`. | A purple document means the transcript is readable. A purple summary glyph beside it means both are ready. |
 | **Needs action** | Step glyph + amber warning triangle. | Open a document with a warning to see why transcription failed and retry. |
 
-The colors come from the [Android theme](../../android/app/src/main/res/values/theme.xml): muted plum for waiting, Pocket purple for activity, delivered green for confirmed results and amber for warnings. Phase remains identifiable without color: clock, loader, bare glyph or warning. Announce both the step and phase to screen readers.
+The colors come from the [Android theme](../../android/app/src/main/res/values/theme.xml): muted plum for waiting, Pocket purple for activity and confirmed results and amber for warnings. Phase remains identifiable without color: clock, loader, bare glyph or warning. Announce both the step and phase to screen readers.
 
 | State | Icon | Explanation |
 | --- | --- | --- |
