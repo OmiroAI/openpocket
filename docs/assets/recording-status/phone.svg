@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
   <title>Phone</title>
   <rect width="24" height="24" rx="4" fill="#f5f7f8"/>
-  <rect x="6" y="1.5" width="12" height="21" rx="2.8" fill="none" stroke="#202631" stroke-width="2"/>
-  <path d="M10 4h4m-4 15.5h4" stroke="#202631" stroke-width="1.8" stroke-linecap="round"/>
+  <path fill="#202631" fill-rule="evenodd" d="M8,3h8q3,0 3,3v12q0,3 -3,3H8q-3,0 -3,-3V6q0,-3 3,-3z M7.5,6.5v10h9v-10z M10,18v1.5h4V18z"/>
 </svg>

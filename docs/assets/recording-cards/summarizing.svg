@@ -19,8 +19,7 @@
     <circle cx="16.5" cy="10.5" r="1.7"/>
   </g>
   <path d="m6 20 2-4h8l2 4" fill="none" stroke="#f5f7f8" stroke-width="1.4"/></g>
-<g transform="translate(144 26) scale(.667)"><rect x="6" y="1.5" width="12" height="21" rx="2.8" fill="none" stroke="#605567" stroke-width="2"/>
-  <path d="M10 4h4m-4 15.5h4" stroke="#605567" stroke-width="1.8" stroke-linecap="round"/></g>
+<g transform="translate(144 26) scale(.667)"><path fill="#605567" fill-rule="evenodd" d="M8,3h8q3,0 3,3v12q0,3 -3,3H8q-3,0 -3,-3V6q0,-3 3,-3z M7.5,6.5v10h9v-10z M10,18v1.5h4V18z"/></g>
 <g transform="translate(322 5) scale(.77)" opacity="1"><g transform="translate(1 1)"><path d="M12,4a2,2 0,1 0,0 4a2,2 0,1 0,0 -4M12,10a2,2 0,1 0,0 4a2,2 0,1 0,0 -4M12,16a2,2 0,1 0,0 4a2,2 0,1 0,0 -4" fill="#202631" /></g></g>
 </g>
 </svg>

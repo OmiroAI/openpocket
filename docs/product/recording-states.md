@@ -150,7 +150,7 @@ When several stages coexist, show the first unfinished prerequisite. A failed do
 
 ### Audio location on the recording card
 
-Keep audio location immediately after the duration, visible during and after processing. The proposed Pocket icon is a wide, filled audio cassette with two reels. The phone is a tall, outlined screen. The silhouettes stay distinct when both appear together. “Pocket” names the recorder explicitly, since the phone is also a device.
+Keep audio location immediately after the duration, visible during and after processing. The proposed Pocket icon is a wide, filled audio cassette with two reels. The upright phone has a filled bezel and an open screen. Both icons share a vertical center at metadata size. The silhouettes stay distinct when both appear together. “Pocket” names the recorder explicitly, since the phone is also a device.
 
 | State | Icon | Explanation |
 | --- | --- | --- |
