@@ -6,7 +6,7 @@ A recording can have audio on Pocket, a playable phone copy, a completed transcr
 
 ## 1. Full recording lifecycle in 0.5.0
 
-**Follow the thick arrows** for a Pocket recording with automatic download and a configured transcriber. A phone recording takes the shortcut from capture to local audio. The transcript is usable as soon as it is saved. Summary and delivery can then proceed independently.
+**Follow the thick arrows** for a Pocket recording with automatic download, transcription, and AI summaries enabled. A phone recording takes the shortcut from capture to local audio. The transcript is usable as soon as it is saved. Summary and delivery can then proceed independently.
 
 The diagram combines the facts the app keeps across the recording row, processing row, and active workers. Boxes describe observable states or milestones. Several can be true at once. Dotted arrows show optional work, errors, and user actions.
 
@@ -50,10 +50,10 @@ flowchart TD
     V -. Retries exhausted .-> DE[Delivery needs attention]
     DE -. Retry processing .-> V
     I -. Excerpts enabled .-> EX[On-device excerpts available]
-    I -. Schedule AI summary .-> SQ[Summary queued]
+    I ==>|Schedule AI summary| SQ[Summary queued]
     EX -. Generate AI summary .-> SQ
-    SQ -. Worker starts .-> SW[Summarizing]
-    SW -. Save result .-> SR[Summary ready]
+    SQ ==>|Worker starts| SW[Summarizing]
+    SW ==>|Save result| SR[Summary ready]
     SW -. Temporary failure and retry .-> SQ
     SW -. Job records error .-> SE[Summary needs attention]
     SE -. Retry AI summary .-> SQ
@@ -62,7 +62,7 @@ flowchart TD
     AD -. Download and transcribe if original remains .-> D
     F -. Delete entire Library entry .-> LD([Entry removed from phone])
     classDef main fill:#e7f3ef,stroke:#22634c,color:#102f25,stroke-width:3px
-    class A,B,C,D,E,F,G,H,I main
+    class A,B,C,D,E,F,G,H,I,SQ,SW,SR main
 ```
 
 **When transcription starts.** With a configured profile, inserting a recording creates its processing entry. For Pocket this can happen at discovery, **before download**. The worker starts transcription only once that recording also has local audio. Without a processing entry the recording can remain playable on the phone. During transcription the reader can show partial text. A rerun keeps the previous transcript while preparing a new draft.
@@ -73,23 +73,27 @@ flowchart TD
 
 ## 2. Proposed user-facing lifecycle
 
-**Record → get audio onto the phone → prepare transcript → ready.** The card answers “What can I do with this recording now?” The status detail names the active step. This is a proposal for discussion.
+**Recording → Getting audio → Preparing transcript → Transcript ready → Summarizing → Summary ready.** With AI summaries off, the happy path ends at Transcript ready. The card answers “What can I do with this recording now?” The status detail names the active step. This is a proposal for discussion.
 
 ```mermaid
 flowchart TD
     A([Recording]) ==>|Save on Pocket| B[Getting audio]
     B ==>|Download finishes and transcription is enabled| C[Preparing transcript]
-    C ==>|Transcript saved| D([Ready])
+    C ==>|Transcript saved| D([Ready · Transcript ready])
+    D ==>|AI summary starts| S[Ready · Summarizing]
+    S ==>|Summary saved| R([Ready · Summary ready])
+    S -. Summary fails .-> SF[Ready · Summary failed]
+    SF -. Retry summary .-> S
     A -->|Save on phone with transcription enabled| C
-    A -. Save phone audio only .-> D
-    B -. Download finishes without transcription .-> D
+    A -. Save phone audio only .-> Audio([Ready · Audio ready])
+    B -. Download finishes without transcription .-> Audio
     B -. Download needs intervention .-> E[Needs attention]
     C -. Transcription needs intervention .-> E
     E -. Retry download .-> B
     E -. Retry transcription .-> C
     D -. Remove Library entry .-> X([Removed])
     classDef main fill:#e7f3ef,stroke:#22634c,color:#102f25,stroke-width:3px
-    class A,B,C,D main
+    class A,B,C,D,S,R main
 ```
 
 | Primary label | Mapping and action |
