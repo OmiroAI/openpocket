@@ -121,13 +121,13 @@ Read each row as it would appear on one recording. The icon identifies the step.
 
 ### Audio location on the recording card
 
-Give audio location its own line, visible during and after processing. These are proposed labels and icon concepts. “Pocket” names the recorder explicitly, since the phone is also a device.
+Give audio location its own line, visible during and after processing. The proposed Pocket icon is a wide, filled audio cassette with two reels. The phone is a tall, outlined screen. The silhouettes stay distinct when both appear together. “Pocket” names the recorder explicitly, since the phone is also a device.
 
 | State | Icon | Explanation |
 | --- | --- | --- |
-| **On Pocket only** | ![Pocket recorder](../assets/recording-status/pocket.svg) | The original is on Pocket. A queued, partial, or failed download still has this location. |
+| **On Pocket only** | ![Cassette representing Pocket](../assets/recording-status/pocket.svg) | The original is on Pocket. A queued, partial, or failed download still has this location. |
 | **On phone only** | ![Phone](../assets/recording-status/phone.svg) | Phone capture saved locally, or Pocket acknowledged deletion and the downloaded phone copy remains. |
-| **On Pocket and phone** | ![Pocket recorder](../assets/recording-status/pocket.svg) ![Phone](../assets/recording-status/phone.svg) | The app has confirmed the original and finished checking and saving the phone copy. |
+| **On Pocket and phone** | ![Cassette representing Pocket](../assets/recording-status/pocket.svg) ![Phone](../assets/recording-status/phone.svg) | The app has confirmed the original and finished checking and saving the phone copy. |
 | **Audio removed completely** | ![Removed](../assets/recording-status/removed.svg) | Both copies are confirmed absent. A retained transcript or summary can still be opened. If the user deletes the entire Library entry, show the result in the deletion confirmation. |
 
 A disconnected Pocket leaves its last known location intact. If deletion is awaiting confirmation, say so. Pair each icon with its label so the user can distinguish “last seen on Pocket” from “deleted from Pocket”.
