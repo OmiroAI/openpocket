@@ -1,5 +1,6 @@
 <resources>
     <color name="pocket_ink">#201727</color>
+    <color name="pocket_task_detail">#707077</color>
     <color name="pocket_muted">#605567</color>
     <color name="pocket_page">#F9F6FC</color>
     <color name="pocket_accent">#701FA3</color>
@@ -9,11 +10,11 @@
     <color name="pocket_divider">#D6C9DE</color>
     <color name="pocket_warning">#805B16</color>
     <color name="pocket_error">#A63C36</color>
-    <color name="pocket_delivered">#28684F</color>
+    <color name="pocket_delivered">@color/pocket_accent</color>
     <color name="pocket_local">#356775</color>
     <color name="pocket_warning_surface">#FFF6E5</color>
     <color name="pocket_error_surface">#FFEEEC</color>
-    <color name="pocket_delivered_surface">#EDF7F0</color>
+    <color name="pocket_delivered_surface">@color/pocket_soft</color>
     <color name="pocket_local_surface">#EDF6F8</color>
     <color name="pocket_neutral_surface">#F0F1F4</color>
     <color name="pocket_wave">#DAF600</color>

@@ -2,6 +2,13 @@ package ai.omiro.openpocket;
 import static org.junit.Assert.*;
 import org.junit.Test;
 public class RecordingPresentationTest {
+    @Test public void agentDeliveryExplainsAccessAndConnectionFailuresWithoutExposingPrivateMessages(){
+        assertTrue(ProcessingHttp.deliveryIssue(new ProcessingHttp.Rejected(403),false).contains("key"));
+        assertTrue(ProcessingHttp.deliveryIssue(new ProcessingHttp.Rejected(404),false).contains("address"));
+        assertTrue(ProcessingHttp.deliveryIssue(new java.io.IOException(),true).contains("offline"));
+        assertFalse(ProcessingHttp.deliveryIssue(new java.io.IOException("private response"),false).contains("private response"));
+    }
+
     @Test public void durationRollsOverWithExplicitUnits(){
         assertEquals("0 sec",RecordingPresentation.duration(0));
         assertEquals("59 sec",RecordingPresentation.duration(59));
@@ -10,6 +17,11 @@ public class RecordingPresentationTest {
         assertEquals("1 hr 0 min 0 sec",RecordingPresentation.duration(3600));
         assertEquals("25 hr 2 min 3 sec",RecordingPresentation.duration(90123));
     }
+    @Test public void tileDurationDistinguishesElapsedTimeFromClockTime(){
+        assertEquals("0s",RecordingPresentation.compactDuration(-1));
+        assertEquals("12m 18s",RecordingPresentation.compactDuration(738));
+        assertEquals("1h 0m 2s",RecordingPresentation.compactDuration(3602));
+    }
     @Test public void percentageUsesCommittedAudioAndReservesCompletion(){
         assertEquals(-1,RecordingPresentation.transcriptionPercent(1,0));
         assertEquals(0,RecordingPresentation.transcriptionPercent(0,10));
@@ -17,6 +29,36 @@ public class RecordingPresentationTest {
         assertEquals(99,RecordingPresentation.transcriptionPercent(3,70));
     }
     private Recording record(String state,String path,String dest,boolean approved){return new Recording("id","device","folder","file",state,path,dest,null,0,10,100,state.equals("delivered")?123:0,"date","hash",approved,false,true);}
+    @Test public void missingAudioTakesPriorityOverDownstreamJobs(){
+        var states=TileStatus.forRecording(record("failed",null,null,true),
+            "Queued for transcription","Summary queued",false);
+        assertEquals(1,states.size());
+        assertEquals(R.drawable.ic_download,states.get(0).icon());
+        assertEquals(TileStatus.Phase.FAILED,states.get(0).phase());
+    }
+    @Test public void transcriptionAndSummaryHaveIndependentPhases(){
+        Recording r=record("downloaded","local",null,true);
+        for(String summary:new String[]{"Summary queued","Summarizing","Summary ready","Summary needs attention"}){
+            var states=TileStatus.forRecording(r,"Transcribed",summary,false);
+            assertEquals(new TileStatus(R.drawable.ic_text,TileStatus.Phase.DONE,"Transcript ready"),states.get(0));
+            assertEquals(R.drawable.ic_summary,states.get(1).icon());
+            assertEquals(switch(summary){
+                case "Summary queued" -> TileStatus.Phase.QUEUED;
+                case "Summarizing" -> TileStatus.Phase.ACTIVE;
+                case "Summary ready" -> TileStatus.Phase.DONE;
+                default -> TileStatus.Phase.FAILED;
+            },states.get(1).phase());
+        }
+    }
+    @Test public void manualReviewDoesNotImplyQueuedDelivery(){
+        Recording r=record("downloaded","local",null,true);
+        assertEquals(TileStatus.Phase.IDLE,TileStatus.forRecording(r,
+            "Transcribed · ready for review",null,false).get(1).phase());
+        assertEquals(TileStatus.Phase.QUEUED,TileStatus.forRecording(r,
+            "Waiting to retry agent delivery",null,false).get(1).phase());
+        assertEquals(TileStatus.Phase.ACTIVE,TileStatus.forRecording(r,
+            "Transcript saved · sending to agent",null,true).get(1).phase());
+    }
     @Test public void bulkUploadDoesNotRedirectOrApprovePausedRecordings(){
         assertTrue(RecordingPresentation.readyToUpload(record("downloaded","local","original",true)));
         assertFalse(RecordingPresentation.readyToUpload(record("downloaded","local","original",false)));

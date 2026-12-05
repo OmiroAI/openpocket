@@ -52,6 +52,30 @@ final class ProcessingHttp {
             } finally { c.disconnect(); }
         };
     }
+    static final class Rejected extends IOException {
+        final int status;
+        Rejected(int status){super("Agent HTTP "+status);this.status=status;}
+    }
+
+    static String deliveryIssue(Exception failure,boolean offline){
+        if(offline)return "Your phone is offline. Reconnect to the internet.";
+        if(failure instanceof Rejected rejected){
+            return switch(rejected.status){
+                case 401,403 -> "The agent refused access. Check the key and its permissions.";
+                case 404,410 -> "The agent could not find this destination. Check its address.";
+                case 429 -> "The agent is receiving too many requests. Try again later.";
+                default -> rejected.status>=500?"The agent is temporarily unavailable. Try again later.":
+                    "The agent declined the transcript. Check the destination settings.";
+            };
+        }
+        if(failure instanceof javax.net.ssl.SSLException)return "The phone could not establish a secure connection to the agent. Check the destination address and certificate.";
+        if(failure instanceof java.net.UnknownHostException || failure instanceof java.net.ConnectException)
+            return "The phone could not reach the agent. Check the connection and destination address.";
+        if(failure instanceof java.net.SocketTimeoutException)return "The agent did not respond in time.";
+        if("Muse pairing changed".equals(failure.getMessage()))return "The saved Muse pairing has changed. Verify your Muse connection and update this recording’s destination.";
+        return "The app did not receive a valid delivery confirmation. Check the agent before trying again.";
+    }
+
     static void send(JSONObject config,Recording r,String transcript,String context) throws Exception {
         String id=AgentApi.recordingId(r);
         JSONObject body=new JSONObject().put("version",1).put("recording_id",id).put("created_at",r.createdIso)
@@ -95,7 +119,7 @@ final class ProcessingHttp {
             try(OutputStream out=c.getOutputStream()){out.write(payload);}
             int status=c.getResponseCode();
             boolean accepted=kind.equals("Grok Bot")?status==200:status/100==2;
-            if(!accepted)throw new IOException("Agent HTTP "+status);
+            if(!accepted)throw new Rejected(status);
             if((kind.equals("Muse") && config.optBoolean("museGadget")) || hermes){
                 try(InputStream in=c.getInputStream()){
                     byte[] raw=in.readNBytes(8193);

@@ -10,6 +10,12 @@ final class RecordingPresentation {
         long s=Math.max(0,seconds), h=s/3600, m=s/60%60;
         return (h>0?h+" hr ":"")+(h>0||m>0?m+" min ":"")+s%60+" sec";
     }
+    static String compactDuration(long seconds) {
+        long elapsed=Math.max(0,seconds);
+        long hours=elapsed/3600;
+        long minutes=elapsed/60%60;
+        return (hours>0?hours+"h ":"")+(elapsed>=60?minutes+"m ":"")+elapsed%60+"s";
+    }
     static String failureLabel(Recording r,String destination){
         if(r.localPath==null)return "Download failed · Pocket → phone";
         return "Network unavailable".equals(r.error)?"Audio upload waiting · "+destination+" unreachable":"Audio upload to "+destination+" failed";

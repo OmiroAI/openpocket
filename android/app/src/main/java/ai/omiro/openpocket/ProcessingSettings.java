@@ -358,19 +358,6 @@ final class ProcessingSettings {
         } catch(Exception e){activity.toast("Could not read agent instructions");}
     }
 
-    void recordingNote(Recording recording, TextView preview) {
-        LinearLayout form=form();
-        EditText title=noteInput(form,"Recording name",store.title(recording.id),"e.g. Design review");
-        title.setSingleLine(true);
-        EditText input=noteInput(form,"Context (optional)",store.recordingContext(recording.id),
-            "What was this meeting about? What should the agent focus on?");
-        dialog("Edit recording",form,"Save",()->{
-            String value=input.getText().toString().trim();
-            store.editRecording(recording.id,title.getText().toString().trim(),value);
-            if(preview!=null){preview.setText(value);preview.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);}
-        });
-    }
-
     private void copySetup(String message) {
         activity.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Open Pocket setup",message));
     }
@@ -452,11 +439,16 @@ final class ProcessingSettings {
         card.addView(activity.settingRow("Agent instructions", this::agentInstructions));
     }
 
-    private void routing(String initial) {
+    private void routing(String initial) { routing(initial,null); }
+
+    void repairDestination(String recordingId){routing(null,recordingId);}
+
+    private void routing(String initial,String recordingId) {
         try {
-            JSONObject options=book.options();
+            boolean repair=recordingId!=null;
+            JSONObject options=repair?book.recordingOptions(recordingId):book.options();
             LinearLayout form=form();
-            label(form,"Keep transcripts here, or send the finished text to your agent.");
+            label(form,repair?"Choose where to retry sending this recording’s transcript.":"Keep transcripts here, or send the finished text to your agent.");
             List<String> agents=List.of("None",ProviderBook.PAIRED_MUSE,"Hermes","Grok Bot","Muse","Generic webhook");
             Spinner agent=select(form,"Destination",agents,agents.indexOf(initial == null ? options.optString("agent") : initial));
             LinearLayout fields=new LinearLayout(activity);
@@ -508,8 +500,9 @@ final class ProcessingSettings {
                 }
                 public void onNothingSelected(AdapterView<?> p){}
             });
-            dialog("Send transcripts",form,"Save",()->{
+            dialog(repair?"Fix recording destination":"Send transcripts",form,repair?"Save and retry":"Save",()->{
                 String kind=(String)agent.getSelectedItem();
+                if(repair && kind.equals("None"))throw new IllegalArgumentException("Choose a destination for this recording.");
                 boolean paired=kind.equals(ProviderBook.PAIRED_MUSE);
                 String identity=paired?MuseTranscript.verifiedIdentity(activity):null;
                 if(paired && identity==null) throw new IllegalArgumentException("Connect and verify Muse in Agent settings first.");
@@ -517,17 +510,25 @@ final class ProcessingSettings {
                 String key=paired || kind.equals("None")?"":token.getText().toString().trim();
                 if ((kind.equals("Hermes")||kind.equals("Grok Bot")||kind.equals("Muse")) && key.isEmpty())
                     throw new IllegalArgumentException("Enter the key for this destination.");
-                try { options.put("museIdentity",identity).put("museGadget",kind.equals("Muse")).put("agent",kind).put("agentUrl",target).put("agentToken",key); book.saveOptions(options); }
+                try { options.put("museIdentity",identity).put("museGadget",kind.equals("Muse")).put("agent",kind).put("agentUrl",target).put("agentToken",key);
+                    if(repair){
+                        if(!book.routeExisting(recordingId,options)){activity.toast("Delivery status changed. Reopen the recording.");return;}
+                        ProcessingWorker.queueReviewed(activity,recordingId);
+                        ProcessingWorker.updates.setValue(recordingId);
+                        activity.toast("Retry queued");
+                    }else book.saveOptions(options); }
                 catch(Exception e){throw new IllegalStateException(e);}
             });
         } catch(Exception e){activity.toast("Could not read the transcript destination");}
     }
     private void addSendAction(PopupMenu menu,Recording recording,JSONObject route){
         String agent=route.optString("agent");
-        action(menu,"Send transcript to "+(ProviderBook.PAIRED_MUSE.equals(agent)?"Muse":agent),()->{
-            try { book.routeExisting(recording.id,route); ProcessingWorker.queueReviewed(activity,recording.id); }
-            catch(Exception e){activity.toast("Unable to queue transcript");}
-        });
+        action(menu,"Send transcript to "+(ProviderBook.PAIRED_MUSE.equals(agent)?"Muse":agent),()->
+            activity.confirmResend("Delivery uncertain · check Muse".equals(store.processingStatus(recording.id)),()->{
+                try {
+                    if(book.routeExisting(recording.id,route))ProcessingWorker.queueReviewed(activity,recording.id);
+                }catch(Exception e){activity.toast("Unable to queue transcript");}
+            }));
     }
 
     void rerun(Recording recording){

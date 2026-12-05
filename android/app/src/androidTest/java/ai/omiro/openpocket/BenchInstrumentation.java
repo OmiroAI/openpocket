@@ -46,6 +46,10 @@ public class BenchInstrumentation extends Instrumentation {
                 SummaryWorker.configure(context,store,config);
                 db.execSQL("INSERT INTO recordings(id,device,folder,file,state,created_at,duration_seconds,updated_at,created_iso,on_pocket) VALUES(?,'phone','','fixture','downloaded',0,1,0,'fixture',0)",new Object[]{id});
                 db.execSQL("INSERT OR REPLACE INTO processing(id,profile,transcript) VALUES(?,'fixture','Alex agreed to send the mockup by Friday.')",new Object[]{id});
+                db.execSQL("UPDATE processing SET stage='route' WHERE id=?",new Object[]{id});
+                check(android.database.DatabaseUtils.longForQuery(db,
+                    "SELECT count(*) FROM processing WHERE id=? AND "+SummaryWorker.AFTER_DELIVERY,
+                    new String[]{id})==0,"Summary started before agent delivery");
                 db.execSQL("UPDATE processing SET stage='done' WHERE id=?",new Object[]{id});
                 SummaryWorker.configure(context,store,null);
                 store.scheduleProcessing();

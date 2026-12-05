@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
         ink=getColor(R.color.pocket_ink); muted=getColor(R.color.pocket_muted); paper=getColor(R.color.pocket_page);
         accent=getColor(R.color.pocket_accent); soft=getColor(R.color.pocket_soft); surface=getColor(R.color.pocket_surface);
         engine=SyncEngine.shared(this);store=engine.store;settings=new AppSettings(this);secrets=new SecureStore(this);phoneSource=getPreferences(MODE_PRIVATE).getBoolean("phone_source",settings.device().isBlank());getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);render();new ProcessingSettings(this,store).setup();}
-    private final SyncEngine.Listener syncUpdates=s->runOnUiThread(()->{status=s;if(engine.transferring())offerSessionNotifications();if(liveStatus!=null && !phoneSource)liveStatus.setText(friendlyStatus(s));if(transferProgress!=null&&s.contains("%")){transferProgress.setVisibility(View.VISIBLE);try{transferProgress.setIndeterminate(false);transferProgress.setProgress(Integer.parseInt(s.substring(s.lastIndexOf("·")+1).replace("%", "").trim()));}catch(Exception ignored){}}if(!settingsScreen&&!s.contains("%"))renderRecordings();else if(settingsScreen)updateStorage();});
+    private final SyncEngine.Listener syncUpdates=s->runOnUiThread(()->{status=s;updateDownloadLabel();if(engine.transferring())offerSessionNotifications();if(liveStatus!=null && !phoneSource)liveStatus.setText(friendlyStatus(s));if(transferProgress!=null&&s.contains("%")){transferProgress.setVisibility(View.VISIBLE);try{transferProgress.setIndeterminate(false);transferProgress.setProgress(Integer.parseInt(s.substring(s.lastIndexOf("·")+1).replace("%", "").trim()));}catch(Exception ignored){}}if(!settingsScreen&&!s.contains("%"))renderRecordings();else if(settingsScreen)updateStorage();});
     @Override protected void onStart(){super.onStart();engine.listener(syncUpdates);PhoneCaptureService.session.observeForever(captureUpdates);ProcessingWorker.updates.observeForever(processingUpdates);store.scheduleProcessing();if(locationEnabled())store.location.start();if(!BuildConfig.DEBUG||!getIntent().getBooleanExtra("bench",false))engine.visible(true);}
     @Override protected void onStop(){super.onStop();engine.listener(null);ProcessingWorker.updates.removeObserver(processingUpdates);store.location.stop();PhoneCaptureService.session.removeObserver(captureUpdates);stopScan();stopPlayback();engine.visible(false);}
 
@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
         if(value.startsWith("Joining Pocket Wi-Fi"))return "Joining Pocket Wi-Fi…";
         return value;
     }
-    private void renderRecordings(){if(content==null||settingsScreen)return;int y=scroll.getScrollY();content.removeAllViews();transferProgress=null;
+    private void renderRecordings(){if(content==null||settingsScreen)return;int y=scroll.getScrollY();content.removeAllViews();transferProgress=null;downloadTile=null;
         List<Recording> records=store.recordings();
         liveStatus=null;
         if(!libraryScreen){
@@ -157,7 +157,7 @@ public class MainActivity extends Activity {
                 String processing=store.processingStatus(r.id);
                 return (deliveredOnly && !r.delivered()) ||
                     (attentionOnly && !(r.localPath==null && r.state.equals("failed")) &&
-                        (processing==null || !processing.contains("needs attention")) && !"Summary needs attention".equals(store.summaryStatus(r.id,false)));
+                        (processing==null || !(processing.contains("needs attention") || processing.equals("Delivery uncertain · check Muse"))) && !"Summary needs attention".equals(store.summaryStatus(r.id,false)));
             });
         }
         if(records.isEmpty()){
@@ -168,91 +168,192 @@ public class MainActivity extends Activity {
         }
         String previousDay="";
         for(Recording r:records){String day=DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(r.createdAt));if(!day.equals(previousDay)){eyebrow(content,day);previousDay=day;}
-            LinearLayout item=card();
-            String name=r.title.isBlank()?(r.device.equals("phone")?"Phone recording":"Pocket recording"):r.title;
-            String captured=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(new Date(r.createdAt));
-            String processing=store.processingStatus(r.id);
-            String state=recordingStatus(r,processing);
-            boolean downloadFailed=r.localPath==null && r.state.equals("failed");
-            boolean failed=downloadFailed || (processing!=null && processing.contains("needs attention"));
-            TextView heading=text(name,17,ink);
-            heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-            heading.setMaxLines(2);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            item.addView(heading);
-            item.addView(text(recordingCaption(r,captured),13,muted));
-            LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);item.addView(line);
-            boolean transcribing=state.startsWith("Transcribing") || state.endsWith(" audio chunks transcribed");
-            int icon=failed?R.drawable.ic_issue:"Transcript delivered".equals(state)?R.drawable.ic_delivered:state.startsWith("Transcribed")?R.drawable.ic_text:transcribing?R.drawable.ic_transcribing:processing!=null?R.drawable.ic_time:R.drawable.ic_recordings;
-            boolean sending=ProcessingWorker.isSending(r.id);
-            boolean active=ProcessingWorker.isTranscribing(r.id) || sending || "downloading".equals(r.state);
-            statusIndicator(line,sending?R.drawable.ic_delivered:icon,sending?"Sending transcript":state,
-                failed?getColor(R.color.pocket_error):muted,active,0);
-            String summaryState=store.summaryStatus(r.id,settings.summaries());
-            if(summaryState!=null){
-                boolean error="Summary needs attention".equals(summaryState);
-                int badge=error?R.drawable.ic_issue:"Summary queued".equals(summaryState)?R.drawable.ic_time:0;
-                statusIndicator(line,R.drawable.ic_summary,summaryState,error?getColor(R.color.pocket_error):accent,
-                    "Summarizing".equals(summaryState),badge);
-            }
-            String elapsed=r.durationSeconds>=3600?r.durationSeconds/3600+" hr "+r.durationSeconds/60%60+" min":RecordingPresentation.duration(r.durationSeconds);
-            TextView duration=text(elapsed,13,muted);
-            duration.setPadding(dp(6),0,0,0);line.addView(duration,new LinearLayout.LayoutParams(0,-2,1));
-            if(r.localPath!=null)tileAction(line,R.drawable.ic_play,"Play recording",v->play(r));
-            tileAction(line,R.drawable.ic_edit,"Edit name and context",v->new ProcessingSettings(this,store).recordingNote(r,null));
-            tileAction(line,R.drawable.ic_trash,"Delete recording",v->confirmLibraryDelete(r));
-            tileAction(line,R.drawable.ic_more,"More recording actions",v->{
-                PopupMenu menu=new PopupMenu(this,v);
-                new ProcessingSettings(this,store).addRecordingActions(menu,r);
-                if(r.onPocket)menu.getMenu().add("Delete original from Pocket…").setOnMenuItemClickListener(m->{
-                    new AlertDialog.Builder(this).setTitle("Delete Pocket original?").setMessage("Permanently deletes the audio from the recorder.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(dialog,index)->engine.deleteFromPocket(r)).show();return true;
-                });
-                menu.getMenu().add("Delete from this phone…").setOnMenuItemClickListener(m->{confirmLibraryDelete(r);return true;});
-                if(failed)menu.getMenu().add(downloadFailed?"Retry download":"Retry processing").setOnMenuItemClickListener(m->{
-                    if(!downloadFailed && "Transcription needs attention".equals(processing)){
-                        try{
-                            if(!new ProviderBook(this,store).hasTranscriptionProfile(r.id)){
-                                new ProcessingSettings(this,store).rerun(r);
-                                return true;
-                            }
-                        }catch(Exception e){toast("Unable to read transcription settings");return true;}
-                    }
-                    if(!downloadFailed){store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{r.id});ProcessingWorker.queueReviewed(this,r.id);}
-                    else engine.retry(r.id);
-                    return true;
-                });
-                menu.show();
-            });
-            item.setOnClickListener(v->readTranscript(r,name,captured));item.setFocusable(true);item.setContentDescription(name+". "+captured+". "+state+". "+(summaryState==null?"":summaryState+". ")+"Open transcript");
+            addRecordingTile(r);
         }
-        scroll.post(()->scroll.scrollTo(0,y));}
-    private void statusIndicator(LinearLayout row,int icon,String label,int tint,boolean active,int badge){
-        FrameLayout slot=new FrameLayout(this);
-        slot.setContentDescription(label);
-        slot.setTooltipText(label);
-        row.addView(slot,new LinearLayout.LayoutParams(dp(28),dp(28)));
-        ImageView glyph=new ImageView(this);
-        glyph.setImageResource(icon);
-        glyph.setColorFilter(tint);
-        slot.addView(glyph,new FrameLayout.LayoutParams(dp(18),dp(18),Gravity.CENTER));
-        if(active){
-            ProgressBar ring=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
-            ring.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(accent));
-            ring.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            slot.addView(ring,new FrameLayout.LayoutParams(-1,-1));
-        }else if(badge!=0){
-            ImageView mark=new ImageView(this);
-            mark.setImageResource(badge);
-            mark.setColorFilter(tint);
-            mark.setBackground(background(surface,8));
-            slot.addView(mark,new FrameLayout.LayoutParams(dp(12),dp(12),Gravity.BOTTOM|Gravity.END));
-        }
+        scroll.post(()->scroll.scrollTo(0,y));
     }
 
-    private void tileAction(LinearLayout line,int icon,String label,View.OnClickListener action){
-        ImageButton button=new ImageButton(this);button.setImageResource(icon);button.setColorFilter(ink);
-        button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x18000000),null,null));
-        button.setContentDescription(label);button.setTooltipText(label);button.setOnClickListener(action);
-        line.addView(button,new LinearLayout.LayoutParams(dp(48),dp(48)));
+    private TextView tileText(String label,int size,int color){
+        TextView view=text(label,size,color);
+        view.setPadding(0,0,0,0);
+        return view;
+    }
+
+    private void addRecordingTile(Recording r){
+        String name=r.title.isBlank()?(r.device.equals("phone")?"Phone recording":"Pocket recording"):r.title;
+        String captured=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(new Date(r.createdAt));
+        String processing=store.processingStatus(r.id);
+        String state=recordingStatus(r,processing);
+        String summary=store.summaryStatus(r.id,settings.summaries());
+        FrameLayout tile=new FrameLayout(this);
+        tile.setMinimumHeight(dp(52));
+        tile.setPadding(dp(12),dp(2),dp(4),dp(2));
+        tile.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x18701fa3),background(surface,10),null));
+        LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,-2);
+        bounds.setMargins(0,dp(2),0,dp(2));
+        content.addView(tile,bounds);
+        LinearLayout identity=column();
+        identity.setPadding(0,0,dp(8),0);
+        tile.addView(identity,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL));
+        TextView heading=tileText(name,16,ink);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setSingleLine(true);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        heading.setPaddingRelative(0,0,dp(40),0);
+        identity.addView(heading);
+        long seconds=r.durationSeconds;
+        String duration=RecordingPresentation.compactDuration(seconds);
+        String time=android.text.format.DateFormat.getTimeFormat(this).format(new Date(r.createdAt));
+        LinearLayout metadata=new LinearLayout(this);
+        metadata.setGravity(Gravity.CENTER_VERTICAL);
+        metadata.setPadding(0,dp(6),0,0);
+        identity.addView(metadata);
+        metadata.addView(tileText(time,12,muted));
+        tileDivider(metadata);
+        metadata.addView(tileText(duration,12,muted));
+        tileDivider(metadata);
+        if(r.onPocket)addGlyph(metadata,R.drawable.ic_pocket,muted,16);
+        if(r.localPath!=null)addGlyph(metadata,R.drawable.ic_phone,muted,16);
+        if(!r.onPocket && r.localPath==null)addGlyph(metadata,R.drawable.ic_audio_removed,muted,16);
+        String description=name+". "+captured+". "+RecordingPresentation.duration(seconds)+". "+state+
+            (summary==null?"":". "+summary)+". "+audioLocation(r);
+        tile.setContentDescription(description);
+
+        var statuses=TileStatus.forRecording(r,state,summary,ProcessingWorker.isSending(r.id));
+        TileStatus active=null;
+        if(!statuses.isEmpty())tileDivider(metadata);
+        boolean hasIndicator=false;
+        for(TileStatus status:statuses){
+            if(status.phase()==TileStatus.Phase.ACTIVE){
+                if(active==null)active=status;
+                continue;
+            }
+            hasIndicator=true;
+            int tint=status.phase()==TileStatus.Phase.DONE?getColor(R.color.pocket_delivered):muted;
+            addGlyph(metadata,status.icon(),tint,16);
+            if(status.phase()==TileStatus.Phase.QUEUED)addGlyph(metadata,R.drawable.ic_time,muted,16);
+            if(status.phase()==TileStatus.Phase.FAILED)addGlyph(metadata,R.drawable.ic_issue,getColor(R.color.pocket_warning),16);
+        }
+        if(active!=null){
+            if(hasIndicator)tileDivider(metadata);
+            addGlyph(metadata,active.icon(),accent,16);
+            ProgressBar ring=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
+            ring.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            ring.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(accent));
+            metadata.addView(ring,new LinearLayout.LayoutParams(dp(12),dp(12)));
+            int secondary=getColor(R.color.pocket_task_detail);
+            boolean download=active.icon()==R.drawable.ic_download;
+            TextView label=tileText(download?"":active.label(),12,download?ink:secondary);
+            label.setPaddingRelative(dp(3),0,0,0);
+            label.setSingleLine(true);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            metadata.addView(label);
+            if(download){
+                ImageView transport=addGlyph(metadata,R.drawable.ic_bluetooth,secondary,16);
+                downloadTile=new DownloadTile(r.id,tile,description,label,transport);
+                updateDownloadLabel();
+            }
+        }
+        tileAction(tile,R.drawable.ic_more,"More recording actions",v->recordingActions(v,r));
+        tile.setFocusable(true);
+        tile.setScreenReaderFocusable(true);
+        tile.setOnClickListener(v->readTranscript(r,captured));
+    }
+
+    private void tileDivider(LinearLayout row){
+        TextView dot=tileText("·",12,muted);
+        dot.setPadding(dp(4),0,dp(4),0);
+        row.addView(dot);
+    }
+
+    private void tileAction(FrameLayout row,int icon,String label,View.OnClickListener action){
+        ImageButton button=new ImageButton(this);
+        button.setImageResource(icon);
+        button.setColorFilter(ink);
+        button.setPadding(dp(14),dp(3),dp(14),dp(25));
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        button.setContentDescription(label);
+        button.setTooltipText(label);
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x18701fa3),null,background(surface,24)));
+        button.setOnClickListener(action);
+        FrameLayout.LayoutParams target=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.END);
+        row.addView(button,target);
+    }
+
+    private String audioLocation(Recording r){
+        if(r.onPocket)return r.localPath==null?"On Pocket only":"On Pocket and phone";
+        return r.localPath==null?"Audio removed completely":"On phone only";
+    }
+
+    private ImageView addGlyph(LinearLayout row,int icon,int color,int sizeDp){
+        ImageView glyph=new ImageView(this);
+        glyph.setImageResource(icon);
+        glyph.setColorFilter(color);
+        glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(dp(sizeDp),dp(sizeDp));
+        bounds.setMarginEnd(dp(2));
+        row.addView(glyph,bounds);
+        return glyph;
+    }
+
+    private record DownloadTile(String id,View row,String description,TextView percent,ImageView transport){}
+    private DownloadTile downloadTile;
+    private void updateDownloadLabel(){
+        if(downloadTile==null)return;
+        SyncEngine.DownloadProgress progress=engine.downloadProgress(downloadTile.id());
+        String percent=progress==null?"":progress.percent();
+        downloadTile.percent().setText(percent);
+        downloadTile.percent().setVisibility(percent.isEmpty()?View.GONE:View.VISIBLE);
+        ImageView icon=downloadTile.transport();
+        icon.setVisibility(progress==null?View.GONE:View.VISIBLE);
+        if(progress!=null){
+            icon.setImageResource(progress.transport()==SyncEngine.Transport.WIFI?R.drawable.ic_wifi:R.drawable.ic_bluetooth);
+        }
+        downloadTile.row().setContentDescription(downloadTile.description()+
+            (progress==null?"":". "+percent+" over "+progress.transport().label));
+    }
+
+    private void recordingActions(View anchor,Recording selected){
+        Recording r=store.recording(selected.id);
+        if(r==null)return;
+        String processing=store.processingStatus(r.id);
+        boolean downloadFailed=r.localPath==null && "failed".equals(r.state);
+        boolean failed=downloadFailed || (processing!=null && processing.contains("needs attention"));
+        PopupMenu menu=new PopupMenu(this,anchor);
+        new ProcessingSettings(this,store).addRecordingActions(menu,r);
+        if(r.onPocket)menu.getMenu().add("Delete original from Pocket…").setOnMenuItemClickListener(m->{
+            new AlertDialog.Builder(this).setTitle("Delete Pocket original?").setMessage("Permanently deletes the audio from the recorder.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(dialog,index)->engine.deleteFromPocket(r)).show();return true;
+        });
+        if("downloading".equals(r.state) || "pending".equals(r.state)){
+            menu.getMenu().add("Download connection settings").setOnMenuItemClickListener(m->{
+                settingsScreen=true;
+                render();
+                return true;
+            });
+        }
+        menu.getMenu().add("Delete from this phone…").setOnMenuItemClickListener(m->{confirmLibraryDelete(r);return true;});
+        if(failed)menu.getMenu().add(downloadFailed?"Retry download":
+            "Transcription needs attention".equals(processing)?"Retry transcription":"Retry delivery").setOnMenuItemClickListener(m->{
+            if(!downloadFailed && "Transcription needs attention".equals(processing)){
+                try{
+                    if(!new ProviderBook(this,store).hasTranscriptionProfile(r.id)){
+                        new ProcessingSettings(this,store).rerun(r);
+                        return true;
+                    }
+                }catch(Exception e){toast("Unable to read transcription settings");return true;}
+            }
+            if("Agent delivery needs attention".equals(processing)){
+                if(store.retryDelivery(r.id,false,false)){
+                    ProcessingWorker.queueReviewed(this,r.id);
+                    ProcessingWorker.updates.setValue(r.id);
+                }
+            }else if(!downloadFailed){store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{r.id});ProcessingWorker.queueReviewed(this,r.id);}
+            else engine.retry(r.id);
+            return true;
+        });
+        menu.show();
     }
     private void confirmLibraryDelete(Recording r){
         if(r.localPath==null){confirmDeleteScope(r,false);return;}
@@ -555,9 +656,121 @@ public class MainActivity extends Activity {
         return recording.category==null?captured:recording.category+" · "+captured;
     }
 
-    private void readTranscript(Recording recording,String name,String captured){
+    private void detailIdentity(LinearLayout group,String id){
+        Recording current=store.recording(id);
+        group.removeAllViews();
+        if(current==null)return;
+        String fallback=current.device.equals("phone")?"Phone recording":"Pocket recording";
+        String name=current.title.isBlank()?fallback:current.title;
+        String context=store.recordingContext(id);
+        TextView title=text(name,22,ink);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView note=text(context.isBlank()?"Add context":context,15,muted);
+        group.addView(title);
+        group.addView(note);
+        title.setContentDescription(name+". Edit recording name");
+        note.setContentDescription(context.isBlank()?"Add recording context":context+". Edit context");
+        title.setFocusable(true);
+        note.setFocusable(true);
+        View.OnClickListener edit=source->{
+            group.removeAllViews();
+            EditText nameField=field(group,"Recording name",current.title,false);
+            nameField.setHint(fallback);
+            EditText contextField=field(group,"Context",context,false);
+            contextField.setSingleLine(false);
+            contextField.setMinLines(2);
+            contextField.setMaxLines(5);
+            contextField.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout controls=new LinearLayout(this);
+            group.addView(controls);
+            Button save=button("Save",()->{
+                String edited=nameField.getText().toString().trim();
+                String storedTitle=edited.equals(current.title)?store.title(id):edited;
+                store.editRecording(id,storedTitle,contextField.getText().toString().trim());
+                detailIdentity(group,id);
+                refreshScreen();
+            });
+            controls.addView(save,new LinearLayout.LayoutParams(0,-2,1));
+            controls.addView(button("Cancel",()->detailIdentity(group,id)),new LinearLayout.LayoutParams(0,-2,1));
+            EditText input=source==title?nameField:contextField;
+            input.requestFocus();
+            input.setSelection(input.length());
+            input.post(()->getSystemService(android.view.inputmethod.InputMethodManager.class)
+                .showSoftInput(input,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));
+        };
+        title.setOnClickListener(edit);
+        note.setOnClickListener(edit);
+    }
+
+    private void deliveryIssue(LinearLayout panel,String id){
+        panel.removeAllViews();
+        String stage,progress,reason;
+        boolean failed;
+        try(var c=store.getReadableDatabase().rawQuery(
+                "SELECT stage,progress,delivery_issue,error IS NOT NULL FROM processing WHERE id=?",new String[]{id})){
+            if(!c.moveToFirst())return;
+            stage=c.getString(0);progress=c.getString(1);reason=c.getString(2);failed=c.getInt(3)!=0;
+        }
+        boolean uncertain="done".equals(stage) && "Delivery uncertain · check Muse".equals(progress);
+        boolean waiting="route".equals(stage) && !failed && "Waiting to retry agent delivery".equals(progress);
+        if("manual_send".equals(stage)){
+            panel.addView(text("Waiting for Muse to confirm delivery",16,muted));
+            return;
+        }
+        if(!uncertain && !waiting && !("route".equals(stage) && failed)){
+            if("route".equals(stage))panel.addView(text(ProcessingWorker.isSending(id)?"Sending to the agent":"Agent delivery queued",16,muted));
+            if("done".equals(stage) && "Transcript delivered".equals(progress))panel.addView(text("Transcript delivered",16,muted));
+            return;
+        }
+        title(panel,uncertain?"Muse delivery unconfirmed":waiting?"Agent delivery will retry":"Couldn’t send to the agent",18);
+        if(uncertain)reason="Open Pocket didn’t get a confirmation from Muse. Check your Muse chat to see whether the transcript arrived.";
+        if(reason==null)reason="The earlier attempt did not save a detailed reason. Check your agent connection and destination settings.";
+        panel.addView(text(reason,15,ink));
+        Runnable retry=()->{
+            if(store.retryDelivery(id,uncertain,waiting)){
+                if(waiting)ProcessingWorker.retryWaitingDelivery(this,id);
+                else ProcessingWorker.queueReviewed(this,id);
+                ProcessingWorker.updates.setValue(id);
+                toast("Retry queued");
+            }else toast("Delivery status changed. Reopen the recording.");
+        };
+        panel.addView(button("Retry delivery",()->confirmResend(uncertain,retry)));
+        boolean paired=uncertain;
+        try{paired=paired || ProviderBook.PAIRED_MUSE.equals(new ProviderBook(this,store).recordingOptions(id).optString("agent"));}
+        catch(Exception ignored){}
+        if(paired)panel.addView(button("Check Muse connection",()->startActivity(new Intent(this,MusePairActivity.class))));
+        if(!waiting)panel.addView(button("Fix destination",()->confirmResend(uncertain,
+            ()->new ProcessingSettings(this,store).repairDestination(id))));
+    }
+
+    void confirmResend(boolean uncertain,Runnable action){
+        if(!uncertain){action.run();return;}
+        new AlertDialog.Builder(this).setTitle("Already checked your Muse chat?")
+            .setMessage("If the transcript is already there, sending again can create a duplicate.")
+            .setNegativeButton("Cancel",null).setPositiveButton("It’s missing, continue",(dialog,which)->action.run()).show();
+    }
+
+    private void readTranscript(Recording recording,String captured){
         LinearLayout body=column();body.setPadding(dp(24),dp(12),dp(24),dp(24));
+        LinearLayout identity=column();
+        body.addView(identity);
+        detailIdentity(identity,recording.id);
         body.addView(text(recordingCaption(recording,captured)+" · "+RecordingPresentation.duration(recording.durationSeconds),14,muted));
+        body.addView(text(audioLocation(recording),14,muted));
+        LinearLayout delivery=column();
+        body.addView(delivery);
+        if(recording.localPath!=null){
+            Button playback=new Button(this);
+            playback.setAllCaps(false);
+            playback.setText("Play recording");
+            playback.setOnClickListener(v->togglePlayback(recording,playback));
+            body.addView(playback);
+        }
+        Button actions=new Button(this);
+        actions.setText("Recording actions");
+        actions.setAllCaps(false);
+        actions.setOnClickListener(v->recordingActions(v,recording));
+        body.addView(actions);
         LinearLayout details=column();body.addView(details);
         TextView progressLabel=text("",16,ink);
         ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
@@ -565,11 +778,20 @@ public class MainActivity extends Activity {
         details.addView(progressLabel);details.addView(bar,new LinearLayout.LayoutParams(-1,dp(8)));
         TextView partial=text("",17,ink);partial.setTextIsSelectable(true);details.addView(partial);
         ScrollView scroll=new ScrollView(this);scroll.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(name).setView(scroll).setPositiveButton("Close",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(this).setView(scroll).setPositiveButton("Close",null).create();
         androidx.lifecycle.Observer<String> observer=new androidx.lifecycle.Observer<>(){
             private int lastChunks=-1;
             private boolean wasTranscribing;
             @Override public void onChanged(String ignored){
+                Recording current=store.recording(recording.id);
+                if(current!=null && current.localPath==null && ("pending".equals(current.state)
+                        || "downloading".equals(current.state) || "failed".equals(current.state))){
+                    details.removeAllViews();
+                    details.addView(text("failed".equals(current.state)?RecordingPresentation.failureHelp(current):
+                        recordingStatus(current,null),16,ink));
+                    ProcessingWorker.updates.removeObserver(this);
+                    return;
+                }
                 try(var c=store.getReadableDatabase().rawQuery("SELECT stage,chunks,rerun_draft IS NOT NULL FROM processing WHERE id=?",new String[]{recording.id})){
                     if(c.moveToFirst() && "transcribe".equals(c.getString(0))){
                         wasTranscribing=true;
@@ -585,17 +807,17 @@ public class MainActivity extends Activity {
                         if(percent>=0)bar.setProgress(percent);
                         if(lastChunks<0 && c.getInt(2)!=0){
                             Button previous=button("View previous transcript",()->{
-                                try(var t=store.getReadableDatabase().rawQuery("SELECT transcript FROM processing WHERE id=?",new String[]{recording.id})){
+                                try(var t=store.getReadableDatabase().rawQuery("SELECT transcript,transcript_ends FROM processing WHERE id=?",new String[]{recording.id})){
                                     if(t.moveToFirst())new AlertDialog.Builder(MainActivity.this).setTitle("Previous transcript")
-                                        .setMessage(t.getString(0)).setPositiveButton("Close",null).show();
+                                        .setMessage(TranscriptReader.format(t.getString(0),t.getString(1))).setPositiveButton("Close",null).show();
                                 }
                             });
                             details.addView(previous);
                         }
                         if(chunks!=lastChunks){
                             lastChunks=chunks;
-                            try(var t=store.getReadableDatabase().rawQuery("SELECT coalesce(rerun_draft,transcript) FROM processing WHERE id=?",new String[]{recording.id})){
-                                if(t.moveToFirst())partial.setText(t.getString(0));
+                            try(var t=store.getReadableDatabase().rawQuery("SELECT coalesce(rerun_draft,transcript), CASE WHEN rerun_draft IS NULL THEN transcript_ends ELSE draft_ends END FROM processing WHERE id=?",new String[]{recording.id})){
+                                if(t.moveToFirst())partial.setText(TranscriptReader.format(t.getString(0),t.getString(1)));
                             }
                         }
                         return;
@@ -603,19 +825,32 @@ public class MainActivity extends Activity {
                 }
                 ProcessingWorker.updates.removeObserver(this);
                 details.removeAllViews();
-                if(wasTranscribing && store.recording(recording.id)!=null && !"Audio removed".equals(store.processingStatus(recording.id)))
+                if(wasTranscribing && store.recording(recording.id)!=null && store.processingStatus(recording.id)!=null
+                        && store.processingStatus(recording.id).startsWith("Transcribed"))
                     details.addView(text("Transcribed · 100%",16,ink));
                 showTranscript(details,recording);
             }
         };
-        dialog.setOnDismissListener(d->ProcessingWorker.updates.removeObserver(observer));
+        androidx.lifecycle.Observer<String> deliveryObserver=id->{
+            if(recording.id.equals(id))deliveryIssue(delivery,recording.id);
+        };
+        deliveryIssue(delivery,recording.id);
+        ProcessingWorker.updates.observeForever(deliveryObserver);
+        dialog.setOnDismissListener(d->{
+            ProcessingWorker.updates.removeObserver(deliveryObserver);
+            ProcessingWorker.updates.removeObserver(observer);
+            stopPlayback();
+        });
         dialog.show();
+        // The name and context editors are added after AlertDialog inspects its initial content.
+        dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+            | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         ProcessingWorker.updates.observeForever(observer);
         if(ProcessingWorker.updates.getValue()==null)observer.onChanged(null);
     }
 
     private void showTranscript(LinearLayout body,Recording recording){
-        try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,stage,rerun_draft IS NOT NULL,summary,summary_profile,summary_error FROM processing WHERE id=?",new String[]{recording.id})){
+        try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,stage,rerun_draft IS NOT NULL,summary,summary_profile,summary_error,transcript_ends FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()&&!c.getString(0).isBlank()){
                 String full=c.getString(0);
                 boolean partial=!LocalSummary.available(c.getString(1),c.getInt(2)!=0);
@@ -638,7 +873,7 @@ public class MainActivity extends Activity {
                     });
                 }
                 title(body,partial?"Transcript so far":"Transcript",19);
-                TextView transcript=text(full,17,ink);transcript.setTextIsSelectable(true);body.addView(transcript);
+                TextView transcript=text(TranscriptReader.format(full,c.getString(6)),17,ink);transcript.setLineSpacing(dp(3),1f);transcript.setTextIsSelectable(true);body.addView(transcript);
             }else{
                 String status=store.processingStatus(recording.id);
                 body.addView(text(status==null?"No transcript yet":status,16,muted));
@@ -646,8 +881,54 @@ public class MainActivity extends Activity {
         }
     }
     private void history(){String value=String.join("\n\n",store.events());TextView v=text(value.isEmpty()?"No transfers yet.":value,14,ink);v.setPadding(dp(20),dp(10),dp(20),dp(10));ScrollView box=new ScrollView(this);box.addView(v);new AlertDialog.Builder(this).setTitle("Transfer history").setView(box).setPositiveButton("Close",null).show();}
-    private void play(Recording r){stopPlayback();try{if(r.localPath==null||!new File(r.localPath).isFile()){toast("Local audio is unavailable");return;}engine.playing(r.localPath);player=new MediaPlayer();player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());player.setDataSource(r.localPath);player.setOnPreparedListener(p->p.start());player.setOnCompletionListener(p->stopPlayback());player.setOnErrorListener((p,a,b)->{stopPlayback();toast("Unable to play this recording");return true;});player.prepareAsync();new AlertDialog.Builder(this).setTitle("Playing recording").setMessage("Audio plays from this phone's private storage.").setPositiveButton("Stop",(d,w)->stopPlayback()).setOnCancelListener(d->stopPlayback()).show();}catch(Exception e){stopPlayback();toast("Unable to play this recording");}}
-    private void stopPlayback(){if(player!=null){player.release();player=null;}if(engine!=null)engine.playing(null);}
+    private Button playbackControl;
+    private void togglePlayback(Recording recording,Button control){
+        try{
+            if(player!=null && playbackControl==control){
+                if(player.isPlaying()){
+                    player.pause();
+                    control.setText("Resume playback");
+                }else{
+                    player.start();
+                    control.setText("Pause playback");
+                }
+                return;
+            }
+            stopPlayback();
+            if(!new File(recording.localPath).isFile()){
+                toast("Local audio is unavailable");
+                return;
+            }
+            engine.playing(recording.localPath);
+            playbackControl=control;
+            control.setEnabled(false);
+            player=new MediaPlayer();
+            player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            player.setDataSource(recording.localPath);
+            player.setOnPreparedListener(prepared->{
+                if(prepared!=player)return;
+                prepared.start();
+                control.setEnabled(true);
+                control.setText("Pause playback");
+            });
+            player.setOnCompletionListener(finished->{if(finished==player)stopPlayback();});
+            player.setOnErrorListener((failed,what,extra)->{
+                if(failed==player){stopPlayback();toast("Unable to play this recording");}
+                return true;
+            });
+            player.prepareAsync();
+        }catch(Exception e){stopPlayback();toast("Unable to play this recording");}
+    }
+    private void stopPlayback(){
+        if(player!=null){player.release();player=null;}
+        if(playbackControl!=null){
+            playbackControl.setText("Play recording");
+            playbackControl.setEnabled(true);
+            playbackControl=null;
+        }
+        if(engine!=null)engine.playing(null);
+    }
     private void chooseRecorder(String address){
         try{
             if(secrets.get("binding:"+address)!=null||(address.equals(settings.device())&&hasBinding())){

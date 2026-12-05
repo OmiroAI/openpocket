@@ -12,12 +12,17 @@ public final class ProcessingWorker extends Worker {
     static final Object MODEL_SLOT=new Object();
     private static volatile String activeRecording;
     private static final java.util.Set<String> agentDeliveries=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    // A later manual send can arrive while a previously requested summary is already running.
+    private static final java.util.Set<String> postProcessing=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    static boolean claimPostProcessing(String id){return postProcessing.add(id);}
+    static void releasePostProcessing(String id){postProcessing.remove(id);}
     static boolean isSending(String id){return agentDeliveries.contains(id);}
     static boolean isTranscribing(String id){return id.equals(activeRecording);}
     public ProcessingWorker(Context context,WorkerParameters params){super(context,params);}
     static void schedule(Context app,String id){
         enqueue(app,id,ExistingWorkPolicy.KEEP);
     }
+    static void retryWaitingDelivery(Context app,String id){enqueue(app,id,ExistingWorkPolicy.REPLACE);}
     static void queueReviewed(Context app,String id){
         enqueue(app,id,ExistingWorkPolicy.APPEND_OR_REPLACE);
     }
@@ -48,9 +53,15 @@ public final class ProcessingWorker extends Worker {
                             new LocalWhisper(getApplicationContext(),config.getString("model"),config.optBoolean("gpu"),config.optString("phrases"),
                                 percent->progress(db,id,"Downloading model · "+percent+"%")):ProcessingHttp.whisper(config)){
                             String column=rerun?"rerun_draft":"transcript";
+                            String ends=rerun?"draft_ends":"transcript_ends";
+                            String joined="trim("+column+" || ' ' || ?1)";
+                            // Commit code-point offsets with the text. A resumed pre-upgrade
+                            // transcript keeps NULL offsets because its earlier boundaries are unknown.
+                            String checkpoint="UPDATE processing SET chunks=chunks+1,"+column+"="+joined+
+                                ","+ends+"=(CASE WHEN chunks=0 THEN '' ELSE "+ends+" || ',' END) || length("+joined+")"+
+                                " WHERE id=?2 AND chunks=?3 AND stage='transcribe'";
                             var pipeline=new ai.omiro.openpocket.core.TranscriptPipeline(provider,completed,
-                                (index,text)->db.execSQL("UPDATE processing SET chunks=chunks+1,"+column+"=trim("+column+" || ' ' || ?) WHERE id=? AND chunks=?",
-                                    new Object[]{text,id,index}),this::isStopped);
+                                (index,text)->db.execSQL(checkpoint,new Object[]{text,id,index}),this::isStopped);
                             AudioChunks.read(r.localPath,(index,samples,count)->{
                                 if(index>=completed)progress(db,id,"Transcribing · "+Math.min(r.durationSeconds,index*(long)AudioChunks.CHUNK_SECONDS)+" of "+r.durationSeconds+" sec");
                                 pipeline.accept(index,samples,count);
@@ -59,7 +70,7 @@ public final class ProcessingWorker extends Worker {
                     }
                     if(isStopped())return Result.success();
                     if(rerun){
-                        db.execSQL("UPDATE processing SET transcript=rerun_draft,rerun_draft=NULL,stage='done',progress=NULL WHERE id=? AND stage='transcribe'",new Object[]{id});
+                        db.execSQL("UPDATE processing SET transcript=rerun_draft,transcript_ends=draft_ends,draft_ends=NULL,rerun_draft=NULL,stage='done',progress=NULL WHERE id=? AND stage='transcribe'",new Object[]{id});
                         SummaryWorker.schedule(getApplicationContext(),store);
                         updates.postValue(id);
                         return Result.success();
@@ -72,30 +83,46 @@ public final class ProcessingWorker extends Worker {
                     SummaryWorker.schedule(getApplicationContext(),store);
                 }
                 if(stage.equals("route") && !isStopped()){
+                    if(!claimPostProcessing(id))return Result.retry();
                     agentDeliveries.add(id);
-                    updates.postValue(id);
-                    try(Cursor c=db.rawQuery("SELECT transcript,route_context FROM processing WHERE id=? AND stage='route'",new String[]{id})){
-                        if(!c.moveToFirst())return Result.success();
-                        if (ProviderBook.PAIRED_MUSE.equals(config.optString("agent"))) {
-                            Context app=getApplicationContext();
-                            if (!config.getString("museIdentity").equals(MuseTranscript.verifiedIdentity(app)))
-                                throw new IllegalStateException("Muse pairing changed");
-                            if (app.getSystemService(android.net.ConnectivityManager.class).getActiveNetwork()==null)
-                                throw new java.io.IOException("Offline");
-                            android.content.ContentValues claim=new android.content.ContentValues();
-                            claim.put("stage","manual_send");
-                            if(db.update("processing",claim,"id=? AND stage='route'",new String[]{id})==0)return Result.success();
-                            boolean sent=false;
-                            try {
-                                MuseTranscript.send(app,r.createdIso,c.getString(0),c.getString(1),config.optString("agentInstructions"));
-                                sent=true;
-                            } catch(Exception uncertain) { return Result.failure(); }
-                            finally { store.finishManualSend(id,sent); updates.postValue(id); }
-                            return Result.success();
+                    try{
+                        android.content.ContentValues starting=new android.content.ContentValues();
+                        starting.putNull("progress");
+                        if(isStopped() || db.update("processing",starting,"id=? AND profile=? AND stage='route' AND error IS NULL",new String[]{id,profile})==0)return Result.success();
+                        updates.postValue(id);
+                        try(Cursor c=db.rawQuery("SELECT transcript,route_context FROM processing WHERE id=? AND stage='route'",new String[]{id})){
+                            if(!c.moveToFirst())return Result.success();
+                            if (ProviderBook.PAIRED_MUSE.equals(config.optString("agent"))) {
+                                Context app=getApplicationContext();
+                                if (!config.getString("museIdentity").equals(MuseTranscript.verifiedIdentity(app)))
+                                    throw new IllegalStateException("Muse pairing changed");
+                                if (app.getSystemService(android.net.ConnectivityManager.class).getActiveNetwork()==null)
+                                    throw new java.io.IOException("Offline");
+                                android.content.ContentValues claim=new android.content.ContentValues();
+                                claim.put("stage","manual_send");
+                                if(db.update("processing",claim,"id=? AND stage='route'",new String[]{id})==0)return Result.success();
+                                try {
+                                    MuseTranscript.send(app,r.createdIso,c.getString(0),c.getString(1),config.optString("agentInstructions"));
+                                    store.finishManualSend(id,true);
+                                } catch(MuseTranscript.ConnectionTimeout beforeSend){
+                                    db.execSQL("UPDATE processing SET stage='route',error='Agent delivery needs attention',delivery_issue=? WHERE id=? AND stage='manual_send'",
+                                        new Object[]{"The phone could not connect to Muse. The transcript was not sent. Check your Muse connection and retry.",id});
+                                    return Result.failure();
+                                } catch(Exception uncertain){
+                                    store.finishManualSend(id,false);
+                                    return Result.failure();
+                                }
+                                return Result.success();
+                            }
+                            ProcessingHttp.send(config,r,c.getString(0),c.getString(1));
+                            db.execSQL("UPDATE processing SET stage='done',progress='Transcript delivered' WHERE id=?",new Object[]{id});
                         }
-                        ProcessingHttp.send(config,r,c.getString(0),c.getString(1));
-                    }finally{agentDeliveries.remove(id);updates.postValue(id); }
-                    db.execSQL("UPDATE processing SET stage='done',progress='Transcript delivered' WHERE id=?",new Object[]{id});
+                    }finally{
+                        agentDeliveries.remove(id);
+                        releasePostProcessing(id);
+                        SummaryWorker.schedule(getApplicationContext(),store);
+                        updates.postValue(id);
+                    }
                 }
                 updates.postValue(id);
                 return Result.success();
@@ -103,12 +130,15 @@ public final class ProcessingWorker extends Worker {
                 if(isStopped())return Result.retry();
                 boolean networkFailure=failure instanceof java.io.IOException &&
                     getApplicationContext().getSystemService(android.net.ConnectivityManager.class).getActiveNetwork()==null;
+                if(stage.equals("route"))db.execSQL("UPDATE processing SET delivery_issue=? WHERE id=? AND stage='route'",
+                    new Object[]{ProcessingHttp.deliveryIssue(failure,networkFailure),id});
                 if(networkFailure||getRunAttemptCount()<4){
                     progress(db,id,"Waiting to retry "+(stage.equals("route")?"agent delivery":"transcription"));
                     return Result.retry();
                 }
                 db.execSQL("UPDATE processing SET error=? WHERE id=?",new Object[]{
                     stage.equals("route")?"Agent delivery needs attention":"Transcription needs attention",id});
+                if(stage.equals("route"))SummaryWorker.schedule(getApplicationContext(),store);
                 updates.postValue(id);
                 return Result.failure();
             }

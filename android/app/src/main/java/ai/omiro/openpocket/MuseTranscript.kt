@@ -12,6 +12,9 @@ internal object MuseTranscript {
         val state = MuseVault(context).state()
         return state.identity.nodeId.takeIf { state.credentials != null }
     }
+    class ConnectionTimeout : java.io.IOException()
+
+    @Throws(ConnectionTimeout::class)
     @JvmStatic fun send(context: Context, date: String, transcript: String, note: String, instructions: String) = runBlocking {
         val vault = MuseVault(context)
         val ready = CompletableDeferred<Unit>()
@@ -20,7 +23,7 @@ internal object MuseTranscript {
             onState = { if (it.phase == Phase.Online) ready.complete(Unit) }))
         val link = launch { client.run() }
         try {
-            withTimeout(60_000) { ready.await() }
+            withTimeoutOrNull(60_000) { ready.await() } ?: throw ConnectionTimeout()
             val message = listOf("Open Pocket recording · $date", instructions, note, transcript).filter { it.isNotBlank() }.joinToString("\n\n")
             withTimeout(180_000) { client.ask(AskInput.Text(message)) }
             Unit

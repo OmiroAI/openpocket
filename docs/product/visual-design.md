@@ -2,9 +2,21 @@
 
 ## Current Android workflow
 
-The recording prototype is implemented with native Views. **Record** puts a Pocket / This phone selector above one microphone action and shows the latest recording below. Active recordings expose Pause or Resume and Stop and save. Pocket commands wait for the recorder's acknowledgement. **Library** opens to all recordings with one-tap filters for Needs attention and Delivered. Transfer and transcription states appear in words. **Settings** puts the default transcription provider first and keeps transcript routing independent.
+The recording prototype is implemented with native Views. **Record** puts a Pocket / This phone selector above one microphone action and shows the latest recording below. Active recordings expose Pause or Resume and Stop and save. Pocket commands wait for the recorder's acknowledgement. **Library** opens to all recordings with one-tap filters for Needs attention and Delivered. Active processing shows a short verb beside its glyph and loader. **Settings** puts the default transcription provider first and keeps transcript routing independent.
 
 New installations open a short setup dialog. One tap selects the offline default and starts the verified download. Choosing an API reveals only its address, model and optional key. Maybe later leaves capture available. Existing installations retain their workflow. The visual palette and semantic status colors live in `android/app/src/main/res/values/theme.xml` so another palette can retain the same hierarchy and controls.
+
+## Recording tiles
+
+Recent recordings and Library share a two-line tile. More sits at the top trailing corner with a 48 dp touch target. The second line groups start time, duration (such as 12m 18s), audio location and processing status with centered dots and 4 dp of space on either side. Leave 6 dp below the title. Tap the row to open details. More exposes retry and deletion actions.
+
+Queued work shows the step glyph and a muted clock. The running task appears last on the metadata line with a 16 dp purple step glyph and a 12 dp loader. Transcribing and Summarizing use a muted gray label. A file transfer shows its percentage when known and a muted gray Bluetooth or Wi-Fi glyph identifying the current connection. The recording’s accessibility description includes the transport name and available progress. Completion uses the step glyph alone in Pocket purple. A failure keeps the step glyph and adds the shared amber warning. The transcript remains readable throughout. When delivery is configured, the AI summary waits for review and the delivery attempt to finish. Automatic retries retain the pending summary. A terminal delivery error releases the summary and remains visible for retry. Without a delivery destination, summarization starts after transcription. A later manual send waits for any summary already running on the same recording. The row announces its state and audio location to accessibility services.
+
+Recording details show agent delivery issues above playback and the transcript. Show the recorded reason, retry the saved destination, or fix that recording’s destination and retry. When Muse has not acknowledged a send, ask the user to check the chat before resending. A pending Muse send offers no resend until its outcome is known. Older failures can lack a specific reason.
+
+Recording details offer inline play, pause and resume when phone audio exists. Tap the name or context to edit in place; Save commits both fields and Cancel discards the draft. New transcriptions show elapsed audio-block start times at 30-second intervals. Silent blocks are skipped. Existing untimed text uses sentence-based paragraphs. A rerun replaces the saved text and its timing together. Speaker identity is unavailable from these transcription results; sharing and agent delivery use the original plain text.
+
+[MainActivity](../../android/app/src/main/java/ai/omiro/openpocket/MainActivity.java) owns the layout and actions. [TileStatus](../../android/app/src/main/java/ai/omiro/openpocket/TileStatus.java) maps recording and worker states to indicators. [SyncEngine](../../android/app/src/main/java/ai/omiro/openpocket/SyncEngine.java) supplies file-specific progress. [Recording presentation tests](../../android/app/src/test/java/ai/omiro/openpocket/RecordingPresentationTest.java) cover download precedence and concurrent processing states.
 
 ## Earlier design iterations
 
