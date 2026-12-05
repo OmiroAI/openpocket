@@ -1,23 +1,31 @@
 # Open Pocket
 
-Use the Pocket recorder you love without a subscription. Keep audio and transcripts on your Android phone. Choose whether to send finished transcripts to your agent.
+Turn a conversation into a note your personal agent can use. Open Pocket is an open-source Android app from SuperNerds. Press the button on a Pocket recorder or record with your phone, then open the transcript in your library or send it to the agent you already use.
 
-![Capture audio → save on Android → transcribe → optional agent](docs/assets/workflow.svg)
+[<img src="https://heypocket.com/cdn/shop/files/Thumnail_1.png?v=1772470703&amp;width=960" alt="A hand holding the blue Pocket recorder" width="720">](https://heypocket.com/)
 
-1. **Choose where speech becomes text.** On first open, tap **Use this phone** to download a verified 57 MiB model from Hugging Face. It works offline after that. Or choose **Use a Whisper API** to send audio to your own or a hosted speech service.
-2. **Record.** Pick **Pocket** or **This phone** on the Record tab. Open the app to import Pocket recordings. Transcription continues in the background.
-3. **Read or send.** Open a recording in Library to read its transcript. In Settings, you can teach the transcriber names and phrases, switch default providers, or send finished text to an agent.
+*Pocket recorder photo from the manufacturer’s product site.*
 
-The development preview targets arm64 Android 13+ and has been tested on Pixel 7 Pro. [Provider setup and architecture](docs/architecture/standalone.md) · [Pixel benchmark](docs/product/whisper-benchmark.md)
+## Why Open Pocket?
 
-### Try the Android build
+- **Bring your own AI.** Run Whisper on your phone or connect your own Whisper-compatible service. Choose where summaries and transcripts go.
+- **Your private conversations should stay private.** Audio transfers directly from Pocket to Android. On-device transcription keeps the audio on your phone. You decide whether to send the transcript anywhere.
+- **One agent, more context.** Send a meeting or a passing thought to the same agent that knows your projects. A decision you made today can inform the work you do next month.
 
-Open [APK builds](https://github.com/OmiroAI/openpocket/actions/workflows/build.yml), select a successful run for the revision you want, and download **open-pocket-debug-apk** under **Artifacts**. Sign in to GitHub to download. Unzip the archive and verify it with `sha256sum -c SHA256SUMS` before sideloading the APK. CI preview builds use temporary debug signing keys. Android may reject an update from a different signing key. Uninstalling erases app-private recordings and settings.
+## Try it
 
-For local development, initialize the pinned Muse dependency with `git submodule update --init android/vendor/portal-muse`, then run `./android/gradlew -p android assembleDebug testDebugUnitTest` with JDK 17, Android SDK 35, a host C++ compiler and `glslc` on PATH for Vulkan shaders.
+1. Install the signed APK from the [latest Android release](https://github.com/OmiroAI/openpocket/releases/latest) on an arm64 phone running Android 13 or later.
+2. Choose **Use this phone** to download the 57 MiB Whisper model. Once downloaded, transcription works offline. You can also connect a Whisper API.
+3. Choose **This phone** to record immediately, or pair your recorder under **Settings → Find Pocket**. Open **Library** to read a transcript. To share finished notes automatically, connect your agent in Settings.
 
-### Set up your own destination
+<img src="docs/assets/screenshots/record.png" alt="Record screen with phone microphone controls" width="245"> <img src="docs/assets/screenshots/library.png" alt="Library of recordings with duration and processing status" width="245"> <img src="docs/assets/screenshots/details.png" alt="Recording details with an example transcript" width="245">
 
-Start with the [setup guide](docs/setup.md). Read the [release checklist](docs/product/release-readiness.md) for current verification limits, or browse the [technical documentation](docs/README.md) for protocol and integration details.
+[Recorder setup](docs/setup.md) · [Muse side chat](docs/setup-muse.md) · [Hermes](docs/setup-hermes.md) · [Summary providers](docs/setup-summaries.md)
 
-[MIT License](LICENSE)
+## Contribute
+
+We welcome Pocket and Android compatibility reports, on-device transcription benchmarks, and contributions for new agents and recorders. When reporting an issue, include the app version, phone model and what happened. Use sample audio if a recording is needed.
+
+For a local build, initialize the Muse SDK with `git submodule update --init android/vendor/portal-muse`. With JDK 17, Android SDK 35, a host C++ compiler and `glslc` available, run `./android/gradlew -p android assembleDebug testDebugUnitTest`.
+
+[Development guide](docs/development.md) · [Architecture](docs/architecture/standalone.md) · [Hardware verification](docs/hardware-qa.md) · [MIT license](LICENSE)

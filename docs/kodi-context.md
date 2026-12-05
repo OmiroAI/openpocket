@@ -26,9 +26,7 @@ and the accompanying owner request for shared job/status access.
 Verification: cross-document review of the proposed service contract; runtime
 and agent integration verification remain pending implementation.
 
-## Muse setup copy
-
-In the Android destination form, show one copyable setup request with an editable example workflow. Name the paired Linux gadget and Open Pocket bridge in the setup request. Verify the SDK contract separately from phone transport and from a live chat post. Mixing manual transcript sharing into automatic setup left users unsure which path to follow. Source: owner feedback on the Muse guide during local preview. Verify by selecting Muse, copying the request and pasting it into an empty field on a test device.
+## Delivery and retention
 
 For [integrated Android review](https://github.com/OmiroAI/openpocket/pull/11), exercise receipt-based retention with a disposable phone-only recording. A local transcript, pending agent route or failed delivery must retain the audio. Verify bulk cleanup and automatic retention against confirmed delivery time, and test retranscription after manually sending an existing transcript.
 
