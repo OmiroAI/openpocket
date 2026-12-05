@@ -782,7 +782,11 @@ public class MainActivity extends Activity {
         androidx.lifecycle.Observer<String> observer=new androidx.lifecycle.Observer<>(){
             private int lastChunks=-1;
             private boolean wasTranscribing;
+            private String lastState;
             @Override public void onChanged(String ignored){
+                String state=detailsState(recording.id);
+                if(java.util.Objects.equals(lastState,state))return;
+                lastState=state;
                 Recording current=store.recording(recording.id);
                 if(current!=null && current.localPath==null && ("pending".equals(current.state)
                         || "downloading".equals(current.state) || "failed".equals(current.state))){
@@ -803,6 +807,7 @@ public class MainActivity extends Activity {
                             details.addView(text(reason==null || reason.isBlank() || "Transcription needs attention".equals(reason)?
                                 "The earlier attempt did not save a detailed reason. Check your transcription settings and retry.":reason,15,ink));
                             details.addView(button("Retry transcription",()->retryTranscription(recording.id)));
+                            if(c.getInt(2)!=0) addPreviousTranscript(details,recording.id);
                             return;
                         }
                         if(progressLabel.getParent()==null){
@@ -822,13 +827,7 @@ public class MainActivity extends Activity {
                         bar.setIndeterminate(percent<0);
                         if(percent>=0)bar.setProgress(percent);
                         if(lastChunks<0 && c.getInt(2)!=0){
-                            Button previous=button("View previous transcript",()->{
-                                try(var t=store.getReadableDatabase().rawQuery("SELECT transcript,transcript_ends FROM processing WHERE id=?",new String[]{recording.id})){
-                                    if(t.moveToFirst())new AlertDialog.Builder(MainActivity.this).setTitle("Previous transcript")
-                                        .setMessage(TranscriptReader.format(t.getString(0),t.getString(1))).setPositiveButton("Close",null).show();
-                                }
-                            });
-                            details.addView(previous);
+                            addPreviousTranscript(details,recording.id);
                         }
                         if(chunks!=lastChunks){
                             lastChunks=chunks;
@@ -846,16 +845,23 @@ public class MainActivity extends Activity {
                 showTranscript(details,recording);
             }
         };
-        androidx.lifecycle.Observer<String> deliveryObserver=id->{
-            if(recording.id.equals(id))deliveryIssue(delivery,recording.id);
+        androidx.lifecycle.Observer<String> deliveryObserver=new androidx.lifecycle.Observer<>(){
+            private String lastState;
+            @Override public void onChanged(String id){
+                if(!recording.id.equals(id))return;
+                String state=detailsState(id);
+                if(java.util.Objects.equals(lastState,state))return;
+                lastState=state;
+                deliveryIssue(delivery,id);
+            }
         };
-        deliveryIssue(delivery,recording.id);
+        deliveryObserver.onChanged(recording.id);
         ProcessingWorker.updates.observeForever(deliveryObserver);
         android.os.Handler detailHandler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refreshDetails=new Runnable(){
             @Override public void run(){
                 observer.onChanged(recording.id);
-                deliveryIssue(delivery,recording.id);
+                deliveryObserver.onChanged(recording.id);
                 detailHandler.postDelayed(this,1000);
             }
         };
@@ -871,6 +877,28 @@ public class MainActivity extends Activity {
             | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         ProcessingWorker.updates.observeForever(observer);
         detailHandler.post(refreshDetails);
+    }
+
+    // Poll transfer state as well as worker updates, but leave unchanged views intact.
+    private String detailsState(String id){
+        StringBuilder state=new StringBuilder();
+        try(var c=store.getReadableDatabase().rawQuery("SELECT r.state,r.local_path,r.error,p.stage,p.chunks,p.rerun_draft,p.error,p.progress,p.transcript,p.transcript_ends,p.summary,p.summary_profile,p.summary_error,p.summary_job,p.delivery_issue FROM recordings r LEFT JOIN processing p ON p.id=r.id WHERE r.id=?",new String[]{id})){
+            if(c.moveToFirst()) for(int i=0;i<c.getColumnCount();i++){
+                String value=c.getString(i);
+                state.append(value==null?-1:value.length()).append(':');
+                if(value!=null)state.append(value);
+            }
+        }
+        return state.append(ProcessingWorker.isTranscribing(id)).append(ProcessingWorker.isSending(id)).append(store.summaryStatus(id,false)).toString();
+    }
+
+    private void addPreviousTranscript(LinearLayout details,String id){
+        details.addView(button("View previous transcript",()->{
+            try(var t=store.getReadableDatabase().rawQuery("SELECT transcript,transcript_ends FROM processing WHERE id=?",new String[]{id})){
+                if(t.moveToFirst())new AlertDialog.Builder(MainActivity.this).setTitle("Previous transcript")
+                    .setMessage(TranscriptReader.format(t.getString(0),t.getString(1))).setPositiveButton("Close",null).show();
+            }
+        }));
     }
 
     private void retryTranscription(String id){
@@ -903,7 +931,7 @@ public class MainActivity extends Activity {
                         String value=c.getString(3);
                         String summaryError=c.getString(5);
                         TextView excerpt=text(value!=null?value:summaryError==null?store.summaryStatus(recording.id,false):
-                            ("Summary needs attention".equals(summaryError)?"The earlier attempt did not save a detailed reason. Check your summary provider settings and retry.":summaryError),16,ink);
+                            (summaryError.isBlank() || "Summary needs attention".equals(summaryError)?"The earlier attempt did not save a detailed reason. Check your summary provider settings and retry.":summaryError),16,ink);
                         excerpt.setTextIsSelectable(value!=null);
                         preview.addView(excerpt);
                         if(summaryError!=null)preview.addView(button("Retry AI summary",()->{

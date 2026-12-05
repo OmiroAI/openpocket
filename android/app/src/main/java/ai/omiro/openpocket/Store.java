@@ -173,7 +173,7 @@ final class Store extends SQLiteOpenHelper {
     String processingStatus(String id){
         try(Cursor c=getReadableDatabase().rawQuery("SELECT stage,chunks,error,progress FROM processing WHERE id=?",new String[]{id})){
             if(!c.moveToFirst())return null;
-            if(!c.isNull(2))return c.getString(2);
+            if(!c.isNull(2))return "transcribe".equals(c.getString(0))?"Transcription needs attention":c.getString(2);
             switch(c.getString(0)){
             case "audio_removed":return "Audio removed";
             case "manual_send":return "Transcript delivery pending · check Muse";
