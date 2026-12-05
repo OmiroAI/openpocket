@@ -100,11 +100,10 @@ inspection and a successful build do not establish those outcomes.
 
 ## Recording progress and batch actions
 
-The connection card shows the number of safely downloaded recordings out of the
-selected recorder's discovered library, plus a separate current-file transfer
-indicator. Failed or active downloads do not count as complete. Delivered recordings
-whose phone copies have been cleaned up retain their completed-download status.
-Unknown file sizes are not used to invent an aggregate byte percentage.
+The Record screen groups downloads separately from recording controls. It identifies
+the active recording and, for a batch, its position and total file count. The
+current file's progress is distinct from that count; an unknown size remains
+indeterminate. Recording tiles retain their individual transfer indicators.
 
 Durations use explicit `hr`, `min`, and `sec` units and roll minutes into hours.
 Status badges pair text with muted backgrounds: gray pending, blue transferring,

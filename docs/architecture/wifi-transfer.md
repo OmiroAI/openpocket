@@ -70,3 +70,16 @@ recording names. Both transports select the requested folder immediately before
 requesting a file; discovery may have left a different folder selected. The folder
 index gets the same 20-second response allowance as discovery. A missing size response still fails closed; it never promotes a partial recording.
 
+
+## Active transfer controls
+
+The Record screen separates the current download from capture controls and shows
+the current file and its position in the active batch. The recording details
+offer a switch from Bluetooth to Wi-Fi. Switching interrupts Bluetooth, reconnects
+the recorder and restarts the current file from zero. Nearby devices permission
+and a known battery level above 10% are required. If Wi-Fi fails, the existing
+Bluetooth fallback restarts the file; the details explain the available recovery.
+During Wi-Fi preparation the transfer remains visible without claiming a connected
+transport; the indicator follows the transport once data arrives. Known disabled
+Wi-Fi and socket-binding restrictions have specific recovery guidance. This flow still requires an
+authorized hardware bench check; offline checks do not establish compatibility.

@@ -56,13 +56,13 @@ public class MainActivity extends Activity {
     }
 
     private final Handler handler=new Handler();private MediaPlayer player;private ScanCallback scanning;
-    private Runnable afterPermission;private ProgressBar transferProgress;private TextView recorderFeedback,storageUsage;private Runnable scanTimeout;
+    private Runnable afterPermission;private ProgressBar transferProgress;private TextView transferLabel;private TextView recorderFeedback,storageUsage;private Runnable scanTimeout;
     private EditText deviceInput,bindingInput;
     @Override public void onCreate(Bundle state){super.onCreate(state);
         ink=getColor(R.color.pocket_ink); muted=getColor(R.color.pocket_muted); paper=getColor(R.color.pocket_page);
         accent=getColor(R.color.pocket_accent); soft=getColor(R.color.pocket_soft); surface=getColor(R.color.pocket_surface);
         engine=SyncEngine.shared(this);store=engine.store;settings=new AppSettings(this);secrets=new SecureStore(this);phoneSource=getPreferences(MODE_PRIVATE).getBoolean("phone_source",settings.device().isBlank());getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);render();new ProcessingSettings(this,store).setup();}
-    private final SyncEngine.Listener syncUpdates=s->runOnUiThread(()->{status=s;updateDownloadLabel();if(engine.transferring())offerSessionNotifications();if(liveStatus!=null && !phoneSource)liveStatus.setText(friendlyStatus(s));if(transferProgress!=null&&s.contains("%")){transferProgress.setVisibility(View.VISIBLE);try{transferProgress.setIndeterminate(false);transferProgress.setProgress(Integer.parseInt(s.substring(s.lastIndexOf("·")+1).replace("%", "").trim()));}catch(Exception ignored){}}if(!settingsScreen&&!s.contains("%"))renderRecordings();else if(settingsScreen)updateStorage();});
+    private final SyncEngine.Listener syncUpdates=s->runOnUiThread(()->{status=s;updateDownloadLabel();if(engine.transferring())offerSessionNotifications();if(liveStatus!=null && !phoneSource)liveStatus.setText(friendlyStatus(s));if(transferProgress!=null&&s.contains("%")){transferProgress.setVisibility(View.VISIBLE);try{transferProgress.setIndeterminate(false);transferProgress.setProgress(Integer.parseInt(s.substring(s.lastIndexOf("·")+1).replace("%", "").trim()));}catch(Exception ignored){}}if(!settingsScreen){if(s.contains("%"))updateTransferLabel();else renderRecordings();}else updateStorage();});
     @Override protected void onStart(){super.onStart();engine.listener(syncUpdates);PhoneCaptureService.session.observeForever(captureUpdates);ProcessingWorker.updates.observeForever(processingUpdates);store.scheduleProcessing();if(locationEnabled())store.location.start();if(!BuildConfig.DEBUG||!getIntent().getBooleanExtra("bench",false))engine.visible(true);}
     @Override protected void onStop(){super.onStop();engine.listener(null);ProcessingWorker.updates.removeObserver(processingUpdates);store.location.stop();PhoneCaptureService.session.removeObserver(captureUpdates);stopScan();stopPlayback();engine.visible(false);}
 
@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
         if(value.startsWith("Joining Pocket Wi-Fi"))return "Joining Pocket Wi-Fi…";
         return value;
     }
-    private void renderRecordings(){if(content==null||settingsScreen)return;int y=scroll.getScrollY();content.removeAllViews();transferProgress=null;downloadTile=null;
+    private void renderRecordings(){if(content==null||settingsScreen)return;int y=scroll.getScrollY();content.removeAllViews();transferProgress=null;transferLabel=null;downloadTile=null;
         List<Recording> records=store.recordings();
         liveStatus=null;
         if(!libraryScreen){
@@ -126,18 +126,21 @@ public class MainActivity extends Activity {
         connection.setBackground(background(soft,20));
         captureControls(connection);
                 boolean busy=status.contains("%")||status.startsWith("Downloading")||status.startsWith("Delivering")||status.startsWith("Joining")||status.startsWith("Discovering")||status.startsWith("Connecting");
-        boolean transferring=status.contains("%")||status.startsWith("Downloading")||status.startsWith("Delivering");
-        transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        transferProgress.setVisibility(transferring?View.VISIBLE:View.INVISIBLE);
-        transferProgress.setIndeterminate(!status.contains("%"));
-        connection.addView(transferProgress,new LinearLayout.LayoutParams(-1,dp(4)));
-        List<Recording> deviceRecords=new ArrayList<>();for(Recording r:records)if(r.device.equalsIgnoreCase(settings.device()))deviceRecords.add(r);
-        if(!deviceRecords.isEmpty()){
-            long saved=deviceRecords.stream().filter(RecordingPresentation::downloaded).count();
-            connection.addView(text("Downloaded "+saved+" of "+deviceRecords.size()+" recordings",14,ink));
-            ProgressBar overall=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);overall.setMax(deviceRecords.size());overall.setProgress((int)saved);overall.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));overall.setContentDescription(saved+" of "+deviceRecords.size()+" recordings downloaded");connection.addView(overall,new LinearLayout.LayoutParams(-1,dp(6)));
-            long failed=deviceRecords.stream().filter(r->r.state.equals("failed")&&r.localPath==null).count();
-            if(failed>0)connection.addView(text(failed+" downloads need attention",13,getColor(R.color.pocket_error)));
+        SyncEngine.DownloadProgress currentTransfer=engine.activeDownload();
+        if(currentTransfer!=null){
+            LinearLayout transfers=card();
+            title(transfers,"Downloads",18);
+            Recording current=store.recording(currentTransfer.id());
+            String name=current==null?"Recording":(current.title==null || current.title.isBlank()?current.file:current.title);
+            if(engine.batchTotal()>1)transfers.addView(text("Recording "+engine.batchIndex()+" of "+engine.batchTotal(),14,ink));
+            transferLabel=text("",14,ink);
+            transferLabel.setTag(name);
+            transfers.addView(transferLabel);
+            updateTransferLabel();
+            transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+            transferProgress.setIndeterminate(currentTransfer.percent().isEmpty());
+            if(!currentTransfer.percent().isEmpty())transferProgress.setProgress(Integer.parseInt(currentTransfer.percent().replace("%","")));
+            transfers.addView(transferProgress,new LinearLayout.LayoutParams(-1,dp(4)));
         }
         if (!phoneSource && !settings.device().isBlank()) {
             showPocketStorage(connection);
@@ -298,6 +301,16 @@ public class MainActivity extends Activity {
         return glyph;
     }
 
+    private void updateTransferLabel(){
+        SyncEngine.DownloadProgress progress=engine.activeDownload();
+        if(transferLabel==null || progress==null)return;
+        transferLabel.setText(transferLabel.getTag()+" · "+progress.transport().label+(progress.percent().isEmpty()?"":" · "+progress.percent()));
+        if(transferProgress!=null){
+            transferProgress.setIndeterminate(progress.percent().isEmpty());
+            if(!progress.percent().isEmpty())transferProgress.setProgress(Integer.parseInt(progress.percent().replace("%","")));
+        }
+    }
+
     private record DownloadTile(String id,View row,String description,TextView percent,ImageView transport){}
     private DownloadTile downloadTile;
     private void updateDownloadLabel(){
@@ -307,12 +320,12 @@ public class MainActivity extends Activity {
         downloadTile.percent().setText(percent);
         downloadTile.percent().setVisibility(percent.isEmpty()?View.GONE:View.VISIBLE);
         ImageView icon=downloadTile.transport();
-        icon.setVisibility(progress==null?View.GONE:View.VISIBLE);
+        icon.setVisibility(progress==null || progress.transport()==SyncEngine.Transport.PREPARING_WIFI?View.GONE:View.VISIBLE);
         if(progress!=null){
             icon.setImageResource(progress.transport()==SyncEngine.Transport.WIFI?R.drawable.ic_wifi:R.drawable.ic_bluetooth);
         }
         downloadTile.row().setContentDescription(downloadTile.description()+
-            (progress==null?"":". "+percent+" over "+progress.transport().label));
+            (progress==null?"":". "+(progress.transport()==SyncEngine.Transport.PREPARING_WIFI?progress.transport().label:percent+" over "+progress.transport().label)));
     }
 
     private void recordingActions(View anchor,Recording selected){
@@ -795,7 +808,15 @@ public class MainActivity extends Activity {
                         title(details,"Download failed",18);
                         details.addView(text(RecordingPresentation.failureHelp(current),16,ink));
                         details.addView(button("Retry download",()->engine.retry(recording.id)));
-                    }else details.addView(text(recordingStatus(current,null),16,ink));
+                    }else {
+                        SyncEngine.DownloadProgress progress=engine.downloadProgress(current.id);
+                        details.addView(text(progress==null?recordingStatus(current,null):(progress.transport()==SyncEngine.Transport.PREPARING_WIFI?"Preparing Wi-Fi":"Downloading over "+progress.transport().label+(progress.percent().isEmpty()?"":" · "+progress.percent())),16,ink));
+                        if(progress!=null && progress.transport()==SyncEngine.Transport.BLUETOOTH){
+                            String message=engine.switchMessage();
+                            if(message!=null)details.addView(text(message,14,ink));
+                            details.addView(button("Switch to Wi-Fi",()->{String error=engine.switchToWifi(current.id);if(error!=null)toast(error);}));
+                        }
+                    }
                     return;
                 }
                 try(var c=store.getReadableDatabase().rawQuery("SELECT stage,chunks,rerun_draft IS NOT NULL,error FROM processing WHERE id=?",new String[]{recording.id})){
@@ -889,7 +910,7 @@ public class MainActivity extends Activity {
                 if(value!=null)state.append(value);
             }
         }
-        return state.append(ProcessingWorker.isTranscribing(id)).append(ProcessingWorker.isSending(id)).append(store.summaryStatus(id,false)).toString();
+        return state.append(engine.downloadProgress(id)).append(engine.switchMessage()).append(ProcessingWorker.isTranscribing(id)).append(ProcessingWorker.isSending(id)).append(store.summaryStatus(id,false)).toString();
     }
 
     private void addPreviousTranscript(LinearLayout details,String id){

@@ -217,29 +217,51 @@ final class SyncEngine {
             .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"OpenPocket:download");
         awake.setReferenceCounted(false);
         try{
+            batchTotal=pending.size(); batchIndex=0;
             for(Recording r:pending){
+                batchIndex++;
                 if(!transferring||yieldDownloads)return;
                 awake.acquire(30*60*1000L);
                 try{download(r);}finally{if(awake.isHeld())awake.release();}
             }
-        }finally{endTransfer();}
+        }finally{batchIndex=0;batchTotal=0;endTransfer();}
 
     }
     private void download(Recording r){File directory=new File(context.getFilesDir(),"recordings");if(!directory.isDirectory()&&!directory.mkdirs()){fail(r,"Private storage unavailable");return;}
         String stem=Protocol.remoteStem(r.device,r.file);File temp=new File(directory,"."+stem+".part"),target=new File(directory,stem+".mp3");
+        switchMessage=null;
         try{if(directory.getUsableSpace()<110_000_000)throw new AgentApi.Failure("Phone storage is low");store.state(r.id,"downloading",null,0,null);changed("Downloading recording");long size=downloadAudio(r.id,new PocketFile(r.folder,r.file,r.durationSeconds),temp);
             MediaExtractor extractor=new MediaExtractor();try{extractor.setDataSource(temp.getAbsolutePath());if(extractor.getTrackCount()==0)throw new IOException();}finally{extractor.release();}
             String hash=AgentApi.digest(temp);java.nio.file.Files.move(temp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);
             store.downloaded(r.id,target.getAbsolutePath(),size,hash);store.event("download","Recording saved and checked");changed("Recording downloaded");
-        }catch(Exception e){temp.delete();fail(r,safe(e));}finally{activeDownload=null;}
+        }catch(Exception e){temp.delete();fail(r,safe(e));}finally{activeDownload=null;switchRequested=null;}
     }
     enum Transport {
-        WIFI("Wi-Fi"), BLUETOOTH("Bluetooth");
+        WIFI("Wi-Fi"), BLUETOOTH("Bluetooth"), PREPARING_WIFI("Preparing Wi-Fi");
         final String label;
         Transport(String label){this.label=label;}
     }
     record DownloadProgress(String id,Transport transport,String percent){}
     private volatile DownloadProgress activeDownload;
+    private volatile String switchRequested, switchMessage;
+    private volatile int batchIndex, batchTotal;
+    DownloadProgress activeDownload(){return activeDownload;}
+    int batchIndex(){return batchIndex;}
+    int batchTotal(){return batchTotal;}
+    String switchMessage(){return switchMessage;}
+    synchronized String switchToWifi(String id){
+        DownloadProgress current=downloadProgress(id);
+        if(current==null || current.transport()!=Transport.BLUETOOTH)return "This download is no longer using Bluetooth.";
+        if(context.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+            return "Allow Nearby devices access in Android settings, then try again.";
+        if(switchRequested!=null || "Preparing Wi-Fi. The download will restart.".equals(switchMessage))return "Wi-Fi is already being prepared.";
+        switchMessage="Preparing Wi-Fi. The download will restart.";
+        switchRequested=id;
+        activeDownload=new DownloadProgress(id,Transport.PREPARING_WIFI,"");
+        changed("Preparing Wi-Fi");
+        return null;
+    }
+    private static final class SwitchTransport extends RuntimeException {}
     DownloadProgress downloadProgress(String id){
         DownloadProgress update=activeDownload;
         return update!=null && update.id().equals(id)?update:null;
@@ -247,13 +269,15 @@ final class SyncEngine {
 
     private long downloadAudio(String id,PocketFile file,File temp)throws Exception{
         if(wifiThisCycle){
+            activeDownload=new DownloadProgress(id,Transport.PREPARING_WIFI,"");
             PocketWifiClient client=new PocketWifiClient(context);wifi=client;
             try{if(!visible)throw new InterruptedException();changed("Joining Pocket Wi-Fi · approve Android’s connection prompt");
-                progress(id,Transport.WIFI,0,0);
                 long size=client.download(pocket,file,temp,(done,total)->progress(id,Transport.WIFI,done,total));
                 store.event("download","Wi-Fi transfer completed");return size;
             }catch(Exception e){wifiThisCycle=false;wifiRetryAfter=System.currentTimeMillis()+TimeUnit.MINUTES.toMillis(5);if(!visible)throw e;
-                activeDownload=null;
+                switchRequested=null;
+                android.net.wifi.WifiManager wifiManager=context.getSystemService(android.net.wifi.WifiManager.class);
+                switchMessage=wifiFailureMessage(safe(e),wifiManager!=null && !wifiManager.isWifiEnabled());
                 store.event("download",safe(e)+" · retrying over Bluetooth");changed("Wi-Fi unavailable · using Bluetooth");
                 PocketBleClient prior=pocket;if(prior!=null)prior.close();
                 PocketBleClient replacement=new PocketBleClient(context);pocket=replacement;replacement.connect(settings.device());replacement.authenticate(recorderKey(settings.device()));replacement.list();
@@ -261,11 +285,42 @@ final class SyncEngine {
         }
         if(!visible)throw new InterruptedException();
         progress(id,Transport.BLUETOOTH,0,0);
-        return pocket.download(file,temp,(done,total)->progress(id,Transport.BLUETOOTH,done,total));
+        try {
+            return pocket.download(file,temp,(done,total)->{
+                synchronized(this){
+                    if(id.equals(switchRequested))throw new SwitchTransport();
+                    progress(id,Transport.BLUETOOTH,done,total);
+                }
+            });
+        } catch(SwitchTransport requested) {
+            switchRequested=null;
+            if(!visible || !transferring)throw new InterruptedException();
+            PocketBleClient prior=pocket;if(prior!=null)prior.close();
+            PocketBleClient replacement=new PocketBleClient(context);pocket=replacement;
+            replacement.connect(settings.device());replacement.authenticate(recorderKey(settings.device()));replacement.list();
+            int battery;
+            try { battery=replacement.battery(); }
+            catch(Exception unavailable) {
+                switchMessage="Could not check Pocket battery. Reconnect Pocket and try again.";
+                return downloadAudio(id,file,temp);
+            }
+            if(battery<=10){
+                switchMessage="Pocket battery is low. Charge Pocket above 10% and try again.";
+                return downloadAudio(id,file,temp);
+            }
+            wifiThisCycle=true;switchMessage=null;
+            return downloadAudio(id,file,temp);
+        }
     }
-    private void progress(String id,Transport transport,long done,long total){
+    static String wifiFailureMessage(String reason,boolean wifiDisabled){
+        if(wifiDisabled)return "Phone Wi-Fi is off. Turn it on, then try again. Bluetooth will continue.";
+        if(reason.contains("socket binding") && (reason.contains("EPERM") || reason.contains("EACCES")))
+            return "A VPN or phone network restriction may be blocking Pocket Wi-Fi. Check your VPN settings, then try again. Bluetooth will continue.";
+        return "Pocket Wi-Fi could not connect. Check Wi-Fi and try again. Bluetooth will continue.";
+    }
+    private synchronized void progress(String id,Transport transport,long done,long total){
         long now=System.currentTimeMillis();
-        if(now-lastProgress<=300 && done!=total)return;
+        if(now-lastProgress<=300 && done!=total && activeDownload!=null && activeDownload.id().equals(id) && activeDownload.transport()==transport)return;
         lastProgress=now;
         String percent=total>0?Math.min(100,done*100/total)+"%":"";
         activeDownload=new DownloadProgress(id,transport,percent);
