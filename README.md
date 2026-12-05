@@ -2,9 +2,13 @@
 
 Turn a conversation into a note your personal agent can use. Open Pocket is an open-source Android app from SuperNerds. Press the button on a Pocket recorder or record with your phone, then open the transcript in your library or send it to the agent you already use.
 
-[<img src="https://heypocket.com/cdn/shop/files/Thumnail_1.png?v=1772470703&amp;width=960" alt="A hand holding the blue Pocket recorder" width="720">](https://heypocket.com/)
-
-*Pocket recorder photo from the manufacturer’s product site.*
+<p align="center">
+  <a href="https://heypocket.com/">
+  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-burgundy-device.webp?width=360" alt="Pocket recorder in burgundy" width="160">
+  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-starlight-device.webp?width=360" alt="Pocket recorder in starlight" width="160">
+  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-olive-device.webp?width=360" alt="Pocket recorder in olive" width="160">
+  </a>
+</p>
 
 ## Why Open Pocket?
 
@@ -12,13 +16,27 @@ Turn a conversation into a note your personal agent can use. Open Pocket is an o
 - **Your private conversations should stay private.** Audio transfers directly from Pocket to Android. On-device transcription keeps the audio on your phone. You decide whether to send the transcript anywhere.
 - **One agent, more context.** Send a meeting or a passing thought to the same agent that knows your projects. A decision you made today can inform the work you do next month.
 
+## Agents and models
+
+| What you want to do | On your phone | With a service you choose |
+| --- | --- | --- |
+| Transcribe audio | Whisper Base Q5 (57 MiB), Base Q8 (78 MiB), Small Q5 (181 MiB), Medium Q5 (514 MiB), Large V3 Q5 (1,031 MiB), or Large V3 Turbo Q5 (547 MiB) | Hosted Whisper via a compatible audio transcription API |
+| Summarize a transcript | Gemma 3 1B IT (769 MiB) | Qwen or OpenAI GPT models via a compatible chat API. To use an eligible ChatGPT subscription, connect the Codex bridge. |
+| Send notes to an agent | | Hermes via a signed webhook, or Muse via a dedicated Open Pocket side chat |
+
+**Pending verification:** Grok Bot has a routine webhook option in Settings. End-to-end delivery is pending confirmation.
+
 ## Try it
 
 1. Install the signed APK from the [latest Android release](https://github.com/OmiroAI/openpocket/releases/latest) on an arm64 phone running Android 13 or later.
 2. Choose **Use this phone** to download the 57 MiB Whisper model. Once downloaded, transcription works offline. You can also connect a Whisper API.
 3. Choose **This phone** to record immediately, or pair your recorder under **Settings → Find Pocket**. Open **Library** to read a transcript. To share finished notes automatically, connect your agent in Settings.
 
-<img src="docs/assets/screenshots/record.png" alt="Record screen with phone microphone controls" width="245"> <img src="docs/assets/screenshots/library.png" alt="Library of recordings with duration and processing status" width="245"> <img src="docs/assets/screenshots/details.png" alt="Recording details with an example transcript" width="245">
+<p align="center">
+  <img src="docs/assets/screenshots/record.png" alt="Record screen with phone microphone controls" width="30%">
+  <img src="docs/assets/screenshots/library.png" alt="Library of recordings with duration and processing status" width="30%">
+  <img src="docs/assets/screenshots/details.png" alt="Recording details with an example transcript" width="30%">
+</p>
 
 [Recorder setup](docs/setup.md) · [Muse side chat](docs/setup-muse.md) · [Hermes](docs/setup-hermes.md) · [Summary providers](docs/setup-summaries.md)
 
