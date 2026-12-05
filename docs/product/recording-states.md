@@ -98,10 +98,11 @@ flowchart TD
 
 ### Recording card mockups
 
-Each mockup is 360 layout units wide. Below the title, the row shows start time, duration, storage icons, then processing icons. Storage and step icons are 16 units, with 6 units of space below the title and 16-unit phase marks. Only a running task adds a line below, with a 24-unit step glyph, loader and verb. Idle examples are 58 units tall and active examples are 74. More stays top right within a 48-unit touch target. Tap the tile for the transcript and playback. Tap the name or context in details to edit, then Save or Cancel. More exposes retry and deletion. Let long titles truncate and the row grow for larger system text.
+Each mockup measures 360 by 58 layout units. The metadata line sits 6 units below the title and groups start time, duration, storage icons and processing status with evenly spaced dots. Storage and step icons are 16 units. A running task appears last with its step glyph, small loader and muted gray verb. During a transfer, show the percentage and a gray transport glyph. More stays top right within a 48-unit touch target. Tap the tile for the transcript and playback. Tap the name or context in details to edit, then Save or Cancel. More exposes retry and deletion. Let long titles truncate and the row grow for larger system text.
 
 ![Morning walk — Waiting to download](../assets/recording-cards/queued.svg)
-![Morning walk — Downloading](../assets/recording-cards/downloading.svg)
+![Morning walk — Downloading over Bluetooth](../assets/recording-cards/downloading.svg)
+![Morning walk — Downloading over Wi-Fi](../assets/recording-cards/downloading-wifi.svg)
 
 ![Morning walk — Transcribing](../assets/recording-cards/transcribing.svg)
 ![Morning walk — Transcription failed](../assets/recording-cards/transcription-failed.svg)
@@ -117,7 +118,7 @@ The state names in the table below are also the accessible names in the Library.
 | Phase | Appearance on a light row | Example |
 | --- | --- | --- |
 | **Queued** | Muted step glyph + clock. | Document + clock means waiting to transcribe. A scheduled retry returns here. |
-| **Active** | Purple step glyph + small loader immediately beside it, followed by the active verb. | “Transcribing” starts when the worker runs. Use a static open ring with reduced motion. |
+| **Active** | Purple step glyph + small loader immediately beside it, followed by a muted verb or the transfer percentage and connection glyph. | “Transcribing” starts when the worker runs. Use a static open ring with reduced motion. |
 | **Complete** | One static step glyph in Pocket purple, `#701FA3`. | A purple document means the transcript is readable. A purple summary glyph beside it means both are ready. |
 | **Needs action** | Step glyph + amber warning triangle. | Open a document with a warning to see why transcription failed and retry. |
 
@@ -128,7 +129,7 @@ The colors come from the [Android theme](../../android/app/src/main/res/values/t
 | **Recording** | ![Recording](../assets/recording-status/recording.svg) | Capture is active. |
 | **Paused** | ![Pause](../assets/recording-status/pause.svg) | Resume capture when ready. |
 | **Waiting to download** | ![Download · queued](../assets/recording-status/download-queued.svg) | Show queue position if known. |
-| **Downloading** | ![Download · active](../assets/recording-status/download-active.svg) | Show per-file progress and connection, such as “40% · Bluetooth”. |
+| **Downloading** | ![Download · active](../assets/recording-status/download-active.svg) | Show per-file progress and connection, using a percentage and a muted Bluetooth or Wi-Fi glyph. |
 | **Audio ready** | ![Download · complete](../assets/recording-status/download-complete.svg) | The verified audio can be played. |
 | **Download failed** | ![Download · attention](../assets/recording-status/download-attention.svg) | Explain the transfer issue and offer Retry download. |
 | **Waiting to transcribe** | ![Transcription · queued](../assets/recording-status/doc-queued.svg) | Show after local audio is available. |
@@ -163,7 +164,7 @@ A disconnected Pocket leaves its last known location intact. If deletion is awai
 
 ### Download progress on the recording card
 
-The active row shows the loader and “Downloading · 40% · Bluetooth”. The percentage belongs to this file. Omit it until the size is known. Open the row for transfer details and Switch to Wi-Fi. Keep batch progress in Downloads. Once the phone copy is verified, update the location icons and show the next processing step. A failed transfer shows the download glyph and warning; tapping the row opens the reason and Retry download.
+The metadata line ends with the download glyph, loader, percentage and Bluetooth or Wi-Fi icon. Announce the connection name for screen readers. The percentage belongs to this file. Omit it until the size is known. Open the row for transfer details and Switch to Wi-Fi. Keep batch progress in Downloads. Once the phone copy is verified, update the location icons and show the next processing step. A failed transfer shows the download glyph and warning; tapping the row opens the reason and Retry download.
 
 ## Where the audio remains
 
