@@ -14,7 +14,6 @@ import dev.wobsoriano.muse.pairing.*
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
-import java.util.UUID
 import javax.crypto.AEADBadTagException
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
@@ -52,12 +51,13 @@ class MusePairService : Service() {
             val send = intent?.action == SEND
             val result = try {
                 if (!send) pair()
-                val reply = sendMessage()
-                if (reply == "Your Muse replied to the test.") {
-                    getSharedPreferences("muse-pair-screen", MODE_PRIVATE).edit().putBoolean("verified", true).apply()
-                    Store(this@MusePairService).use { ProviderBook(this@MusePairService,it).useVerifiedMuseIfUnset() }
-                }
-                reply
+                status("Connecting to the Open Pocket side chat…")
+                MuseTranscript.useChat(this@MusePairService)
+                getSharedPreferences("muse-pair-screen", MODE_PRIVATE).edit().putBoolean("verified", true).apply()
+                Store(this@MusePairService).use { ProviderBook(this@MusePairService,it).useVerifiedMuseIfUnset() }
+                "Connected. Look for the Open Pocket recording notes conversation in Muse."
+            } catch (e: MuseTranscript.BeforeSend) {
+                e.message.orEmpty()
             } catch (cancelled: CancellationException) {
                 currentCoroutineContext().ensureActive()
                 if (send) "Timed out. Check your Muse conversation before retrying." else "Pairing interrupted. Reopen the helper and retry."
@@ -148,25 +148,6 @@ class MusePairService : Service() {
         }
         check(vault.load().credentials != null)
         return "Paired. The desktop helper can close."
-    }
-    private suspend fun sendMessage(): String = coroutineScope {
-        require(vault.load().credentials != null)
-        val ready = CompletableDeferred<Unit>()
-        val client = Client(Config(store = vault, displayName = "Open Pocket", version = "0.1",
-            sdkToken = vault.read("sdk").orEmpty(), http = http,
-            onState = { if (it.phase == Phase.Online) ready.complete(Unit) }))
-        status("Verifying your Muse connection…")
-        val link = launch { client.run() }
-        try {
-            withTimeout(60_000) { ready.await() }
-            val marker = "POCKET-" + UUID.randomUUID().toString().take(8)
-            status("Waiting for your Muse to reply…")
-            val reply = withTimeout(120_000) {
-                client.ask(AskInput.Text("Open Pocket connection test. Reply with this code: " + marker))
-            }
-            if (reply.text.contains(marker, ignoreCase = true)) "Your Muse replied to the test."
-            else "Check your Muse conversation. The expected reply was not received."
-        } finally { link.cancel() }
     }
     private fun closePeer() {
         peer?.let { socket ->
