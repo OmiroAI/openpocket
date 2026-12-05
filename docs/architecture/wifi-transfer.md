@@ -79,5 +79,7 @@ offer a switch from Bluetooth to Wi-Fi. Switching interrupts Bluetooth, reconnec
 the recorder and restarts the current file from zero. Nearby devices permission
 and a known battery level above 10% are required. If Wi-Fi fails, the existing
 Bluetooth fallback restarts the file; the details explain the available recovery.
-The transport indicator follows the active transfer. This flow still requires an
+During Wi-Fi preparation the transfer remains visible without claiming a connected
+transport; the indicator follows the transport once data arrives. Known disabled
+Wi-Fi and socket-binding restrictions have specific recovery guidance. This flow still requires an
 authorized hardware bench check; offline checks do not establish compatibility.

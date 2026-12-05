@@ -237,7 +237,7 @@ final class SyncEngine {
         }catch(Exception e){temp.delete();fail(r,safe(e));}finally{activeDownload=null;switchRequested=null;}
     }
     enum Transport {
-        WIFI("Wi-Fi"), BLUETOOTH("Bluetooth");
+        WIFI("Wi-Fi"), BLUETOOTH("Bluetooth"), PREPARING_WIFI("Preparing Wi-Fi");
         final String label;
         Transport(String label){this.label=label;}
     }
@@ -257,6 +257,8 @@ final class SyncEngine {
         if(switchRequested!=null || "Preparing Wi-Fi. The download will restart.".equals(switchMessage))return "Wi-Fi is already being prepared.";
         switchMessage="Preparing Wi-Fi. The download will restart.";
         switchRequested=id;
+        activeDownload=new DownloadProgress(id,Transport.PREPARING_WIFI,"");
+        changed("Preparing Wi-Fi");
         return null;
     }
     private static final class SwitchTransport extends RuntimeException {}
@@ -267,13 +269,15 @@ final class SyncEngine {
 
     private long downloadAudio(String id,PocketFile file,File temp)throws Exception{
         if(wifiThisCycle){
+            activeDownload=new DownloadProgress(id,Transport.PREPARING_WIFI,"");
             PocketWifiClient client=new PocketWifiClient(context);wifi=client;
             try{if(!visible)throw new InterruptedException();changed("Joining Pocket Wi-Fi · approve Android’s connection prompt");
                 long size=client.download(pocket,file,temp,(done,total)->progress(id,Transport.WIFI,done,total));
                 store.event("download","Wi-Fi transfer completed");return size;
             }catch(Exception e){wifiThisCycle=false;wifiRetryAfter=System.currentTimeMillis()+TimeUnit.MINUTES.toMillis(5);if(!visible)throw e;
-                activeDownload=null;
-                switchMessage="Wi-Fi could not connect. Bluetooth will continue; check Wi-Fi and try again.";
+                switchRequested=null;
+                android.net.wifi.WifiManager wifiManager=context.getSystemService(android.net.wifi.WifiManager.class);
+                switchMessage=wifiFailureMessage(safe(e),wifiManager!=null && !wifiManager.isWifiEnabled());
                 store.event("download",safe(e)+" · retrying over Bluetooth");changed("Wi-Fi unavailable · using Bluetooth");
                 PocketBleClient prior=pocket;if(prior!=null)prior.close();
                 PocketBleClient replacement=new PocketBleClient(context);pocket=replacement;replacement.connect(settings.device());replacement.authenticate(recorderKey(settings.device()));replacement.list();
@@ -283,8 +287,10 @@ final class SyncEngine {
         progress(id,Transport.BLUETOOTH,0,0);
         try {
             return pocket.download(file,temp,(done,total)->{
-                if(id.equals(switchRequested))throw new SwitchTransport();
-                progress(id,Transport.BLUETOOTH,done,total);
+                synchronized(this){
+                    if(id.equals(switchRequested))throw new SwitchTransport();
+                    progress(id,Transport.BLUETOOTH,done,total);
+                }
             });
         } catch(SwitchTransport requested) {
             switchRequested=null;
@@ -306,9 +312,15 @@ final class SyncEngine {
             return downloadAudio(id,file,temp);
         }
     }
-    private void progress(String id,Transport transport,long done,long total){
+    static String wifiFailureMessage(String reason,boolean wifiDisabled){
+        if(wifiDisabled)return "Phone Wi-Fi is off. Turn it on, then try again. Bluetooth will continue.";
+        if(reason.contains("socket binding") && (reason.contains("EPERM") || reason.contains("EACCES")))
+            return "A VPN or phone network restriction may be blocking Pocket Wi-Fi. Check your VPN settings, then try again. Bluetooth will continue.";
+        return "Pocket Wi-Fi could not connect. Check Wi-Fi and try again. Bluetooth will continue.";
+    }
+    private synchronized void progress(String id,Transport transport,long done,long total){
         long now=System.currentTimeMillis();
-        if(now-lastProgress<=300 && done!=total)return;
+        if(now-lastProgress<=300 && done!=total && activeDownload!=null && activeDownload.id().equals(id) && activeDownload.transport()==transport)return;
         lastProgress=now;
         String percent=total>0?Math.min(100,done*100/total)+"%":"";
         activeDownload=new DownloadProgress(id,transport,percent);
