@@ -33,9 +33,9 @@ Turn a conversation into a note your personal agent can use. Open Pocket is an o
 3. Choose **This phone** to record immediately, or pair your recorder under **Settings → Find Pocket**. Open **Library** to read a transcript. To share finished notes automatically, connect your agent in Settings.
 
 <p align="center">
-  <img src="docs/assets/screenshots/record.png" alt="Phone recording in progress with elapsed time, waveform, and discard, pause, and save controls" width="390">
-  <img src="docs/assets/screenshots/library.png" alt="Library of recordings with duration and processing status" width="390">
-  <img src="docs/assets/screenshots/details.png" alt="Recording details with an example transcript" width="390">
+  <a href="docs/assets/screenshots/record.png"><img src="docs/assets/screenshots/record.png" alt="Phone recording in progress with elapsed time, waveform, and discard, pause, and save controls" width="32%"></a>
+  <a href="docs/assets/screenshots/library.png"><img src="docs/assets/screenshots/library.png" alt="Library of recordings with duration and processing status" width="32%"></a>
+  <a href="docs/assets/screenshots/details.png"><img src="docs/assets/screenshots/details.png" alt="Recording details with an example transcript" width="32%"></a>
 </p>
 
 [Recorder setup](docs/setup.md) · [Muse side chat](docs/setup-muse.md) · [Hermes](docs/setup-hermes.md) · [Summary providers](docs/setup-summaries.md)
