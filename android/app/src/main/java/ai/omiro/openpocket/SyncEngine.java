@@ -233,35 +233,43 @@ final class SyncEngine {
             store.downloaded(r.id,target.getAbsolutePath(),size,hash);store.event("download","Recording saved and checked");changed("Recording downloaded");
         }catch(Exception e){temp.delete();fail(r,safe(e));}finally{activeDownload=null;}
     }
-    private record DownloadProgress(String id,String label){}
+    enum Transport {
+        WIFI("Wi-Fi"), BLUETOOTH("Bluetooth");
+        final String label;
+        Transport(String label){this.label=label;}
+    }
+    record DownloadProgress(String id,Transport transport,String percent){}
     private volatile DownloadProgress activeDownload;
-    String downloadLabel(String id){
+    DownloadProgress downloadProgress(String id){
         DownloadProgress update=activeDownload;
-        return update!=null && update.id().equals(id)?update.label():"Downloading";
+        return update!=null && update.id().equals(id)?update:null;
     }
 
     private long downloadAudio(String id,PocketFile file,File temp)throws Exception{
         if(wifiThisCycle){
             PocketWifiClient client=new PocketWifiClient(context);wifi=client;
             try{if(!visible)throw new InterruptedException();changed("Joining Pocket Wi-Fi · approve Android’s connection prompt");
-                long size=client.download(pocket,file,temp,(done,total)->progress(id,"Wi-Fi",done,total));
+                progress(id,Transport.WIFI,0,0);
+                long size=client.download(pocket,file,temp,(done,total)->progress(id,Transport.WIFI,done,total));
                 store.event("download","Wi-Fi transfer completed");return size;
             }catch(Exception e){wifiThisCycle=false;wifiRetryAfter=System.currentTimeMillis()+TimeUnit.MINUTES.toMillis(5);if(!visible)throw e;
+                activeDownload=null;
                 store.event("download",safe(e)+" · retrying over Bluetooth");changed("Wi-Fi unavailable · using Bluetooth");
                 PocketBleClient prior=pocket;if(prior!=null)prior.close();
                 PocketBleClient replacement=new PocketBleClient(context);pocket=replacement;replacement.connect(settings.device());replacement.authenticate(recorderKey(settings.device()));replacement.list();
             }finally{client.close();wifi=null;}
         }
         if(!visible)throw new InterruptedException();
-        return pocket.download(file,temp,(done,total)->progress(id,"Bluetooth",done,total));
+        progress(id,Transport.BLUETOOTH,0,0);
+        return pocket.download(file,temp,(done,total)->progress(id,Transport.BLUETOOTH,done,total));
     }
-    private void progress(String id,String transport,long done,long total){
+    private void progress(String id,Transport transport,long done,long total){
         long now=System.currentTimeMillis();
         if(now-lastProgress<=300 && done!=total)return;
         lastProgress=now;
         String percent=total>0?Math.min(100,done*100/total)+"%":"";
-        activeDownload=new DownloadProgress(id,"Downloading · "+(percent.isEmpty()?"":percent+" · ")+transport);
-        changed("Downloading over "+transport+(percent.isEmpty()?"":" · "+percent));
+        activeDownload=new DownloadProgress(id,transport,percent);
+        changed("Downloading over "+transport.label+(percent.isEmpty()?"":" · "+percent));
     }
     private void fail(Recording r,String error){store.state(r.id,"failed",null,0,error);if(visible){String stage=r.localPath==null?"Download":"Upload";store.event(stage.toLowerCase(java.util.Locale.US),stage+": "+error);changed(stage+": "+error);}}
     static String safe(Exception e){if(e instanceof AgentApi.Failure)return ((AgentApi.Failure)e).safe;if(e instanceof SecurityException)return "Bluetooth permission is required";if(e instanceof javax.net.ssl.SSLException)return "Server certificate could not be verified";if(e instanceof java.net.SocketException||e instanceof java.net.UnknownHostException||e instanceof java.net.SocketTimeoutException)return "Network unavailable";if(e instanceof InterruptedException||e instanceof IOException)return "Transfer interrupted";if(e instanceof IllegalStateException){String m=e.getMessage();if(m!=null&&m.length()<100)return m;}return "Operation failed; check configuration and retry";}

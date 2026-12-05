@@ -35,3 +35,5 @@ For [integrated Android review](https://github.com/OmiroAI/openpocket/pull/11), 
 ## Inline editing in Android dialogs
 
 Recording details initially contain read-only views. When inserting text editors after showing an AlertDialog, clear the window flags that prevent IME input and verify the soft keyboard on tap. Building the APK alone cannot verify this interaction. [Recording details review](https://github.com/OmiroAI/openpocket/pull/20)
+
+For recording tiles, review a transfer and a running summary together. Keep active work on the metadata line and announce icon-only download details to screen readers. Check both transport icons and the spacing after the duration in Recent and Library. [Recording tile review](https://github.com/OmiroAI/openpocket/pull/20)

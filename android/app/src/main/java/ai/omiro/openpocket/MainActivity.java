@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
         if(value.startsWith("Joining Pocket Wi-Fi"))return "Joining Pocket Wi-Fi…";
         return value;
     }
-    private void renderRecordings(){if(content==null||settingsScreen)return;int y=scroll.getScrollY();content.removeAllViews();transferProgress=null;downloadLabel=null;
+    private void renderRecordings(){if(content==null||settingsScreen)return;int y=scroll.getScrollY();content.removeAllViews();transferProgress=null;downloadTile=null;
         List<Recording> records=store.recordings();
         liveStatus=null;
         if(!libraryScreen){
@@ -185,8 +185,7 @@ public class MainActivity extends Activity {
         String processing=store.processingStatus(r.id);
         String state=recordingStatus(r,processing);
         String summary=store.summaryStatus(r.id,settings.summaries());
-        LinearLayout tile=new LinearLayout(this);
-        tile.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout tile=new FrameLayout(this);
         tile.setMinimumHeight(dp(52));
         tile.setPadding(dp(12),dp(2),dp(4),dp(2));
         tile.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -195,11 +194,13 @@ public class MainActivity extends Activity {
         bounds.setMargins(0,dp(2),0,dp(2));
         content.addView(tile,bounds);
         LinearLayout identity=column();
-        tile.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
+        identity.setPadding(0,0,dp(8),0);
+        tile.addView(identity,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL));
         TextView heading=tileText(name,16,ink);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
         heading.setSingleLine(true);
         heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        heading.setPaddingRelative(0,0,dp(40),0);
         identity.addView(heading);
         long seconds=r.durationSeconds;
         String duration=RecordingPresentation.compactDuration(seconds);
@@ -208,57 +209,65 @@ public class MainActivity extends Activity {
         metadata.setGravity(Gravity.CENTER_VERTICAL);
         metadata.setPadding(0,dp(6),0,0);
         identity.addView(metadata);
-        metadata.addView(tileText(time+" · "+duration+" · ",12,muted));
+        metadata.addView(tileText(time,12,muted));
+        tileDivider(metadata);
+        metadata.addView(tileText(duration,12,muted));
+        tileDivider(metadata);
         if(r.onPocket)addGlyph(metadata,R.drawable.ic_pocket,muted,16);
         if(r.localPath!=null)addGlyph(metadata,R.drawable.ic_phone,muted,16);
         if(!r.onPocket && r.localPath==null)addGlyph(metadata,R.drawable.ic_audio_removed,muted,16);
-        tileAction(tile,R.drawable.ic_more,"More recording actions",v->recordingActions(v,r));
+        String description=name+". "+captured+". "+RecordingPresentation.duration(seconds)+". "+state+
+            (summary==null?"":". "+summary)+". "+audioLocation(r);
+        tile.setContentDescription(description);
 
-        boolean firstStatus=true;
-        boolean showingActivity=false;
-        for(TileStatus status:TileStatus.forRecording(r,state,summary,ProcessingWorker.isSending(r.id))){
-            boolean active=status.phase()==TileStatus.Phase.ACTIVE;
-            LinearLayout line=metadata;
-            if(active){
-                if(showingActivity)continue;
-                showingActivity=true;
-                line=new LinearLayout(this);
-                line.setGravity(Gravity.CENTER_VERTICAL);
-                identity.addView(line);
-            }else if(firstStatus){
-                metadata.addView(tileText(" · ",12,muted));
-                firstStatus=false;
+        var statuses=TileStatus.forRecording(r,state,summary,ProcessingWorker.isSending(r.id));
+        TileStatus active=null;
+        if(!statuses.isEmpty())tileDivider(metadata);
+        boolean hasIndicator=false;
+        for(TileStatus status:statuses){
+            if(status.phase()==TileStatus.Phase.ACTIVE){
+                if(active==null)active=status;
+                continue;
             }
-            int tint=active?accent:status.phase()==TileStatus.Phase.DONE?getColor(R.color.pocket_delivered):muted;
-            addGlyph(line,status.icon(),tint,active?24:16);
-            switch(status.phase()){
-                case QUEUED -> addGlyph(line,R.drawable.ic_time,muted,16);
-                case FAILED -> addGlyph(line,R.drawable.ic_issue,getColor(R.color.pocket_warning),16);
-                case ACTIVE -> {
-                    ProgressBar ring=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
-                    ring.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                    ring.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(accent));
-                    line.addView(ring,new LinearLayout.LayoutParams(dp(16),dp(16)));
-                    TextView verb=tileText(status.label(),13,ink);
-                    verb.setPadding(dp(4),0,dp(4),0);
-                    if(status.icon()==R.drawable.ic_download){
-                        downloadLabel=verb;
-                        downloadLabelId=r.id;
-                        updateDownloadLabel();
-                    }
-                    line.addView(verb);
-                }
-                default -> { }
+            hasIndicator=true;
+            int tint=status.phase()==TileStatus.Phase.DONE?getColor(R.color.pocket_delivered):muted;
+            addGlyph(metadata,status.icon(),tint,16);
+            if(status.phase()==TileStatus.Phase.QUEUED)addGlyph(metadata,R.drawable.ic_time,muted,16);
+            if(status.phase()==TileStatus.Phase.FAILED)addGlyph(metadata,R.drawable.ic_issue,getColor(R.color.pocket_warning),16);
+        }
+        if(active!=null){
+            if(hasIndicator)tileDivider(metadata);
+            addGlyph(metadata,active.icon(),accent,16);
+            ProgressBar ring=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
+            ring.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            ring.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(accent));
+            metadata.addView(ring,new LinearLayout.LayoutParams(dp(12),dp(12)));
+            int secondary=getColor(R.color.pocket_task_detail);
+            boolean download=active.icon()==R.drawable.ic_download;
+            TextView label=tileText(download?"":active.label(),12,download?ink:secondary);
+            label.setPaddingRelative(dp(3),0,0,0);
+            label.setSingleLine(true);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            metadata.addView(label);
+            if(download){
+                ImageView transport=addGlyph(metadata,R.drawable.ic_bluetooth,secondary,16);
+                downloadTile=new DownloadTile(r.id,tile,description,label,transport);
+                updateDownloadLabel();
             }
         }
-        tile.setContentDescription(name+". "+captured+". "+RecordingPresentation.duration(seconds)+". "+state+
-            (summary==null?"":". "+summary)+". "+audioLocation(r));
+        tileAction(tile,R.drawable.ic_more,"More recording actions",v->recordingActions(v,r));
         tile.setFocusable(true);
         tile.setScreenReaderFocusable(true);
         tile.setOnClickListener(v->readTranscript(r,captured));
     }
 
-    private void tileAction(LinearLayout row,int icon,String label,View.OnClickListener action){
+    private void tileDivider(LinearLayout row){
+        TextView dot=tileText("·",12,muted);
+        dot.setPadding(dp(4),0,dp(4),0);
+        row.addView(dot);
+    }
+
+    private void tileAction(FrameLayout row,int icon,String label,View.OnClickListener action){
         ImageButton button=new ImageButton(this);
         button.setImageResource(icon);
         button.setColorFilter(ink);
@@ -269,8 +278,7 @@ public class MainActivity extends Activity {
         button.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x18701fa3),null,background(surface,24)));
         button.setOnClickListener(action);
-        LinearLayout.LayoutParams target=new LinearLayout.LayoutParams(dp(48),dp(48));
-        target.gravity=Gravity.TOP;
+        FrameLayout.LayoutParams target=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.END);
         row.addView(button,target);
     }
 
@@ -279,7 +287,7 @@ public class MainActivity extends Activity {
         return r.localPath==null?"Audio removed completely":"On phone only";
     }
 
-    private void addGlyph(LinearLayout row,int icon,int color,int sizeDp){
+    private ImageView addGlyph(LinearLayout row,int icon,int color,int sizeDp){
         ImageView glyph=new ImageView(this);
         glyph.setImageResource(icon);
         glyph.setColorFilter(color);
@@ -287,12 +295,24 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(dp(sizeDp),dp(sizeDp));
         bounds.setMarginEnd(dp(2));
         row.addView(glyph,bounds);
+        return glyph;
     }
 
-    private TextView downloadLabel;
-    private String downloadLabelId;
+    private record DownloadTile(String id,View row,String description,TextView percent,ImageView transport){}
+    private DownloadTile downloadTile;
     private void updateDownloadLabel(){
-        if(downloadLabel!=null)downloadLabel.setText(engine.downloadLabel(downloadLabelId));
+        if(downloadTile==null)return;
+        SyncEngine.DownloadProgress progress=engine.downloadProgress(downloadTile.id());
+        String percent=progress==null?"":progress.percent();
+        downloadTile.percent().setText(percent);
+        downloadTile.percent().setVisibility(percent.isEmpty()?View.GONE:View.VISIBLE);
+        ImageView icon=downloadTile.transport();
+        icon.setVisibility(progress==null?View.GONE:View.VISIBLE);
+        if(progress!=null){
+            icon.setImageResource(progress.transport()==SyncEngine.Transport.WIFI?R.drawable.ic_wifi:R.drawable.ic_bluetooth);
+        }
+        downloadTile.row().setContentDescription(downloadTile.description()+
+            (progress==null?"":". "+percent+" over "+progress.transport().label));
     }
 
     private void recordingActions(View anchor,Recording selected){

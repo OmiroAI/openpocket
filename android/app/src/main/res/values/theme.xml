@@ -1,5 +1,6 @@
 <resources>
     <color name="pocket_ink">#201727</color>
+    <color name="pocket_task_detail">#707077</color>
     <color name="pocket_muted">#605567</color>
     <color name="pocket_page">#F9F6FC</color>
     <color name="pocket_accent">#701FA3</color>
