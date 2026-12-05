@@ -21,7 +21,7 @@ final class RecordingPresentation {
         return "Network unavailable".equals(r.error)?"Audio upload waiting · "+destination+" unreachable":"Audio upload to "+destination+" failed";
     }
     static String failureHelp(Recording r){
-        if(r.localPath==null)return r.error==null?"Reconnect Pocket and retry the download.":r.error;
+        if(r.localPath==null)return r.error==null || r.error.isBlank()?"The earlier attempt did not save a detailed reason. Reconnect Pocket and retry the download.":r.error;
         return "Network unavailable".equals(r.error)?"Audio is safe on this phone. Connect Tailscale and check your agent is online. Upload retries automatically while the app is open.":"Audio is safe on this phone. "+(r.error==null?"Retry the upload.":r.error);
     }
     static boolean readyToUpload(Recording r) {

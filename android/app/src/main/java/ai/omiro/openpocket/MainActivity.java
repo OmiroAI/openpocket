@@ -782,18 +782,39 @@ public class MainActivity extends Activity {
         androidx.lifecycle.Observer<String> observer=new androidx.lifecycle.Observer<>(){
             private int lastChunks=-1;
             private boolean wasTranscribing;
+            private String lastState;
             @Override public void onChanged(String ignored){
+                String state=detailsState(recording.id);
+                if(java.util.Objects.equals(lastState,state))return;
+                lastState=state;
                 Recording current=store.recording(recording.id);
                 if(current!=null && current.localPath==null && ("pending".equals(current.state)
                         || "downloading".equals(current.state) || "failed".equals(current.state))){
                     details.removeAllViews();
-                    details.addView(text("failed".equals(current.state)?RecordingPresentation.failureHelp(current):
-                        recordingStatus(current,null),16,ink));
-                    ProcessingWorker.updates.removeObserver(this);
+                    if("failed".equals(current.state)){
+                        title(details,"Download failed",18);
+                        details.addView(text(RecordingPresentation.failureHelp(current),16,ink));
+                        details.addView(button("Retry download",()->engine.retry(recording.id)));
+                    }else details.addView(text(recordingStatus(current,null),16,ink));
                     return;
                 }
-                try(var c=store.getReadableDatabase().rawQuery("SELECT stage,chunks,rerun_draft IS NOT NULL FROM processing WHERE id=?",new String[]{recording.id})){
+                try(var c=store.getReadableDatabase().rawQuery("SELECT stage,chunks,rerun_draft IS NOT NULL,error FROM processing WHERE id=?",new String[]{recording.id})){
                     if(c.moveToFirst() && "transcribe".equals(c.getString(0))){
+                        if(!c.isNull(3)){
+                            details.removeAllViews();
+                            title(details,"Transcription failed",18);
+                            String reason=c.getString(3);
+                            details.addView(text(reason==null || reason.isBlank() || "Transcription needs attention".equals(reason)?
+                                "The earlier attempt did not save a detailed reason. Check your transcription settings and retry.":reason,15,ink));
+                            details.addView(button("Retry transcription",()->retryTranscription(recording.id)));
+                            if(c.getInt(2)!=0) addPreviousTranscript(details,recording.id);
+                            return;
+                        }
+                        if(progressLabel.getParent()==null){
+                            details.removeAllViews();
+                            details.addView(progressLabel);details.addView(bar,new LinearLayout.LayoutParams(-1,dp(8)));details.addView(partial);
+                            lastChunks=-1;
+                        }
                         wasTranscribing=true;
                         int chunks=c.getInt(1);
                         long seconds=Math.min(recording.durationSeconds,chunks*(long)AudioChunks.CHUNK_SECONDS);
@@ -806,13 +827,7 @@ public class MainActivity extends Activity {
                         bar.setIndeterminate(percent<0);
                         if(percent>=0)bar.setProgress(percent);
                         if(lastChunks<0 && c.getInt(2)!=0){
-                            Button previous=button("View previous transcript",()->{
-                                try(var t=store.getReadableDatabase().rawQuery("SELECT transcript,transcript_ends FROM processing WHERE id=?",new String[]{recording.id})){
-                                    if(t.moveToFirst())new AlertDialog.Builder(MainActivity.this).setTitle("Previous transcript")
-                                        .setMessage(TranscriptReader.format(t.getString(0),t.getString(1))).setPositiveButton("Close",null).show();
-                                }
-                            });
-                            details.addView(previous);
+                            addPreviousTranscript(details,recording.id);
                         }
                         if(chunks!=lastChunks){
                             lastChunks=chunks;
@@ -823,7 +838,6 @@ public class MainActivity extends Activity {
                         return;
                     }
                 }
-                ProcessingWorker.updates.removeObserver(this);
                 details.removeAllViews();
                 if(wasTranscribing && store.recording(recording.id)!=null && store.processingStatus(recording.id)!=null
                         && store.processingStatus(recording.id).startsWith("Transcribed"))
@@ -831,12 +845,28 @@ public class MainActivity extends Activity {
                 showTranscript(details,recording);
             }
         };
-        androidx.lifecycle.Observer<String> deliveryObserver=id->{
-            if(recording.id.equals(id))deliveryIssue(delivery,recording.id);
+        androidx.lifecycle.Observer<String> deliveryObserver=new androidx.lifecycle.Observer<>(){
+            private String lastState;
+            @Override public void onChanged(String id){
+                if(!recording.id.equals(id))return;
+                String state=detailsState(id);
+                if(java.util.Objects.equals(lastState,state))return;
+                lastState=state;
+                deliveryIssue(delivery,id);
+            }
         };
-        deliveryIssue(delivery,recording.id);
+        deliveryObserver.onChanged(recording.id);
         ProcessingWorker.updates.observeForever(deliveryObserver);
+        android.os.Handler detailHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable refreshDetails=new Runnable(){
+            @Override public void run(){
+                observer.onChanged(recording.id);
+                deliveryObserver.onChanged(recording.id);
+                detailHandler.postDelayed(this,1000);
+            }
+        };
         dialog.setOnDismissListener(d->{
+            detailHandler.removeCallbacks(refreshDetails);
             ProcessingWorker.updates.removeObserver(deliveryObserver);
             ProcessingWorker.updates.removeObserver(observer);
             stopPlayback();
@@ -846,7 +876,46 @@ public class MainActivity extends Activity {
         dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
             | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         ProcessingWorker.updates.observeForever(observer);
-        if(ProcessingWorker.updates.getValue()==null)observer.onChanged(null);
+        detailHandler.post(refreshDetails);
+    }
+
+    // Poll transfer state as well as worker updates, but leave unchanged views intact.
+    private String detailsState(String id){
+        StringBuilder state=new StringBuilder();
+        try(var c=store.getReadableDatabase().rawQuery("SELECT r.state,r.local_path,r.error,p.stage,p.chunks,p.rerun_draft,p.error,p.progress,p.transcript,p.transcript_ends,p.summary,p.summary_profile,p.summary_error,p.summary_job,p.delivery_issue FROM recordings r LEFT JOIN processing p ON p.id=r.id WHERE r.id=?",new String[]{id})){
+            if(c.moveToFirst()) for(int i=0;i<c.getColumnCount();i++){
+                String value=c.getString(i);
+                state.append(value==null?-1:value.length()).append(':');
+                if(value!=null)state.append(value);
+            }
+        }
+        return state.append(ProcessingWorker.isTranscribing(id)).append(ProcessingWorker.isSending(id)).append(store.summaryStatus(id,false)).toString();
+    }
+
+    private void addPreviousTranscript(LinearLayout details,String id){
+        details.addView(button("View previous transcript",()->{
+            try(var t=store.getReadableDatabase().rawQuery("SELECT transcript,transcript_ends FROM processing WHERE id=?",new String[]{id})){
+                if(t.moveToFirst())new AlertDialog.Builder(MainActivity.this).setTitle("Previous transcript")
+                    .setMessage(TranscriptReader.format(t.getString(0),t.getString(1))).setPositiveButton("Close",null).show();
+            }
+        }));
+    }
+
+    private void retryTranscription(String id){
+        Recording current=store.recording(id);
+        if(current==null)return;
+        try{
+            if(!new ProviderBook(this,store).hasTranscriptionProfile(id)){
+                new ProcessingSettings(this,store).rerun(current);
+                return;
+            }
+            android.content.ContentValues values=new android.content.ContentValues();
+            values.putNull("error");values.putNull("progress");
+            if(store.getWritableDatabase().update("processing",values,"id=? AND stage='transcribe' AND error IS NOT NULL",new String[]{id})==1){
+                ProcessingWorker.queueReviewed(this,id);
+                ProcessingWorker.updates.setValue(id);
+            }
+        }catch(Exception e){toast("Unable to read transcription settings");}
     }
 
     private void showTranscript(LinearLayout body,Recording recording){
@@ -854,15 +923,28 @@ public class MainActivity extends Activity {
             if(c.moveToFirst()&&!c.getString(0).isBlank()){
                 String full=c.getString(0);
                 boolean partial=!LocalSummary.available(c.getString(1),c.getInt(2)!=0);
-                if(!partial && settings.summaries()){
+                if(!partial && (settings.summaries() || !c.isNull(5))){
                     LinearLayout preview=column();
                     body.addView(preview);
                     if(!c.isNull(3) || !c.isNull(4)){
                         title(preview,"AI summary",19);
                         String value=c.getString(3);
-                        TextView excerpt=text(value!=null?value:c.isNull(5)?store.summaryStatus(recording.id,false):"Summary needs attention · retry from the recording menu",16,ink);
+                        String summaryError=c.getString(5);
+                        TextView excerpt=text(value!=null?value:summaryError==null?store.summaryStatus(recording.id,false):
+                            (summaryError.isBlank() || "Summary needs attention".equals(summaryError)?"The earlier attempt did not save a detailed reason. Check your summary provider settings and retry.":summaryError),16,ink);
                         excerpt.setTextIsSelectable(value!=null);
                         preview.addView(excerpt);
+                        if(summaryError!=null)preview.addView(button("Retry AI summary",()->{
+                            String revision=SummaryWorker.profile(store);
+                            if(revision==null){toast("Choose a summary provider in Settings.");return;}
+                            android.content.ContentValues values=new android.content.ContentValues();
+                            values.put("summary_job",java.util.UUID.randomUUID().toString());
+                            values.put("summary_profile",revision);values.putNull("summary_error");
+                            if(store.getWritableDatabase().update("processing",values,"id=? AND summary_error IS NOT NULL",new String[]{recording.id})==1){
+                                SummaryWorker.schedule(this,store);
+                                ProcessingWorker.updates.setValue(recording.id);
+                            }
+                        }));
                     }else LocalSummary.compute(full,this,summary->{
                         if(!summary.isBlank() && !summary.equals(full.trim())){
                             title(preview,"Summary",19);

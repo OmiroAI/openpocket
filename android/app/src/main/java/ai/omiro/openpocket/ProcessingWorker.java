@@ -136,8 +136,8 @@ public final class ProcessingWorker extends Worker {
                     progress(db,id,"Waiting to retry "+(stage.equals("route")?"agent delivery":"transcription"));
                     return Result.retry();
                 }
-                db.execSQL("UPDATE processing SET error=? WHERE id=?",new Object[]{
-                    stage.equals("route")?"Agent delivery needs attention":"Transcription needs attention",id});
+                db.execSQL("UPDATE processing SET error=? WHERE id=? AND stage=? AND error IS NULL",new Object[]{
+                    stage.equals("route")?"Agent delivery needs attention":ProcessingHttp.processingIssue(failure,"transcription"),id,stage});
                 if(stage.equals("route"))SummaryWorker.schedule(getApplicationContext(),store);
                 updates.postValue(id);
                 return Result.failure();

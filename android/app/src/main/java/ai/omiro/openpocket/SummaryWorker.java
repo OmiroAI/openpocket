@@ -94,8 +94,8 @@ public final class SummaryWorker extends Worker {
                     description.isBlank() || description.length()>500)throw new IllegalArgumentException("Invalid recording overview");
                 store.saveSummary(id,job,title,category,description);
             }catch(Exception e){
-                if(isStopped() || (e instanceof IOException && getRunAttemptCount()<3))return Result.retry();
-                db.execSQL("UPDATE processing SET summary_error='Summary needs attention' WHERE id=? AND summary_job=?",new Object[]{id,job});
+                if(isStopped() || (e instanceof IOException && (!(e instanceof ProcessingHttp.Rejected) || ((ProcessingHttp.Rejected)e).status==429 || ((ProcessingHttp.Rejected)e).status>=500) && getRunAttemptCount()<3))return Result.retry();
+                db.execSQL("UPDATE processing SET summary_error=? WHERE id=? AND summary_job=? AND summary_error IS NULL AND summary IS NULL",new Object[]{ProcessingHttp.processingIssue(e,"summary"),id,job});
             }finally{
                 runningJobs.remove(job);
                 ProcessingWorker.updates.postValue(id);
@@ -169,8 +169,7 @@ public final class SummaryWorker extends Worker {
             connection.setFixedLengthStreamingMode(payload.length);
             try(var out=connection.getOutputStream()){out.write(payload);}
             int status=connection.getResponseCode();
-            if(status==429 || status>=500)throw new IOException("Service unavailable");
-            if(status/100!=2)throw new IllegalArgumentException("Request rejected");
+            if(status/100!=2)throw new ProcessingHttp.Rejected(status);
             try(var in=connection.getInputStream()){
                 byte[] bytes=in.readNBytes(131073);
                 if(bytes.length>131072)throw new IllegalArgumentException("Response too large");

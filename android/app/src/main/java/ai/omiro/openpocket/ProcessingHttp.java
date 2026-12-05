@@ -41,7 +41,7 @@ final class ProcessingHttp {
                     for(int i=0;i<count;i++) wav.putShort((short)(samples[i]*32767));
                     out.write(wav.array());out.writeBytes("\r\n--"+boundary+"--\r\n");
                 }
-                if(c.getResponseCode()/100!=2) throw new IOException("Whisper HTTP "+c.getResponseCode());
+                if(c.getResponseCode()/100!=2) throw new Rejected(c.getResponseCode());
                 try(InputStream in=c.getInputStream()){
                     byte[] data=in.readNBytes(1_000_001);
                     if(data.length>1_000_000)throw new IOException("Response too large");
@@ -55,6 +55,21 @@ final class ProcessingHttp {
     static final class Rejected extends IOException {
         final int status;
         Rejected(int status){super("Agent HTTP "+status);this.status=status;}
+    }
+
+    // Never expose server bodies, credentials, or exception messages in saved errors.
+    static String processingIssue(Exception failure,String step){
+        String provider="transcription".equals(step)?"transcription":"summary";
+        if(failure instanceof Rejected rejected){
+            if(rejected.status==401 || rejected.status==403) return "The "+provider+" provider refused access. Check its key and settings, then retry.";
+            if(rejected.status==404 || rejected.status==410) return "The "+provider+" provider could not find the requested service. Check its address and model, then retry.";
+            if(rejected.status==429 || rejected.status>=500) return "The "+provider+" provider is temporarily unavailable. Try again later.";
+            return "The "+provider+" provider rejected the request. Check its settings, then retry.";
+        }
+        if(failure instanceof java.net.SocketTimeoutException) return "The "+provider+" provider did not respond in time. Check the connection and retry.";
+        if(failure instanceof javax.net.ssl.SSLException) return "A secure connection to the "+provider+" provider failed. Check its address and certificate, then retry.";
+        if(failure instanceof java.io.IOException) return "The app could not communicate with the "+provider+" provider or read its response. Check the connection and retry.";
+        return "The "+provider+" attempt could not be completed. Check the provider settings and retry.";
     }
 
     static String deliveryIssue(Exception failure,boolean offline){

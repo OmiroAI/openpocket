@@ -9,6 +9,12 @@ public class RecordingPresentationTest {
         assertFalse(ProcessingHttp.deliveryIssue(new java.io.IOException("private response"),false).contains("private response"));
     }
 
+    @Test public void processingFailuresExplainCauseWithoutLeakingPrivateMessages(){
+        assertTrue(ProcessingHttp.processingIssue(new java.net.SocketTimeoutException(), "transcription").contains("time"));
+        assertTrue(ProcessingHttp.processingIssue(new ProcessingHttp.Rejected(403), "summary").contains("settings"));
+        assertFalse(ProcessingHttp.processingIssue(new java.io.IOException("private response"), "summary").contains("private response"));
+    }
+
     @Test public void durationRollsOverWithExplicitUnits(){
         assertEquals("0 sec",RecordingPresentation.duration(0));
         assertEquals("59 sec",RecordingPresentation.duration(59));
