@@ -43,8 +43,11 @@ public final class SummaryWorker extends Worker {
         store.getWritableDatabase().execSQL("INSERT OR REPLACE INTO summary_config VALUES(1,?)",new Object[]{revision});
     }
 
+    // A terminal delivery error leaves the transcript available for its local summary.
+    static final String AFTER_DELIVERY="(stage='done' OR (stage='route' AND error IS NOT NULL))";
+
     static void schedule(Context app,Store store){
-        try(Cursor c=store.getReadableDatabase().rawQuery("SELECT id,summary_job,summary_profile FROM processing WHERE summary_job IS NOT NULL AND summary_profile IS NOT NULL AND summary IS NULL AND summary_error IS NULL AND trim(transcript)!='' AND stage!='transcribe'",null)){
+        try(Cursor c=store.getReadableDatabase().rawQuery("SELECT id,summary_job,summary_profile FROM processing WHERE summary_job IS NOT NULL AND summary_profile IS NOT NULL AND summary IS NULL AND summary_error IS NULL AND trim(transcript)!='' AND "+AFTER_DELIVERY,null)){
             while(c.moveToNext()){
                 String job=c.getString(1);
                 boolean offline=c.getString(2).startsWith("gemma-") && Gemma.downloaded(app);
@@ -58,10 +61,17 @@ public final class SummaryWorker extends Worker {
 
     @Override public Result doWork(){
         String id=getInputData().getString("id"),job=getInputData().getString("job");
+        if(!ProcessingWorker.claimPostProcessing(id))return Result.retry();
+        try{
+            return summarizeRecording(id,job);
+        }finally{ProcessingWorker.releasePostProcessing(id);}
+    }
+
+    private Result summarizeRecording(String id,String job){
         try(Store store=new Store(getApplicationContext())){
             SQLiteDatabase db=store.getWritableDatabase();
             String transcript,revision;
-            try(Cursor c=db.rawQuery("SELECT transcript,summary_profile FROM processing WHERE id=? AND summary_job=? AND summary IS NULL AND stage!='transcribe'",new String[]{id,job})){
+            try(Cursor c=db.rawQuery("SELECT transcript,summary_profile FROM processing WHERE id=? AND summary_job=? AND summary IS NULL AND "+AFTER_DELIVERY,new String[]{id,job})){
                 if(!c.moveToFirst())return Result.success();
                 transcript=c.getString(0); revision=c.getString(1);
             }
