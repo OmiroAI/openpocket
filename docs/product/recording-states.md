@@ -195,7 +195,7 @@ The shapes above come from the released Android drawables. The spinning ring is 
 | Spinning ring | Work is active. It can represent recording download, transcription (including model preparation), sending, or summarization depending on the underlying glyph. |
 | ![Play](../assets/recording-status/play.svg) ![Edit](../assets/recording-status/edit.svg) ![Trash](../assets/recording-status/trash.svg) ![More](../assets/recording-status/more.svg) Play, pencil, trash, overflow | Actions for playback, editing, deletion and more options. Play appears when the recording has a local audio path. |
 
-**Why a failed download can look queued.** A discovered file can already have a transcription entry. If its transfer fails, the Library checks the missing local path and failed transfer state and gives the card a warning triangle labeled “Download failed · Pocket → phone”. Tap that same card with no transcript and the reader asks only for the processing status. An inactive transcription entry yields “Queued for transcription”. With no processing entry, the reader instead says “No transcript yet”. The overflow menu offers “Retry download” for the failed transfer. This explains how the two surfaces can disagree for one recording.
+**Recovering from details.** A failed download takes precedence over the pre-created transcription entry. The open recording shows the saved reason and a retry action; older failures without a detailed reason explain that and suggest a next step. Transcription and AI summary failures also offer their own retry beside the reason. The dialog refreshes while work is queued, running, or finished; retrying one step keeps completed work.
 
 ## Implementation and verification references
 
