@@ -98,7 +98,7 @@ flowchart TD
 
 ### Recording card mockups
 
-Each mockup is 360 layout units wide. Below the title, the row shows start time, duration, storage icons, then processing icons. Inline icons are 16 units. Only a running task adds a line below, with a 24-unit step glyph, loader and verb. Idle rows are 52 units tall and active examples are 68. More stays top right within a 48-unit touch target. Tap the tile for the transcript and playback. Tap the name or context in details to edit, then Save or Cancel. More exposes retry and deletion. Let long titles truncate and the row grow for larger system text.
+Each mockup is 360 layout units wide. Below the title, the row shows start time, duration, storage icons, then processing icons. Storage and step icons are 20 units, with 6 units of space below the title and 16-unit phase marks. Only a running task adds a line below, with a 24-unit step glyph, loader and verb. Idle examples are 60 units tall and active examples are 76. More stays top right within a 48-unit touch target. Tap the tile for the transcript and playback. Tap the name or context in details to edit, then Save or Cancel. More exposes retry and deletion. Let long titles truncate and the row grow for larger system text.
 
 ![Morning walk — Waiting to download](../assets/recording-cards/queued.svg)
 ![Morning walk — Downloading](../assets/recording-cards/downloading.svg)
@@ -146,7 +146,7 @@ The colors come from the [Android theme](../../android/app/src/main/res/values/t
 | **Delivery failed** | ![Delivery · attention](../assets/recording-status/send-attention.svg) | Keep the saved work available and offer Retry delivery. |
 | **Delivery uncertain** | ![Delivery · needs action](../assets/recording-status/send-attention.svg) | Check the destination before resending. |
 
-When several stages coexist, show the first unfinished prerequisite. A failed download takes priority over an idle transcription entry. Once a transcript is readable, keep the completed document glyph visible beside the summary or delivery indicator.
+When several stages coexist, show the first unfinished prerequisite. A failed download takes priority over an idle transcription entry. Once a transcript is readable, keep the completed document glyph visible beside the summary or delivery indicator. If agent delivery is configured, review and send the transcript before generating its AI summary. A terminal delivery failure releases the summary while preserving the delivery warning. With no agent, summarization can begin immediately.
 
 ### Audio location on the recording card
 
