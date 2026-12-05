@@ -4,9 +4,9 @@ Turn a conversation into a note your personal agent can use. Open Pocket is an o
 
 <p align="center">
   <a href="https://heypocket.com/">
-  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-burgundy-device.webp?width=360" alt="Pocket recorder in burgundy" width="160">
-  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-starlight-device.webp?width=360" alt="Pocket recorder in starlight" width="160">
-  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-olive-device.webp?width=360" alt="Pocket recorder in olive" width="160">
+  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-burgundy-device.webp?width=640" alt="Pocket recorder in burgundy" width="280">
+  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-starlight-device.webp?width=640" alt="Pocket recorder in starlight" width="280">
+  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-olive-device.webp?width=640" alt="Pocket recorder in olive" width="280">
   </a>
 </p>
 
@@ -22,7 +22,7 @@ Turn a conversation into a note your personal agent can use. Open Pocket is an o
 | --- | --- | --- |
 | Transcribe audio | Whisper Base Q5 (57 MiB), Base Q8 (78 MiB), Small Q5 (181 MiB), Medium Q5 (514 MiB), Large V3 Q5 (1,031 MiB), or Large V3 Turbo Q5 (547 MiB) | Hosted Whisper via a compatible audio transcription API |
 | Summarize a transcript | Gemma 3 1B IT (769 MiB) | Qwen or OpenAI GPT models via a compatible chat API. To use an eligible ChatGPT subscription, connect the Codex bridge. |
-| Send notes to an agent | | Hermes via a signed webhook, or Muse via a dedicated Open Pocket side chat |
+| Send notes to an agent | Manually share to Muse, Grokbot, Telegram, etc. with **Share transcript**. | Automatically send to Hermes via a signed webhook, or Muse via a dedicated Open Pocket side chat |
 
 **Pending verification:** Grok Bot has a routine webhook option in Settings. End-to-end delivery is pending confirmation.
 
@@ -33,9 +33,9 @@ Turn a conversation into a note your personal agent can use. Open Pocket is an o
 3. Choose **This phone** to record immediately, or pair your recorder under **Settings → Find Pocket**. Open **Library** to read a transcript. To share finished notes automatically, connect your agent in Settings.
 
 <p align="center">
-  <img src="docs/assets/screenshots/record.png" alt="Phone recording in progress with elapsed time, waveform, and discard, pause, and save controls" width="30%">
-  <img src="docs/assets/screenshots/library.png" alt="Library of recordings with duration and processing status" width="30%">
-  <img src="docs/assets/screenshots/details.png" alt="Recording details with an example transcript" width="30%">
+  <img src="docs/assets/screenshots/record.png" alt="Phone recording in progress with elapsed time, waveform, and discard, pause, and save controls" width="390">
+  <img src="docs/assets/screenshots/library.png" alt="Library of recordings with duration and processing status" width="390">
+  <img src="docs/assets/screenshots/details.png" alt="Recording details with an example transcript" width="390">
 </p>
 
 [Recorder setup](docs/setup.md) · [Muse side chat](docs/setup-muse.md) · [Hermes](docs/setup-hermes.md) · [Summary providers](docs/setup-summaries.md)
