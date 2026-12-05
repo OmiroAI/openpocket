@@ -209,9 +209,9 @@ public class MainActivity extends Activity {
         metadata.setPadding(0,dp(6),0,0);
         identity.addView(metadata);
         metadata.addView(tileText(time+" · "+duration+" · ",12,muted));
-        if(r.onPocket)addGlyph(metadata,R.drawable.ic_pocket,muted,20);
-        if(r.localPath!=null)addGlyph(metadata,R.drawable.ic_phone,muted,20);
-        if(!r.onPocket && r.localPath==null)addGlyph(metadata,R.drawable.ic_audio_removed,muted,20);
+        if(r.onPocket)addGlyph(metadata,R.drawable.ic_pocket,muted,16);
+        if(r.localPath!=null)addGlyph(metadata,R.drawable.ic_phone,muted,16);
+        if(!r.onPocket && r.localPath==null)addGlyph(metadata,R.drawable.ic_audio_removed,muted,16);
         tileAction(tile,R.drawable.ic_more,"More recording actions",v->recordingActions(v,r));
 
         boolean firstStatus=true;
@@ -230,7 +230,7 @@ public class MainActivity extends Activity {
                 firstStatus=false;
             }
             int tint=active?accent:status.phase()==TileStatus.Phase.DONE?getColor(R.color.pocket_delivered):muted;
-            addGlyph(line,status.icon(),tint,active?24:20);
+            addGlyph(line,status.icon(),tint,active?24:16);
             switch(status.phase()){
                 case QUEUED -> addGlyph(line,R.drawable.ic_time,muted,16);
                 case FAILED -> addGlyph(line,R.drawable.ic_issue,getColor(R.color.pocket_warning),16);
