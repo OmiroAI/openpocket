@@ -23,6 +23,7 @@ Keep durable decisions and their evidence in this directory.
 
 - [First public alpha](product/release-readiness.md) covers release blockers and acceptance checks.
 
+- [How to host transcription locally on your computer](host-transcription.md)
 - [Configure on-device, Codex, or OpenAI-compatible summaries](setup-summaries.md)
 - [Standalone processing and provider setup](architecture/standalone.md)
 - [On-device model benchmarks](product/whisper-benchmark.md)

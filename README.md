@@ -29,7 +29,7 @@ Turn a conversation into a note your personal agent can use. Open Pocket is an o
 ## Try it
 
 1. Install the signed APK from the [latest Android release](https://github.com/OmiroAI/openpocket/releases/latest) on an arm64 phone running Android 13 or later.
-2. Choose **Use this phone** to download the 57 MiB Whisper model. Once downloaded, transcription works offline. You can also connect a Whisper API.
+2. Choose **Use this phone** to download the 57 MiB Whisper model. Once downloaded, transcription works offline. You can also [host transcription locally on your computer](docs/host-transcription.md) or connect a hosted Whisper API.
 3. Choose **This phone** to record immediately, or pair your recorder under **Settings → Find Pocket**. Open **Library** to read a transcript. To share finished notes automatically, connect your agent in Settings.
 
 <p align="center">
