@@ -98,7 +98,7 @@ flowchart TD
 
 ### Recording card mockups
 
-Each mockup is 360 layout units wide. Below the title, the row shows start time, duration, storage icons, then processing icons. Storage and step icons are 20 units, with 6 units of space below the title and 16-unit phase marks. Only a running task adds a line below, with a 24-unit step glyph, loader and verb. Idle examples are 60 units tall and active examples are 76. More stays top right within a 48-unit touch target. Tap the tile for the transcript and playback. Tap the name or context in details to edit, then Save or Cancel. More exposes retry and deletion. Let long titles truncate and the row grow for larger system text.
+Each mockup is 360 layout units wide. Below the title, the row shows start time, duration, storage icons, then processing icons. Storage and step icons are 16 units, with 6 units of space below the title and 16-unit phase marks. Only a running task adds a line below, with a 24-unit step glyph, loader and verb. Idle examples are 58 units tall and active examples are 74. More stays top right within a 48-unit touch target. Tap the tile for the transcript and playback. Tap the name or context in details to edit, then Save or Cancel. More exposes retry and deletion. Let long titles truncate and the row grow for larger system text.
 
 ![Morning walk — Waiting to download](../assets/recording-cards/queued.svg)
 ![Morning walk — Downloading](../assets/recording-cards/downloading.svg)

@@ -1,22 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="60" viewBox="0 0 360 60" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="58" viewBox="0 0 360 58" role="img" aria-labelledby="title desc">
 <title id="title">Morning walk</title>
 <desc id="desc">Transcription failed, audio on Pocket and phone</desc>
-<rect x=".5" y=".5" width="359" height="59" rx="10" fill="#fff" stroke="#D6C9DE"/>
+<rect x=".5" y=".5" width="359" height="57" rx="10" fill="#fff" stroke="#D6C9DE"/>
 <g font-family="Roboto, Arial, sans-serif">
 <text x="13" y="20" font-size="16" font-weight="600" fill="#201727">Morning walk</text>
 <text x="13" y="45" font-size="12" fill="#605567">08:42 · 12m 18s ·</text>
-<text x="175" y="45" font-size="12" fill="#605567">·</text>
-<g transform="translate(184 30) scale(.833)"><g><path d="M4,4h16v16H4z M7,8v2h10V8z M7,12v2h10v-2z M7,16v1h6v-1z" fill="#202631" fill-rule="evenodd" /></g>
-  <g transform="translate(25 2) scale(.8)"><path d="M1,21h22L12,2z M11,9h2v6h-2z M11,17h2v2h-2z" fill="#805B16" fill-rule="evenodd" /></g></g>
+<text x="164" y="45" font-size="12" fill="#605567">·</text>
+<g transform="translate(173 32) scale(.667)"><g><path d="M4,4h16v16H4z M7,8v2h10V8z M7,12v2h10v-2z M7,16v1h6v-1z" fill="#202631" fill-rule="evenodd" /></g>
+  <g transform="translate(27 0)"><path d="M1,21h22L12,2z M11,9h2v6h-2z M11,17h2v2h-2z" fill="#805B16" fill-rule="evenodd" /></g></g>
 
-<g transform="translate(126 30) scale(.833)"><rect x="1" y="4" width="22" height="16" rx="3" fill="#605567"/>
+<g transform="translate(126 32) scale(.667)"><rect x="1" y="4" width="22" height="16" rx="3" fill="#605567"/>
   <rect x="4" y="7" width="16" height="7" rx="3.5" fill="#f5f7f8"/>
   <g fill="#605567">
     <circle cx="7.5" cy="10.5" r="1.7"/>
     <circle cx="16.5" cy="10.5" r="1.7"/>
   </g>
   <path d="m6 20 2-4h8l2 4" fill="none" stroke="#f5f7f8" stroke-width="1.4"/></g>
-<g transform="translate(148 30) scale(.833)"><path fill="#605567" fill-rule="evenodd" d="M8,3h8q3,0 3,3v12q0,3 -3,3H8q-3,0 -3,-3V6q0,-3 3,-3z M7.5,6.5v10h9v-10z M10,18v1.5h4V18z"/></g>
+<g transform="translate(144 32) scale(.667)"><path fill="#605567" fill-rule="evenodd" d="M8,3h8q3,0 3,3v12q0,3 -3,3H8q-3,0 -3,-3V6q0,-3 3,-3z M7.5,6.5v10h9v-10z M10,18v1.5h4V18z"/></g>
 <g transform="translate(322 5) scale(.77)" opacity="1"><g transform="translate(1 1)"><path d="M12,4a2,2 0,1 0,0 4a2,2 0,1 0,0 -4M12,10a2,2 0,1 0,0 4a2,2 0,1 0,0 -4M12,16a2,2 0,1 0,0 4a2,2 0,1 0,0 -4" fill="#202631" /></g></g>
 </g>
 </svg>
