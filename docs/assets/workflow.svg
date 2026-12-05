@@ -1,6 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="140" viewBox="0 0 840 140" role="img" aria-labelledby="title desc">
-<title id="title">From Pocket to your agent</title><desc id="desc">Capture audio, save it on Android, transcribe locally or remotely, and optionally share the transcript.</desc>
-<rect width="840" height="140" rx="20" fill="#192841"/>
-<g fill="none" stroke="#a9ceff" stroke-width="3" stroke-linejoin="round"><rect x="78" y="24" width="38" height="45" rx="10"/><circle cx="97" cy="48" r="6"/><rect x="280" y="21" width="30" height="51" rx="6"/><path d="M290 64h10"/><rect x="483" y="27" width="42" height="17" rx="4"/><rect x="483" y="48" width="42" height="17" rx="4"/><path d="M691 27h48v32h-29l-12 10V59h-7z"/></g>
-<g stroke="#89a4c7" fill="none" stroke-width="2"><path d="M150 47h88m-7-6 7 6-7 6 M352 47h88m-7-6 7 6-7 6 M559 47h88m-7-6 7 6-7 6"/></g>
-<g font-family="system-ui,sans-serif" font-size="18" fill="white" text-anchor="middle"><text x="97" y="105">Capture audio</text><text x="295" y="105">Save on Android</text><text x="504" y="105">Transcribe</text><text x="716" y="105">Optional agent</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="246" viewBox="0 0 840 246" role="img" aria-labelledby="title desc">
+  <title id="title">From a conversation to a transcript</title>
+  <desc id="desc">Record on Pocket or your phone. Pocket transfers the audio directly to Android. Whisper transcribes on your phone or a server you choose. Read the transcript in Library. Optionally generate a summary or send the transcript to your agent.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8z" fill="#69408b"/></marker>
+  </defs>
+  <rect width="840" height="246" rx="18" fill="#f8f5fb"/>
+  <g fill="none" stroke="#69408b" stroke-width="2.5" marker-end="url(#arrow)">
+    <path d="M192 81h28"/><path d="M396 81h28"/><path d="M600 81h28"/>
+    <path d="M728 126v60h-25" stroke-dasharray="4 4"/>
+    <path d="M728 186v38H703" stroke-dasharray="4 4"/>
+  </g>
+  <g fill="#fff" stroke="#cebfdc" stroke-width="2">
+    <rect x="16" y="35" width="174" height="92" rx="14"/>
+    <rect x="224" y="35" width="170" height="92" rx="14"/>
+    <rect x="428" y="35" width="170" height="92" rx="14"/>
+    <rect x="632" y="35" width="192" height="92" rx="14" fill="#eee2fa" stroke="#9259b4"/>
+  </g>
+  <g text-anchor="middle" font-family="system-ui,sans-serif" fill="#33233e">
+    <g font-size="21" font-weight="bold">
+      <text x="103" y="74">Record</text><text x="309" y="74">Save audio</text>
+      <text x="513" y="74">Transcribe</text><text x="728" y="74">Read your note</text>
+    </g>
+    <g font-size="16">
+      <text x="103" y="103">Pocket or phone</text><text x="309" y="103">On your phone</text>
+      <text x="513" y="103">With Whisper</text><text x="728" y="103">In Library</text>
+    </g>
+  </g>
+  <g text-anchor="end" font-family="system-ui,sans-serif" fill="#513662">
+    <text x="690" y="160" font-size="14" font-weight="bold">OPTIONAL</text>
+    <text x="690" y="192" font-size="18">Generate a summary</text>
+    <text x="690" y="230" font-size="18">Send the transcript to your agent</text>
+  </g>
+</svg>

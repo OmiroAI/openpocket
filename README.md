@@ -16,6 +16,12 @@ Turn a conversation into a note your personal agent can use. Open Pocket is an o
 - **Your private conversations should stay private.** Audio transfers directly from Pocket to Android. On-device transcription keeps the audio on your phone. You decide whether to send the transcript anywhere.
 - **One agent, more context.** Send a meeting or a passing thought to the same agent that knows your projects. A decision you made today can inform the work you do next month.
 
+## How it works
+
+![Record on Pocket or your phone → save audio on Android → transcribe with Whisper → read the transcript in Library. Optionally generate a summary or send the transcript to your agent.](docs/assets/workflow.svg)
+
+Pocket transfers recordings directly to Android over Bluetooth or Wi-Fi. Recording with the phone microphone skips the transfer. Whisper can run on the phone or on a server you choose. Once the transcript is ready, you can read it, generate a summary, or share the text with your agent.
+
 ## Agents and models
 
 | What you want to do | On your phone | With a service you choose |
