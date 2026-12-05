@@ -1,34 +1,67 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="246" viewBox="0 0 840 246" role="img" aria-labelledby="title desc">
-  <title id="title">From a conversation to a transcript</title>
-  <desc id="desc">Record on Pocket or your phone. Pocket transfers the audio directly to Android. Whisper transcribes on your phone or a server you choose. Read the transcript in Library. Optionally generate a summary or send the transcript to your agent.</desc>
-  <defs>
-    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8z" fill="#69408b"/></marker>
-  </defs>
-  <rect width="840" height="246" rx="18" fill="#f8f5fb"/>
-  <g fill="none" stroke="#69408b" stroke-width="2.5" marker-end="url(#arrow)">
-    <path d="M192 81h28"/><path d="M396 81h28"/><path d="M600 81h28"/>
-    <path d="M728 126v60h-25" stroke-dasharray="4 4"/>
-    <path d="M728 186v38H703" stroke-dasharray="4 4"/>
-  </g>
-  <g fill="#fff" stroke="#cebfdc" stroke-width="2">
-    <rect x="16" y="35" width="174" height="92" rx="14"/>
-    <rect x="224" y="35" width="170" height="92" rx="14"/>
-    <rect x="428" y="35" width="170" height="92" rx="14"/>
-    <rect x="632" y="35" width="192" height="92" rx="14" fill="#eee2fa" stroke="#9259b4"/>
-  </g>
-  <g text-anchor="middle" font-family="system-ui,sans-serif" fill="#33233e">
-    <g font-size="21" font-weight="bold">
-      <text x="103" y="74">Record</text><text x="309" y="74">Save audio</text>
-      <text x="513" y="74">Transcribe</text><text x="728" y="74">Read your note</text>
-    </g>
-    <g font-size="16">
-      <text x="103" y="103">Pocket or phone</text><text x="309" y="103">On your phone</text>
-      <text x="513" y="103">With Whisper</text><text x="728" y="103">In Library</text>
-    </g>
-  </g>
-  <g text-anchor="end" font-family="system-ui,sans-serif" fill="#513662">
-    <text x="690" y="160" font-size="14" font-weight="bold">OPTIONAL</text>
-    <text x="690" y="192" font-size="18">Generate a summary</text>
-    <text x="690" y="230" font-size="18">Send the transcript to your agent</text>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="900" height="260" viewBox="0 0 900 260" role="img" aria-labelledby="title desc">
+<title id="title">From Pocket to your agent</title>
+<desc id="desc">Record on Pocket or your phone, save the audio on Android, transcribe with Whisper, then send the transcript to Hermes or Muse. The Grok Bot routine is pending verification. Optional summaries can use Gemma, Qwen or OpenAI models.</desc>
+<metadata>Brand icon paths from LobeHub Icons. MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</metadata>
+<style>
+svg { color: #593880; }
+@media (prefers-color-scheme: dark) { svg { color: #d6b7fa; } }
+text { font-family: system-ui,sans-serif; text-anchor: middle; fill: currentColor; }
+.heading { font-size: 22px; font-weight: 700; }
+.label { font-size: 16px; }
+.arrow, .outline { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+</style>
+<defs>
+<symbol id="openai" viewBox="0 0 24 24" fill-rule="evenodd"></symbol>
+<symbol id="gemma" viewBox="0 0 24 24" fill-rule="evenodd"></symbol>
+<symbol id="qwen" viewBox="0 0 24 24" fill-rule="evenodd"></symbol>
+<symbol id="nousresearch" viewBox="0 0 24 24" fill-rule="evenodd"></symbol>
+<symbol id="meta" viewBox="0 0 24 24" fill-rule="evenodd"></symbol>
+<symbol id="grok" viewBox="0 0 24 24" fill-rule="evenodd"></symbol>
+</defs><g fill="currentColor">
+<g class="outline" transform="rotate(-8 107 56)"><rect x="82" y="22" width="50" height="69" rx="6"/><circle cx="92" cy="33" r="2"/><path d="M91 81h18m27-55v59"/></g>
+<g class="outline"><rect x="304" y="20" width="39" height="71" rx="7"/><path d="M317 26h13m-11 58h9"/></g>
+<use href="#openai" xlink:href="#openai" x="510" y="26" width="60" height="60"/>
+<use href="#nousresearch" xlink:href="#nousresearch" x="712" y="33" width="47" height="47"/>
+<use href="#meta" xlink:href="#meta" x="771" y="33" width="47" height="47"/>
+<path class="arrow" d="M187 56h48m-7-6 7 6-7 6"/>
+<path class="arrow" d="M404 56h48m-7-6 7 6-7 6"/>
+<path class="arrow" d="M622 56h48m-7-6 7 6-7 6"/>
+<text class="heading" x="106" y="122">Record</text>
+<text class="heading" x="324" y="122">Save on Android</text>
+<text class="heading" x="540" y="122">Transcribe</text>
+<text class="heading" x="767" y="122">Send to agent</text>
+<text class="label" x="106" y="149">Pocket or phone mic</text>
+<text class="label" x="324" y="149">Audio in your library</text>
+<text class="label" x="540" y="149">Whisper</text>
+<text class="label" x="767" y="149">Hermes or Muse</text>
+<path class="arrow" stroke-dasharray="3 5" d="M540 163v20"/>
+<text class="label" x="540" y="202">Optional summary</text>
+<use href="#gemma" xlink:href="#gemma" x="421" y="218" width="22" height="22"/>
+<text class="label" x="477" y="236">Gemma</text>
+<use href="#qwen" xlink:href="#qwen" x="515" y="218" width="22" height="22"/>
+<text class="label" x="563" y="236">Qwen</text>
+<use href="#openai" xlink:href="#openai" x="596" y="218" width="22" height="22"/>
+<text class="label" x="653" y="236">OpenAI</text>
+<use href="#grok" xlink:href="#grok" x="672" y="165" width="18" height="18"/>
+<text class="label" x="783" y="180">Grok Bot · pending check</text>
+</g></svg>

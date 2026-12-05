@@ -18,7 +18,9 @@ Turn a conversation into a note your personal agent can use. Open Pocket is an o
 
 ## How it works
 
-![Record on Pocket or your phone → save audio on Android → transcribe with Whisper → read the transcript in Library. Optionally generate a summary or send the transcript to your agent.](docs/assets/workflow.svg)
+<p align="center">
+  <img src="docs/assets/workflow.svg" width="900" alt="Record on Pocket or phone, save on Android, transcribe with Whisper, and send to Hermes or Muse. Summaries are optional. Grok Bot automatic delivery is pending verification.">
+</p>
 
 Pocket transfers recordings directly to Android over Bluetooth or Wi-Fi. Recording with the phone microphone skips the transfer. Whisper can run on the phone or on a server you choose. Once the transcript is ready, you can read it, generate a summary, or share the text with your agent.
 
