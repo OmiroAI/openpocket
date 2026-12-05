@@ -21,7 +21,7 @@ final class Store extends SQLiteOpenHelper {
     final CaptureLocation location;
     private final Context app;
     Store(Context context) { this(context,"openpocket.db"); }
-    Store(Context context,String name) { super(context,name,null,12); app=context.getApplicationContext(); location = new CaptureLocation(context); }
+    Store(Context context,String name) { super(context,name,null,13); app=context.getApplicationContext(); location = new CaptureLocation(context); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE destinations(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,remote_id TEXT NOT NULL)");
         db.execSQL("CREATE TABLE recordings(id TEXT PRIMARY KEY,device TEXT NOT NULL,folder TEXT NOT NULL,file TEXT NOT NULL,state TEXT NOT NULL,local_path TEXT,destination_id TEXT,error TEXT,created_at INTEGER NOT NULL,duration_seconds INTEGER NOT NULL,size INTEGER NOT NULL DEFAULT 0,delivered_at INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,created_iso TEXT NOT NULL,sha256 TEXT,approved INTEGER NOT NULL DEFAULT 1,attempted INTEGER NOT NULL DEFAULT 0,on_pocket INTEGER NOT NULL DEFAULT 1,receipt TEXT,location TEXT)");
@@ -35,8 +35,10 @@ final class Store extends SQLiteOpenHelper {
         SummaryWorker.schema(db);
         addRecordingMetadata(db);
         addTranscriptOffsets(db);
+        addDeliveryIssue(db);
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); if(oldVersion<11)addRecordingMetadata(db); if(oldVersion<12)addTranscriptOffsets(db); }
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); if(oldVersion<11)addRecordingMetadata(db); if(oldVersion<12)addTranscriptOffsets(db); if(oldVersion<13)addDeliveryIssue(db); }
+    private static void addDeliveryIssue(SQLiteDatabase db){db.execSQL("ALTER TABLE processing ADD COLUMN delivery_issue TEXT");}
     private static void addTranscriptOffsets(SQLiteDatabase db){
         db.execSQL("ALTER TABLE processing ADD COLUMN transcript_ends TEXT");
         db.execSQL("ALTER TABLE processing ADD COLUMN draft_ends TEXT");
@@ -132,7 +134,7 @@ final class Store extends SQLiteOpenHelper {
     }
 
     void beginAgentDelivery(String id,String fromStage) {
-        getWritableDatabase().execSQL("UPDATE processing SET stage='route',route_context=" +
+        getWritableDatabase().execSQL("UPDATE processing SET stage='route',delivery_issue=NULL,progress=NULL,route_context=" +
             "(SELECT trim(title || char(10) || agent_context, char(10) || ' ') FROM recordings WHERE recordings.id=processing.id) WHERE id=? AND stage=?",
             new Object[]{id,fromStage});
     }
@@ -154,6 +156,17 @@ final class Store extends SQLiteOpenHelper {
             return c.moveToFirst()?c.getString(0):null;
         }
     }
+    boolean retryDelivery(String id,boolean uncertain,boolean waiting){
+        ContentValues values=new ContentValues();
+        values.put("stage","route");
+        values.putNull("error");
+        values.putNull("progress");
+        values.putNull("delivery_issue");
+        String expected=uncertain?"stage='done' AND progress='Delivery uncertain · check Muse'":
+            waiting?"stage='route' AND error IS NULL AND progress='Waiting to retry agent delivery'":"stage='route' AND error IS NOT NULL";
+        return getWritableDatabase().update("processing",values,"id=? AND "+expected,new String[]{id})==1;
+    }
+
     void finishManualSend(String id,boolean sent){
         getWritableDatabase().execSQL("UPDATE processing SET stage='done',progress=? WHERE id=? AND stage='manual_send'",new Object[]{sent?"Transcript delivered":"Delivery uncertain · check Muse",id});
     }

@@ -2,6 +2,13 @@ package ai.omiro.openpocket;
 import static org.junit.Assert.*;
 import org.junit.Test;
 public class RecordingPresentationTest {
+    @Test public void agentDeliveryExplainsAccessAndConnectionFailuresWithoutExposingPrivateMessages(){
+        assertTrue(ProcessingHttp.deliveryIssue(new ProcessingHttp.Rejected(403),false).contains("key"));
+        assertTrue(ProcessingHttp.deliveryIssue(new ProcessingHttp.Rejected(404),false).contains("address"));
+        assertTrue(ProcessingHttp.deliveryIssue(new java.io.IOException(),true).contains("offline"));
+        assertFalse(ProcessingHttp.deliveryIssue(new java.io.IOException("private response"),false).contains("private response"));
+    }
+
     @Test public void durationRollsOverWithExplicitUnits(){
         assertEquals("0 sec",RecordingPresentation.duration(0));
         assertEquals("59 sec",RecordingPresentation.duration(59));

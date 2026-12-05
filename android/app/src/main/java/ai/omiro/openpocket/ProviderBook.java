@@ -92,19 +92,27 @@ final class ProviderBook {
         return snapshot(combined);
     }
 
-    void routeExisting(String id,JSONObject route) throws Exception {
+    JSONObject recordingOptions(String id) throws Exception {
+        try(Cursor c=store.getReadableDatabase().rawQuery("SELECT profile FROM processing WHERE id=?",new String[]{id})){
+            if(!c.moveToFirst())throw new IllegalStateException();
+            return read(c.getString(0));
+        }
+    }
+
+    boolean routeExisting(String id,JSONObject route) throws Exception {
         SQLiteDatabase db=store.getWritableDatabase();
         db.beginTransaction();
-        try(Cursor row=db.rawQuery("SELECT profile FROM processing WHERE id=? AND stage='done' AND coalesce(progress,'')!='Transcript delivered'",new String[]{id})){
-            if(!row.moveToFirst())return;
+        try(Cursor row=db.rawQuery("SELECT profile,stage FROM processing WHERE id=? AND ((stage='done' AND coalesce(progress,'')!='Transcript delivered') OR (stage='route' AND error IS NOT NULL))",new String[]{id})){
+            if(!row.moveToFirst())return false;
             JSONObject combined=new JSONObject(route.toString());
             JSONObject original=read(row.getString(0));
             for(String key:List.of("local","model","gpu","whisperUrl","whisperToken","phrases")){
                 if(original.has(key))combined.put(key,original.get(key));
             }
-            db.execSQL("UPDATE processing SET profile=? WHERE id=?",new Object[]{snapshot(combined),id});
-            store.beginAgentDelivery(id,"done");
+            db.execSQL("UPDATE processing SET profile=?,error=NULL WHERE id=?",new Object[]{snapshot(combined),id});
+            store.beginAgentDelivery(id,row.getString(1));
             db.setTransactionSuccessful();
+            return true;
         }finally{db.endTransaction();}
     }
 

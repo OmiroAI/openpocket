@@ -157,7 +157,7 @@ public class MainActivity extends Activity {
                 String processing=store.processingStatus(r.id);
                 return (deliveredOnly && !r.delivered()) ||
                     (attentionOnly && !(r.localPath==null && r.state.equals("failed")) &&
-                        (processing==null || !processing.contains("needs attention")) && !"Summary needs attention".equals(store.summaryStatus(r.id,false)));
+                        (processing==null || !(processing.contains("needs attention") || processing.equals("Delivery uncertain · check Muse"))) && !"Summary needs attention".equals(store.summaryStatus(r.id,false)));
             });
         }
         if(records.isEmpty()){
@@ -344,7 +344,12 @@ public class MainActivity extends Activity {
                     }
                 }catch(Exception e){toast("Unable to read transcription settings");return true;}
             }
-            if(!downloadFailed){store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{r.id});ProcessingWorker.queueReviewed(this,r.id);}
+            if("Agent delivery needs attention".equals(processing)){
+                if(store.retryDelivery(r.id,false,false)){
+                    ProcessingWorker.queueReviewed(this,r.id);
+                    ProcessingWorker.updates.setValue(r.id);
+                }
+            }else if(!downloadFailed){store.getWritableDatabase().execSQL("UPDATE processing SET error=NULL WHERE id=?",new Object[]{r.id});ProcessingWorker.queueReviewed(this,r.id);}
             else engine.retry(r.id);
             return true;
         });
@@ -697,6 +702,54 @@ public class MainActivity extends Activity {
         note.setOnClickListener(edit);
     }
 
+    private void deliveryIssue(LinearLayout panel,String id){
+        panel.removeAllViews();
+        String stage,progress,reason;
+        boolean failed;
+        try(var c=store.getReadableDatabase().rawQuery(
+                "SELECT stage,progress,delivery_issue,error IS NOT NULL FROM processing WHERE id=?",new String[]{id})){
+            if(!c.moveToFirst())return;
+            stage=c.getString(0);progress=c.getString(1);reason=c.getString(2);failed=c.getInt(3)!=0;
+        }
+        boolean uncertain="done".equals(stage) && "Delivery uncertain · check Muse".equals(progress);
+        boolean waiting="route".equals(stage) && !failed && "Waiting to retry agent delivery".equals(progress);
+        if("manual_send".equals(stage)){
+            panel.addView(text("Waiting for Muse to confirm delivery",16,muted));
+            return;
+        }
+        if(!uncertain && !waiting && !("route".equals(stage) && failed)){
+            if("route".equals(stage))panel.addView(text(ProcessingWorker.isSending(id)?"Sending to the agent":"Agent delivery queued",16,muted));
+            if("done".equals(stage) && "Transcript delivered".equals(progress))panel.addView(text("Transcript delivered",16,muted));
+            return;
+        }
+        title(panel,uncertain?"Muse delivery unconfirmed":waiting?"Agent delivery will retry":"Couldn’t send to the agent",18);
+        if(uncertain)reason="Open Pocket didn’t get a confirmation from Muse. Check your Muse chat to see whether the transcript arrived.";
+        if(reason==null)reason="The earlier attempt did not save a detailed reason. Check your agent connection and destination settings.";
+        panel.addView(text(reason,15,ink));
+        Runnable retry=()->{
+            if(store.retryDelivery(id,uncertain,waiting)){
+                if(waiting)ProcessingWorker.retryWaitingDelivery(this,id);
+                else ProcessingWorker.queueReviewed(this,id);
+                ProcessingWorker.updates.setValue(id);
+                toast("Retry queued");
+            }else toast("Delivery status changed. Reopen the recording.");
+        };
+        panel.addView(button("Retry delivery",()->confirmResend(uncertain,retry)));
+        boolean paired=uncertain;
+        try{paired=paired || ProviderBook.PAIRED_MUSE.equals(new ProviderBook(this,store).recordingOptions(id).optString("agent"));}
+        catch(Exception ignored){}
+        if(paired)panel.addView(button("Check Muse connection",()->startActivity(new Intent(this,MusePairActivity.class))));
+        if(!waiting)panel.addView(button("Fix destination",()->confirmResend(uncertain,
+            ()->new ProcessingSettings(this,store).repairDestination(id))));
+    }
+
+    void confirmResend(boolean uncertain,Runnable action){
+        if(!uncertain){action.run();return;}
+        new AlertDialog.Builder(this).setTitle("Already checked your Muse chat?")
+            .setMessage("If the transcript is already there, sending again can create a duplicate.")
+            .setNegativeButton("Cancel",null).setPositiveButton("It’s missing, continue",(dialog,which)->action.run()).show();
+    }
+
     private void readTranscript(Recording recording,String captured){
         LinearLayout body=column();body.setPadding(dp(24),dp(12),dp(24),dp(24));
         LinearLayout identity=column();
@@ -704,6 +757,8 @@ public class MainActivity extends Activity {
         detailIdentity(identity,recording.id);
         body.addView(text(recordingCaption(recording,captured)+" · "+RecordingPresentation.duration(recording.durationSeconds),14,muted));
         body.addView(text(audioLocation(recording),14,muted));
+        LinearLayout delivery=column();
+        body.addView(delivery);
         if(recording.localPath!=null){
             Button playback=new Button(this);
             playback.setAllCaps(false);
@@ -776,7 +831,13 @@ public class MainActivity extends Activity {
                 showTranscript(details,recording);
             }
         };
+        androidx.lifecycle.Observer<String> deliveryObserver=id->{
+            if(recording.id.equals(id))deliveryIssue(delivery,recording.id);
+        };
+        deliveryIssue(delivery,recording.id);
+        ProcessingWorker.updates.observeForever(deliveryObserver);
         dialog.setOnDismissListener(d->{
+            ProcessingWorker.updates.removeObserver(deliveryObserver);
             ProcessingWorker.updates.removeObserver(observer);
             stopPlayback();
         });

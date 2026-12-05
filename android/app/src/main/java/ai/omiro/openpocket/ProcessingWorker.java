@@ -22,6 +22,7 @@ public final class ProcessingWorker extends Worker {
     static void schedule(Context app,String id){
         enqueue(app,id,ExistingWorkPolicy.KEEP);
     }
+    static void retryWaitingDelivery(Context app,String id){enqueue(app,id,ExistingWorkPolicy.REPLACE);}
     static void queueReviewed(Context app,String id){
         enqueue(app,id,ExistingWorkPolicy.APPEND_OR_REPLACE);
     }
@@ -84,28 +85,38 @@ public final class ProcessingWorker extends Worker {
                 if(stage.equals("route") && !isStopped()){
                     if(!claimPostProcessing(id))return Result.retry();
                     agentDeliveries.add(id);
-                    updates.postValue(id);
-                    try(Cursor c=db.rawQuery("SELECT transcript,route_context FROM processing WHERE id=? AND stage='route'",new String[]{id})){
-                        if(!c.moveToFirst())return Result.success();
-                        if (ProviderBook.PAIRED_MUSE.equals(config.optString("agent"))) {
-                            Context app=getApplicationContext();
-                            if (!config.getString("museIdentity").equals(MuseTranscript.verifiedIdentity(app)))
-                                throw new IllegalStateException("Muse pairing changed");
-                            if (app.getSystemService(android.net.ConnectivityManager.class).getActiveNetwork()==null)
-                                throw new java.io.IOException("Offline");
-                            android.content.ContentValues claim=new android.content.ContentValues();
-                            claim.put("stage","manual_send");
-                            if(db.update("processing",claim,"id=? AND stage='route'",new String[]{id})==0)return Result.success();
-                            boolean sent=false;
-                            try {
-                                MuseTranscript.send(app,r.createdIso,c.getString(0),c.getString(1),config.optString("agentInstructions"));
-                                sent=true;
-                            } catch(Exception uncertain) { return Result.failure(); }
-                            finally { store.finishManualSend(id,sent); updates.postValue(id); }
-                            return Result.success();
+                    try{
+                        android.content.ContentValues starting=new android.content.ContentValues();
+                        starting.putNull("progress");
+                        if(isStopped() || db.update("processing",starting,"id=? AND profile=? AND stage='route' AND error IS NULL",new String[]{id,profile})==0)return Result.success();
+                        updates.postValue(id);
+                        try(Cursor c=db.rawQuery("SELECT transcript,route_context FROM processing WHERE id=? AND stage='route'",new String[]{id})){
+                            if(!c.moveToFirst())return Result.success();
+                            if (ProviderBook.PAIRED_MUSE.equals(config.optString("agent"))) {
+                                Context app=getApplicationContext();
+                                if (!config.getString("museIdentity").equals(MuseTranscript.verifiedIdentity(app)))
+                                    throw new IllegalStateException("Muse pairing changed");
+                                if (app.getSystemService(android.net.ConnectivityManager.class).getActiveNetwork()==null)
+                                    throw new java.io.IOException("Offline");
+                                android.content.ContentValues claim=new android.content.ContentValues();
+                                claim.put("stage","manual_send");
+                                if(db.update("processing",claim,"id=? AND stage='route'",new String[]{id})==0)return Result.success();
+                                try {
+                                    MuseTranscript.send(app,r.createdIso,c.getString(0),c.getString(1),config.optString("agentInstructions"));
+                                    store.finishManualSend(id,true);
+                                } catch(MuseTranscript.ConnectionTimeout beforeSend){
+                                    db.execSQL("UPDATE processing SET stage='route',error='Agent delivery needs attention',delivery_issue=? WHERE id=? AND stage='manual_send'",
+                                        new Object[]{"The phone could not connect to Muse. The transcript was not sent. Check your Muse connection and retry.",id});
+                                    return Result.failure();
+                                } catch(Exception uncertain){
+                                    store.finishManualSend(id,false);
+                                    return Result.failure();
+                                }
+                                return Result.success();
+                            }
+                            ProcessingHttp.send(config,r,c.getString(0),c.getString(1));
+                            db.execSQL("UPDATE processing SET stage='done',progress='Transcript delivered' WHERE id=?",new Object[]{id});
                         }
-                        ProcessingHttp.send(config,r,c.getString(0),c.getString(1));
-                        db.execSQL("UPDATE processing SET stage='done',progress='Transcript delivered' WHERE id=?",new Object[]{id});
                     }finally{
                         agentDeliveries.remove(id);
                         releasePostProcessing(id);
@@ -119,6 +130,8 @@ public final class ProcessingWorker extends Worker {
                 if(isStopped())return Result.retry();
                 boolean networkFailure=failure instanceof java.io.IOException &&
                     getApplicationContext().getSystemService(android.net.ConnectivityManager.class).getActiveNetwork()==null;
+                if(stage.equals("route"))db.execSQL("UPDATE processing SET delivery_issue=? WHERE id=? AND stage='route'",
+                    new Object[]{ProcessingHttp.deliveryIssue(failure,networkFailure),id});
                 if(networkFailure||getRunAttemptCount()<4){
                     progress(db,id,"Waiting to retry "+(stage.equals("route")?"agent delivery":"transcription"));
                     return Result.retry();
