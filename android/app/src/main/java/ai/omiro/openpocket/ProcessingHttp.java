@@ -87,6 +87,7 @@ final class ProcessingHttp {
         if(failure instanceof java.net.UnknownHostException || failure instanceof java.net.ConnectException)
             return "The phone could not reach the agent. Check the connection and destination address.";
         if(failure instanceof java.net.SocketTimeoutException)return "The agent did not respond in time.";
+        if("Unsupported destination".equals(failure.getMessage()))return "This destination is no longer supported. Choose Fix destination and select a connected agent.";
         if("Muse pairing changed".equals(failure.getMessage()))return "The saved Muse pairing has changed. Verify your Muse connection and update this recording’s destination.";
         return "The app did not receive a valid delivery confirmation. Check the agent before trying again.";
     }
@@ -103,8 +104,7 @@ final class ProcessingHttp {
 
     static void testAgent(String kind,String url,String token) throws Exception {
         String id=UUID.randomUUID().toString().replace("-","")+UUID.randomUUID().toString().replace("-","");
-        JSONObject config=new JSONObject().put("agent",kind).put("agentUrl",url).put("agentToken",token)
-            .put("museGadget",kind.equals("Muse"));
+        JSONObject config=new JSONObject().put("agent",kind).put("agentUrl",url).put("agentToken",token);
         JSONObject sample=new JSONObject().put("version",1).put("recording_id",id)
             .put("created_at",java.time.Instant.now().toString()).put("duration_seconds",0)
             .put("transcript","Open Pocket connection test. Please acknowledge receipt.")
@@ -115,6 +115,8 @@ final class ProcessingHttp {
     private static void post(JSONObject config,JSONObject body) throws Exception {
         String kind=config.getString("agent");
         boolean hermes="Hermes".equals(kind);
+        if (!hermes && !"Grok Bot".equals(kind) && !"Generic webhook".equals(kind))
+            throw new IOException("Unsupported destination");
         String token=config.optString("agentToken");
         HttpURLConnection c=open(config.getString("agentUrl"),hermes?"":token);
         try {
@@ -135,14 +137,13 @@ final class ProcessingHttp {
             int status=c.getResponseCode();
             boolean accepted=kind.equals("Grok Bot")?status==200:status/100==2;
             if(!accepted)throw new Rejected(status);
-            if((kind.equals("Muse") && config.optBoolean("museGadget")) || hermes){
+            if(hermes){
                 try(InputStream in=c.getInputStream()){
                     byte[] raw=in.readNBytes(8193);
                     if(raw.length>8192)throw new IOException("Unexpected receipt");
                     JSONObject receipt=new JSONObject(new String(raw,StandardCharsets.UTF_8));
                     String state=receipt.optString("status");
-                    boolean posted=hermes ? id.equals(receipt.optString("delivery_id")) && ("accepted".equals(state) || "duplicate".equals(state)) :
-                        "posted_to_muse".equals(receipt.optString("status")) && id.equals(receipt.optString("recording_id"));
+                    boolean posted=id.equals(receipt.optString("delivery_id")) && ("accepted".equals(state) || "duplicate".equals(state));
                     if(!posted)throw new IOException("Delivery unconfirmed");
                 }
             }

@@ -23,7 +23,6 @@ public class BenchInstrumentation extends Instrumentation {
         else if("library-delete".equals(args.getString("mode"))){libraryDelete(context);result.putString("stream","PASS: both deletion scopes");}
         else if("standalone".equals(args.getString("mode"))){standalone(context);result.putString("stream","PASS: local transcript committed by background worker");}
         else if("providers".equals(args.getString("mode"))){providers(context);result.putString("stream","PASS: upgrade, provider defaults, spelling hints and queued job isolation");}
-        else if("agent".equals(args.getString("mode"))){agent(context,result);}
         else if("wifi".equals(args.getString("mode"))){wifi(context,result);}
         else if("provision".equals(args.getString("mode"))){provision(context);result.putString("stream","PASS: binding key saved encrypted, read back, and staging file removed\n");}
         else if("device".equals(args.getString("mode"))){device(context,result);}
@@ -285,25 +284,6 @@ public class BenchInstrumentation extends Instrumentation {
             throw new AssertionError("Background transcription timed out");
         }
     }
-    private void agent(Context context,Bundle result)throws Exception{
-        File input=new File(context.getFilesDir(),"agent-input.json");
-        try(Store store=new Store(context)){
-            JSONObject config=new JSONObject(new String(Files.readAllBytes(input.toPath()),StandardCharsets.UTF_8));
-            AgentApi api=new AgentApi();JSONObject info=api.info(config.getString("url"),config.getString("token"));
-            Destination destination=store.saveDestination(config.getString("name"),config.getString("url"),info.getString("destination_id"));
-            new SecureStore(context).put("upload:"+destination.id,config.getString("token"));new AppSettings(context).destinationId(destination.id);store.bindUnassigned(destination.id);
-            List<Recording> recordings=store.recordings();recordings.sort(Comparator.comparingLong(r->r.durationSeconds));Recording selected=null;
-            for(Recording r:recordings)if(r.localPath!=null&&r.durationSeconds>=10&&new File(r.localPath).isFile()&&!r.attempted){selected=r;break;}
-            check(selected!=null,"No downloaded, unattempted recording available");
-            if(!destination.id.equals(selected.destinationId)){check(store.reassign(selected.id,destination.id),"Could not assign test destination");selected=store.recording(selected.id);}
-            store.state(selected.id,"uploading",null,0,null);
-            JSONObject receipt=api.deliver(destination,selected,new File(selected.localPath),config.getString("token"),null);
-            JSONObject duplicate=api.deliver(destination,selected,new File(selected.localPath),config.getString("token"),null);
-            check(receipt.getString("receipt_id").equals(duplicate.getString("receipt_id")),"Duplicate receipt mismatch");
-            store.delivered(selected.id,receipt.toString(),(long)(receipt.getDouble("accepted_at")*1000));store.event("delivery","Live HTTPS acceptance and deduplication verified");
-            result.putString("stream","PASS: agent configured, HTTPS delivery accepted, duplicate receipt stable; job="+receipt.getString("job_id")+" bytes="+selected.size+"\n");
-        }finally{Files.deleteIfExists(input.toPath());}
-    }
     private void wifi(Context context,Bundle result)throws Exception{
         android.app.Activity activity=startActivitySync(new android.content.Intent(context,MainActivity.class).putExtra("bench",true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
         PocketBleClient ble=new PocketBleClient(context);PocketWifiClient wifi=new PocketWifiClient(context);
@@ -365,8 +345,6 @@ public class BenchInstrumentation extends Instrumentation {
     }
     private void device(Context context,Bundle result)throws Exception{
         File input=new File(context.getFilesDir(),"bench-input.json");JSONObject config=new JSONObject(new String(Files.readAllBytes(input.toPath()),StandardCharsets.UTF_8));
-        AgentApi api=new AgentApi();JSONObject info=api.info(config.getString("url"),config.getString("token"));
-        Destination destination=new Destination("bench","Bench service",config.getString("url"),info.getString("destination_id"));
         PocketBleClient client=new PocketBleClient(context);File first=new File(context.getFilesDir(),"bench-first.mp3"),second=new File(context.getFilesDir(),"bench-second.mp3");
         try{
             client.connect(config.getString("device"));client.authenticate(config.getString("binding"));
@@ -375,11 +353,7 @@ public class BenchInstrumentation extends Instrumentation {
             long size=client.download(selected,first,null);client.download(selected,second,null);String hash=AgentApi.digest(first);
             check(size==first.length()&&hash.equals(AgentApi.digest(second)),"Repeated downloads differ");
             MediaExtractor extractor=new MediaExtractor();try{extractor.setDataSource(first.getAbsolutePath());check(extractor.getTrackCount()>0,"Audio is not recognized");}finally{extractor.release();}
-            Recording r=new Recording("bench:"+selected.folder+":"+selected.name,config.getString("device"),selected.folder,selected.name,"downloaded",first.getAbsolutePath(),destination.id,null,Protocol.timestampMillis(selected.name),selected.durationSeconds,size,0,java.time.Instant.ofEpochMilli(Protocol.timestampMillis(selected.name)).toString(),hash,true,false,true);
-            JSONObject one=api.deliver(destination,r,first,config.getString("token"),null);
-            JSONObject two=api.deliver(destination,r,first,config.getString("token"),null);
-            check(one.getString("receipt_id").equals(two.getString("receipt_id")),"Duplicate delivery created a new receipt");
-            result.putString("stream","PASS: recorder discovery count="+recordings.size()+", repeated download bytes="+size+", SHA256 match, Android media recognition, HTTP acceptance and deduplicated receipt\n");
+            result.putString("stream","PASS: recorder discovery count="+recordings.size()+", repeated download bytes="+size+", SHA256 match, Android media recognition\n");
         }finally{client.close();input.delete();}
     }
 }

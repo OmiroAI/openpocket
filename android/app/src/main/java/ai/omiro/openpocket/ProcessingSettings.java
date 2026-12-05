@@ -382,15 +382,6 @@ final class ProcessingSettings {
                 } catch(Exception e){activity.toast("Copy the reply for this phone. Setup requests expire after 30 minutes.");}
             }));
             break;
-        case "Muse":
-            label(steps,"1. Pair a Linux computer with your Muse and run the Open Pocket bridge on it. Paste this request in Muse for help.");
-            steps.addView(activity.button("Copy setup message",()->copySetup(
-                "Help me connect Open Pocket through Meta’s Linux Muse Gadget SDK and the Open Pocket Muse bridge "
-                +"(docs/setup-muse.md in OmiroAI/openpocket). Walk me through pairing my Linux device under Settings → Devices "
-                +"and starting the bridge. Tell me the private HTTPS /transcripts address and where I can get its bridge key. "
-                +"Use my usual note-taking workflow with the transcript and any recording context I send.")));
-            label(steps,"You can edit the workflow in Muse. Enter the bridge address and its key below, then send a test to your chat.");
-            break;
         case "Generic webhook":
             label(steps,"Enter an HTTPS address that accepts a JSON transcript and recording_id. The receiver can use that ID to recognize retries.");
             break;
@@ -417,7 +408,7 @@ final class ProcessingSettings {
             try {
                 ProcessingHttp.testAgent(kind,address,key);
                 result=kind.equals("Grok Bot")?"Routine started. Check your bot’s chat.":
-                    kind.equals("Muse")?"Test posted. Check your Muse chat.":"Hermes accepted the test message.";
+                    "Hermes accepted the test message.";
             } catch(Exception e){result="Test unconfirmed. Check the address, key and agent connection.";}
             String outcome=result;
             activity.runOnUiThread(()->{
@@ -449,7 +440,7 @@ final class ProcessingSettings {
             JSONObject options=repair?book.recordingOptions(recordingId):book.options();
             LinearLayout form=form();
             label(form,repair?"Choose where to retry sending this recording’s transcript.":"Keep transcripts here, or send the finished text to your agent.");
-            List<String> agents=List.of("None",ProviderBook.PAIRED_MUSE,"Hermes","Grok Bot","Muse","Generic webhook");
+            List<String> agents=List.of("None",ProviderBook.PAIRED_MUSE,"Hermes","Grok Bot","Generic webhook");
             Spinner agent=select(form,"Destination",agents,agents.indexOf(initial == null ? options.optString("agent") : initial));
             LinearLayout fields=new LinearLayout(activity);
             fields.setOrientation(LinearLayout.VERTICAL);
@@ -474,8 +465,7 @@ final class ProcessingSettings {
                     }
                     previous=kind;
                     fields.setVisibility(i==0 || kind.equals(ProviderBook.PAIRED_MUSE)?View.GONE:View.VISIBLE);
-                    boolean isMuse=kind.equals("Muse");
-                    boolean guided=isMuse || kind.equals("Hermes") || kind.equals("Grok Bot");
+                    boolean guided=kind.equals("Hermes") || kind.equals("Grok Bot");
                     boolean isHermes=kind.equals("Hermes");
                     token.setVisibility(isHermes?View.GONE:View.VISIBLE);
                     keyLabel.setVisibility(token.getVisibility());
@@ -495,8 +485,8 @@ final class ProcessingSettings {
                             testRow.addView(manual);
                         }
                     }
-                    addressLabel.setText(isMuse?"Bridge address":kind.equals("Grok Bot")?"POST to":"Webhook endpoint");
-                    keyLabel.setText(kind.equals("Hermes")?"Signing secret":isMuse?"Bridge key":kind.equals("Grok Bot")?"Routine key":"API key (if required)");
+                    addressLabel.setText(kind.equals("Grok Bot")?"POST to":"Webhook endpoint");
+                    keyLabel.setText(kind.equals("Hermes")?"Signing secret":kind.equals("Grok Bot")?"Routine key":"API key (if required)");
                 }
                 public void onNothingSelected(AdapterView<?> p){}
             });
@@ -508,9 +498,9 @@ final class ProcessingSettings {
                 if(paired && identity==null) throw new IllegalArgumentException("Connect and verify Muse in Agent settings first.");
                 String target=paired || kind.equals("None")?"":endpoint(url);
                 String key=paired || kind.equals("None")?"":token.getText().toString().trim();
-                if ((kind.equals("Hermes")||kind.equals("Grok Bot")||kind.equals("Muse")) && key.isEmpty())
+                if ((kind.equals("Hermes")||kind.equals("Grok Bot")) && key.isEmpty())
                     throw new IllegalArgumentException("Enter the key for this destination.");
-                try { options.put("museIdentity",identity).put("museGadget",kind.equals("Muse")).put("agent",kind).put("agentUrl",target).put("agentToken",key);
+                try { options.put("museIdentity",identity).put("agent",kind).put("agentUrl",target).put("agentToken",key);
                     if(repair){
                         if(!book.routeExisting(recordingId,options)){activity.toast("Delivery status changed. Reopen the recording.");return;}
                         ProcessingWorker.queueReviewed(activity,recordingId);
