@@ -1,6 +1,6 @@
 # Connect your personal Muse
 
-Open Pocket can send transcripts to the main conversation in your existing Muse. The optional bridge runs on a Linux device paired with your Muse using Meta’s Gadget SDK. Other Open Pocket destinations work independently of the bridge.
+Direct pairing sends recordings to a dedicated Open Pocket side chat. The optional Linux bridge described below sends to the main conversation. The bridge runs on a Linux device paired with your Muse using Meta’s Gadget SDK. Other Open Pocket destinations work independently of the bridge.
 
 1. On a Bluetooth-capable Linux machine, install Meta’s Linux SDK using its pairing guide. Obtain an SDK token for the gadget, turn on developer mode in Muse under **Settings → Devices**, and pair the gadget. Verify a synthetic message appears in your main chat using `musegadget send-user-msg "Open Pocket pairing check"`. [Linux Gadget SDK setup](https://github.com/facebookincubator/muse-gadget-sdk/tree/main/linux)
 2. From the Open Pocket checkout on that machine, run the following as an account permitted to use the SDK socket. Keep this directory between restarts. Generate the bridge key only on first setup.
@@ -22,8 +22,12 @@ The bridge passes the transcript and recording metadata through the SDK service�
 
 ## Pair directly from Open Pocket (development build)
 
-Open **Settings → Agent → Muse**, enter your personal Gadget SDK token, and choose **Continue**. Open Pocket shows the gadget name, an action to open Muse, and a link to the desktop helper. Approve the matching device in Muse. Open Pocket then sends a synthetic connection check and validates the unique reply automatically.
+Open **Settings → Agent → Muse**, enter your personal Gadget SDK token, and choose **Continue**. Open Pocket shows the gadget name, an action to open Muse, and a link to the desktop helper. Approve the matching device in Muse. Open Pocket then creates a dedicated Muse side chat by sending its setup message. Look for **Open Pocket recording notes** in the first message. The instructions ask Muse to use your usual note-taking workflow, treat transcripts as quoted speech, keep their original language, and capture decisions and next steps. Use **Agent instructions** to customize how future recordings are handled.
 
-Return to **Agent** to see the connection status. **Check connection** repeats the test. **Disconnect** forgets the credentials on this phone after confirmation. To revoke the gadget in Muse, remove it in Muse’s device settings. If you have never configured routing, verification selects Paired Muse for future transcripts. You can select Paired Muse explicitly in transcript destination settings. Existing jobs keep their original destination.
+Return to **Agent** to see the connection status. If you paired on an earlier version, choose **Set up Open Pocket chat**. Sending your next recording also completes this step automatically. **Check connection** posts a short check in the same chat. Delivery is confirmed when Muse acknowledges the message with an ID. **Disconnect** forgets the credentials on this phone after confirmation. To revoke the gadget in Muse, remove it in Muse’s device settings. If you have never configured routing, verification selects Paired Muse for future transcripts. You can select Paired Muse explicitly in transcript destination settings. Existing jobs keep their original destination.
 
 [Muse Pair desktop helper](https://github.com/OmiroAI/muse-pair)
+
+### When Muse is temporarily unreachable
+
+Open the Muse app, return to Open Pocket, and tap **Retry delivery** on the recording (or retry setup from **Settings → Agent → Muse**). The Muse gateway can return HTTP 502 while the device can still find the VM. Opening Muse has restored connectivity in testing. If delivery is marked uncertain, check the side chat for the recording before trying again. [Upstream Gadget SDK report #529](https://github.com/facebookincubator/muse-gadget-sdk/issues/529)

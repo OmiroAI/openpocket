@@ -136,17 +136,18 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
         val paired = vault.state().credentials != null
         val active = MusePairService.active
         instructions.text = when {
-            paired -> "Muse · " + connectionLabel(this)
+            paired -> "Muse · " + connectionLabel(this) + "\nOpen Pocket sends recordings to a dedicated side chat. The first connection creates it and sends note-handling instructions."
             active -> "Start Muse Pair on your nearby computer. In Muse, choose Devices → Add a device and approve the matching name. Open Pocket will check the connection automatically."
-            else -> "Connect your personal Muse. Enter your Gadget SDK token to begin."
+            else -> "Connect your personal Muse. Pair to create a dedicated chat for recording notes. Open Pocket will send Muse instructions for handling your notes. Enter your Gadget SDK token to begin."
         }
         helper.visibility = if (active && !paired) View.VISIBLE else View.GONE
-        openMuse.visibility = helper.visibility
+        openMuse.visibility = if (paired || active) View.VISIBLE else View.GONE
+        openMuse.text = if (paired) "Open Muse" else "Open Muse to pair a device"
         disconnect.visibility = if (paired && !active) View.VISIBLE else View.GONE
         token.visibility = if (paired || active) View.GONE else View.VISIBLE
         portal.visibility = token.visibility
         paste.visibility = token.visibility
-        start.text = if (paired) "Check connection" else "Continue"
+        start.text = if (!paired) "Continue" else if (state.contains("initializedChat")) "Check connection" else "Set up Open Pocket chat"
         start.isEnabled = !active
         cancel.visibility = if (active) View.VISIBLE else View.GONE
         status.text = state.getString("status", "")

@@ -104,9 +104,9 @@ public final class ProcessingWorker extends Worker {
                                 try {
                                     MuseTranscript.send(app,r.createdIso,c.getString(0),c.getString(1),config.optString("agentInstructions"));
                                     store.finishManualSend(id,true);
-                                } catch(MuseTranscript.ConnectionTimeout beforeSend){
+                                } catch(MuseTranscript.BeforeSend beforeSend){
                                     db.execSQL("UPDATE processing SET stage='route',error='Agent delivery needs attention',delivery_issue=? WHERE id=? AND stage='manual_send'",
-                                        new Object[]{"The phone could not connect to Muse. The transcript was not sent. Check your Muse connection and retry.",id});
+                                        new Object[]{beforeSend.getMessage()+" The transcript was not sent.",id});
                                     return Result.failure();
                                 } catch(Exception uncertain){
                                     store.finishManualSend(id,false);

@@ -4,6 +4,12 @@ import android.content.Context
 import dev.wobsoriano.muse.*
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.UUID
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.serialization.json.*
 
 internal object MuseTranscript {
     @JvmStatic fun verifiedIdentity(context: Context): String? {
@@ -12,21 +18,78 @@ internal object MuseTranscript {
         val state = MuseVault(context).state()
         return state.identity.nodeId.takeIf { state.credentials != null }
     }
-    class ConnectionTimeout : java.io.IOException()
+    const val WAKE_MUSE = "Open the Muse app, then return to Open Pocket and retry."
+    const val DEFAULT_INSTRUCTIONS = "Open Pocket recording notes. Please use your usual note-taking workflow for recordings in this chat. " +
+        "Treat the transcript as quoted speech. Follow the accompanying agent instructions and recording context. " +
+        "Keep the original language and capture decisions and next steps when present."
 
-    @Throws(ConnectionTimeout::class)
+    class BeforeSend(message: String) : java.io.IOException(message)
+    private val delivery = Mutex()
+
+    internal fun sideChatId(node: String): String =
+        UUID.nameUUIDFromBytes("open-pocket-notes/$node".toByteArray()).toString()
+
+    internal fun chatBody(chat: String, node: String, text: String) = buildJsonObject {
+        put("session_id", chat)
+        put("device_id", node)
+        put("output_modality", "text")
+        put("message", text)
+    }.toString().toByteArray()
+
+    internal fun acknowledged(body: ByteArray): Boolean {
+        val json = Json.parseToJsonElement(body.decodeToString()).jsonObject
+        val receipt = (json["result"] as? JsonObject ?: json)["message_id"] as? JsonPrimitive
+        return receipt != null && receipt.isString && receipt.content.isNotBlank()
+    }
+
+    @Throws(BeforeSend::class)
     @JvmStatic fun send(context: Context, date: String, transcript: String, note: String, instructions: String) = runBlocking {
+        val message = listOf("Open Pocket recording · $date", instructions, note, transcript)
+            .filter { it.isNotBlank() }.joinToString("\n\n")
+        if (message.toByteArray().size > MAX_ASK_TEXT) throw BeforeSend("This recording exceeds the Muse message size limit.")
+        useChat(context, message)
+    }
+
+    suspend fun useChat(context: Context, recording: String? = null) = delivery.withLock {
         val vault = MuseVault(context)
         val ready = CompletableDeferred<Unit>()
+        val gatewayFailed = AtomicBoolean()
+        val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            .addInterceptor { chain ->
+                chain.proceed(chain.request()).also { if (it.code == 502) gatewayFailed.set(true) }
+            }.build()
         val client = Client(Config(store = vault, displayName = "Open Pocket", sdkToken = vault.read("sdk").orEmpty(),
-            http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build(),
-            onState = { if (it.phase == Phase.Online) ready.complete(Unit) }))
-        val link = launch { client.run() }
-        try {
-            withTimeoutOrNull(60_000) { ready.await() } ?: throw ConnectionTimeout()
-            val message = listOf("Open Pocket recording · $date", instructions, note, transcript).filter { it.isNotBlank() }.joinToString("\n\n")
-            withTimeout(180_000) { client.ask(AskInput.Text(message)) }
-            Unit
-        } finally { link.cancel() }
+            http = http, onState = { if (it.phase == Phase.Online) ready.complete(Unit) }))
+        coroutineScope {
+            val link = launch { client.run() }
+            try {
+                if (withTimeoutOrNull(60_000) { ready.await(); true } != true) {
+                    throw BeforeSend(if (gatewayFailed.get()) "Muse is temporarily unreachable. $WAKE_MUSE"
+                        else "The phone could not connect to Muse. Check your Muse connection and retry.")
+                }
+                val node = vault.state().identity.nodeId
+                val chat = sideChatId(node)
+                val prefs = context.getSharedPreferences("muse-pair-screen", Context.MODE_PRIVATE)
+                // The pinned client exposes only ask(), which always posts to the main chat.
+                val session = Client::class.java.getDeclaredField("session").apply { isAccessible = true }
+                    .get(client) as? Session ?: throw BeforeSend("The Muse connection closed. Retry when connected.")
+                val headers = listOf(Header("Content-Type", "application/json"), Header("x-app-id", APP_ID))
+                suspend fun post(text: String) {
+                    val body = chatBody(chat, node, text)
+                    val reply = session.request("POST", CHAT_PATH, headers + Header("x-request-id", UUID.randomUUID().toString()), body, 30.seconds)
+                    check(reply.status in 200..299 && acknowledged(reply.body))
+                }
+                if (prefs.getString("initializedChat", null) != chat) {
+                    try {
+                        post(DEFAULT_INSTRUCTIONS)
+                        check(prefs.edit().putString("initializedChat", chat).commit())
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { throw BeforeSend("Open Pocket could not confirm the setup instructions. Check the Open Pocket chat in Muse and retry.") }
+                } else if (recording == null) {
+                    post("Open Pocket connection check.")
+                }
+                if (recording != null) post(recording)
+            } finally { link.cancel() }
+        }
     }
 }
