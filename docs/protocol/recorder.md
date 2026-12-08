@@ -57,3 +57,5 @@ Avoid Wi-Fi transfer at 10% battery or below. Restore the phone's previous netwo
 previous KB interpretation was incorrect. Convert with 1,048,576 bytes per unit;
 calculate percentage from `(total - free) / total`. See [storage accounting](storage.md)
 for the published capacity cross-check and measured example.
+
+For explicit device deletion, only the exact firmware reply `MCU&D` confirms removal. `MCU&D&ERR` rejects it. Directory-list notifications share the prefix and do not acknowledge deletion. Open Pocket records the outcome in Transfer history.

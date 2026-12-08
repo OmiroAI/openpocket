@@ -13,6 +13,9 @@ final class Protocol {
     private static final Pattern FILE = Pattern.compile("[0-9]{14}");
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
+    static boolean deletionReply(String response) {
+        return "MCU&D".equals(response) || "MCU&D&ERR".equals(response);
+    }
     static boolean folder(String value) { return value != null && FOLDER.matcher(value).matches(); }
     static boolean file(String value) { return value != null && FILE.matcher(value).matches(); }
     static PocketFile listed(String response, String requestedFolder) {

@@ -347,7 +347,11 @@ public class MainActivity extends Activity {
         PopupMenu menu=new PopupMenu(this,anchor);
         new ProcessingSettings(this,store).addRecordingActions(menu,r);
         if(r.onPocket)menu.getMenu().add("Delete original from Pocket…").setOnMenuItemClickListener(m->{
-            new AlertDialog.Builder(this).setTitle("Delete Pocket original?").setMessage("Permanently deletes the audio from the recorder.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(dialog,index)->engine.deleteFromPocket(r)).show();return true;
+            new AlertDialog.Builder(this).setTitle("Delete Pocket original?").setMessage("Permanently deletes the audio from the recorder.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(dialog,index)->engine.deleteFromPocket(r,error->runOnUiThread(()->{
+                if(isFinishing() || isDestroyed())return;
+                if(error==null)toast("Deleted from Pocket");
+                else new AlertDialog.Builder(this).setTitle("Deletion unconfirmed").setMessage(error).setPositiveButton("Close",null).show();
+            }))).show();return true;
         });
         if("downloading".equals(r.state) || "pending".equals(r.state)){
             menu.getMenu().add("Download connection settings").setOnMenuItemClickListener(m->{

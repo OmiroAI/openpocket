@@ -11,6 +11,13 @@ public class ProtocolTest {
         assertEquals(-1, Protocol.size("MCU&U&WIFI"));
         assertEquals(36894, Protocol.size("MCU&U&36894&0"));
     }
+    @Test public void deletionWaitsForItsOwnAcknowledgment(){
+        assertTrue(Protocol.deletionReply("MCU&D"));
+        assertTrue(Protocol.deletionReply("MCU&D&ERR"));
+        assertFalse(Protocol.deletionReply("MCU&DIRS&2026-10-06"));
+        assertFalse(Protocol.deletionReply("MCU&DIRS_SUM"));
+        assertFalse(Protocol.deletionReply("MCU&DISK&ERR"));
+    }
     @Test public void storageRejectsMalformedAndImpossibleValues(){
         assertArrayEquals(new long[]{10,100},Protocol.space("MCU&SPA&10&100"));
         assertArrayEquals(new long[]{0,1},Protocol.space("MCU&SPA&0&1"));

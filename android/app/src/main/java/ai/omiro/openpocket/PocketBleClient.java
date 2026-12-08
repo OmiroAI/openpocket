@@ -104,11 +104,14 @@ final class PocketBleClient implements AutoCloseable {
         Thread.sleep(120);
     }
     private String awaitPrefix(String prefix,long timeoutMillis) throws Exception {
+        return awaitReply(message -> message.startsWith(prefix), timeoutMillis);
+    }
+    private String awaitReply(java.util.function.Predicate<String> matches,long timeoutMillis) throws Exception {
         long end=System.currentTimeMillis()+timeoutMillis;
         while (System.currentTimeMillis()<end) {
             if (!live) throw new IllegalStateException("Recorder disconnected");
             String message=controls.poll(Math.min(500,Math.max(1,end-System.currentTimeMillis())),TimeUnit.MILLISECONDS);
-            if (message!=null && message.startsWith(prefix)) return message;
+            if (message!=null && matches.test(message)) return message;
             if (message!=null && (message.startsWith("MCU&DISK&ERR") || message.startsWith("MCU&TIMEOUT"))) throw new IllegalStateException("Recorder reported an error");
         }
         throw new IllegalStateException("Recorder response timed out");
@@ -259,7 +262,7 @@ final class PocketBleClient implements AutoCloseable {
         if (!Protocol.folder(file.folder) || !Protocol.file(file.name)) throw new IllegalArgumentException("Invalid recorder file");
         controls.clear();
         command("APP&D&/SD:/RECORD/"+file.folder+"/"+file.name+".MP3");
-        String response=awaitPrefix("MCU&D",10000);
+        String response=awaitReply(Protocol::deletionReply,10000);
         if (!"MCU&D".equals(response)) throw new IllegalStateException("Recorder deletion was rejected");
     }
     boolean isConnected() { return live; }

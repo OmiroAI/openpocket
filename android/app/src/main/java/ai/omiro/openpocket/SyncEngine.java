@@ -148,7 +148,30 @@ final class SyncEngine {
             throw new AgentApi.Failure("Connect to this recorder first");
         connectPocket(address);
     }
-    void deleteFromPocket(Recording r){submitDeletion(()->{try{connectForDeletion(r);pocket.delete(new PocketFile(r.folder,r.file,r.durationSeconds));store.deletedFromPocket(r.id);settings.invalidateStorage();store.event("recorder","Confirmed deletion completed");changed("Deleted from Pocket");}catch(Exception e){changed("Deletion failed: "+safe(e));}});}
+    void deleteFromPocket(Recording r,Result result){
+        submitDeletion(()->{
+            String error=null;
+            try{
+                connectForDeletion(r);
+                pocket.delete(new PocketFile(r.folder,r.file,r.durationSeconds));
+                store.deletedFromPocket(r.id);
+                settings.invalidateStorage();
+            }catch(Exception failure){
+                String reason=safe(failure);
+                error=switch(reason){
+                    case "Recorder connection timed out", "Recorder disconnected" ->
+                        "Could not reach Pocket. Bring it near your phone, check Bluetooth, and try again.";
+                    case "Recorder response timed out" ->
+                        "Pocket did not confirm deletion. Check the recorder before trying again.";
+                    default -> reason;
+                };
+            }
+            String message=error==null?"Deleted from Pocket":"Deletion unconfirmed: "+error;
+            store.event("recorder",message);
+            changed(message);
+            result.done(error);
+        });
+    }
     void deleteLibrary(Recording r,boolean audioOnly,java.util.function.Consumer<Boolean> result){
         submitDeletion(()->{
             if(store.processingNeedsAudio(r.id)){
