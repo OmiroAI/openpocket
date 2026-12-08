@@ -225,7 +225,10 @@ final class SyncEngine {
         else submitDeletion(operation);
     }
     private void cycle(){if(pendingDeletions>0||!screenVisible||!visible||worker.isShutdown())return;store.retryDue();cleanup();
-        try{String address=settings.device();if(!address.isBlank())syncPocket(address);}catch(Exception e){PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;if(visible){store.event("recorder",safe(e));changed(safe(e));}}
+        try{String address=settings.device();if(!address.isBlank())syncPocket(address);}catch(Protocol.IncompleteInventory incomplete){
+            if(visible){store.event("recorder",incomplete.getMessage());changed(incomplete.getMessage());}
+            return;
+        }catch(Exception e){PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;if(visible){store.event("recorder",safe(e));changed(safe(e));}}
         if(visible){long downloads=store.recordings().stream().filter(r->"failed".equals(r.state)&&r.localPath==null).count();changed(downloads>0?downloads+" downloads need attention":pocket!=null&&pocket.isConnected()?"Pocket connected · queue checked":"Pocket disconnected · local queue checked");}
     }
     private volatile boolean recorderBusy;

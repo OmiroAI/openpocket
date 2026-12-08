@@ -14,6 +14,12 @@ final class Protocol {
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     /** A silent or partial folder listing cannot establish that a file disappeared. */
+    static final class IncompleteInventory extends IllegalStateException {
+        IncompleteInventory(){super("Pocket hasn’t confirmed the full recording list. Try syncing again.");}
+    }
+    static boolean coversFolder(String requested,String actual){
+        return requested.equals(actual) || (requested.length()==7 && actual.startsWith(requested+"-"));
+    }
     static final class FolderCheck {
         private final String folder;
         private final java.util.Set<String> names=new java.util.HashSet<>();
@@ -22,12 +28,13 @@ final class Protocol {
         boolean accept(String message){
             if(message.startsWith("MCU&F&")){
                 PocketFile entry=listed(message,folder);
-                if(entry==null || !folder.equals(entry.folder) || !names.add(entry.name))invalid=true;
+                if(entry==null || !coversFolder(folder,entry.folder))invalid=true;
+                else names.add(entry.name);
             }
             if(!message.startsWith("MCU&LIST&"))return false;
             String count=message.substring("MCU&LIST&".length());
             if(invalid || !count.matches("[0-9]{1,9}") || Integer.parseInt(count)!=names.size())
-                throw new IllegalStateException("Pocket returned an incomplete recording list. Reconnect and check the original.");
+                throw new IncompleteInventory();
             return true;
         }
         boolean contains(String name){return names.contains(name);}
@@ -37,9 +44,9 @@ final class Protocol {
         String prefix="MCU&DIRS_SUM&";
         if(!message.startsWith(prefix))return false;
         String payload=message.substring(prefix.length());
-        if(payload.isBlank())throw new IllegalStateException("Pocket returned an empty directory summary. Try syncing again.");
+        if(payload.isBlank())throw new IncompleteInventory();
         if(payload.matches("[0-9]+") && (!payload.matches("[0-9]{1,9}") || Integer.parseInt(payload)!=folderCount))
-            throw new IllegalStateException("Pocket returned an incomplete directory list. Try syncing again.");
+            throw new IncompleteInventory();
         return true;
     }
 
@@ -52,7 +59,7 @@ final class Protocol {
         String[] parts = response.split("&");
         if (parts.length < 3 || !"MCU".equals(parts[0]) || !"F".equals(parts[1])) return null;
         String folder, name, seconds;
-        if (parts.length >= 5 && folder(parts[2])) { folder=parts[2]; name=parts[3]; seconds=parts[4]; }
+        if (parts.length >= 4 && folder(parts[2])) { folder=parts[2]; name=parts[3]; seconds=parts.length>=5?parts[4]:"0"; }
         else if (parts.length >= 4) { folder=requestedFolder; name=parts[2]; seconds=parts[3]; }
         else { folder=requestedFolder; name=parts[2]; seconds="0"; }
         if (!folder(folder) || !file(name)) return null;

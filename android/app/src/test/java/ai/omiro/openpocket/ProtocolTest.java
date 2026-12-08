@@ -29,6 +29,15 @@ public class ProtocolTest {
         wrongFolder.accept("MCU&F&2026-10-07&20261007112010&9");
         assertThrows(IllegalStateException.class,()->wrongFolder.accept("MCU&LIST&000"));
     }
+    @Test public void monthlyInventoryAcceptsRepeatedDatedEntryWithoutDuration(){
+        var check=new Protocol.FolderCheck("2026-10");
+        String entry="MCU&F&2026-10-06&20261006112010";
+        assertFalse(check.accept(entry));
+        assertFalse(check.accept(entry));
+        assertTrue(check.accept("MCU&LIST&001"));
+        assertTrue(check.contains("20261006112010"));
+        assertFalse(Protocol.coversFolder("2026-10","2026-11-01"));
+    }
     @Test public void storageRejectsMalformedAndImpossibleValues(){
         assertArrayEquals(new long[]{10,100},Protocol.space("MCU&SPA&10&100"));
         assertArrayEquals(new long[]{0,1},Protocol.space("MCU&SPA&0&1"));
