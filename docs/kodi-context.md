@@ -37,3 +37,5 @@ Recording details initially contain read-only views. When inserting text editors
 For recording tiles, review a transfer and a running summary together. Keep active work on the metadata line and announce icon-only download details to screen readers. Check both transport icons and the spacing after the duration in Recent and Library. [Recording tile review](https://github.com/OmiroAI/openpocket/pull/20)
 
 A saved transcript can coexist with an unconfirmed Muse delivery. Verify the delivery reason and recovery actions inside the recording, including cancellation before a possible duplicate send. [Recording details review](https://github.com/OmiroAI/openpocket/pull/20)
+
+For recorder changes, exercise inventory, acknowledged start/stop and single-file deletion against a fresh short test recording. Pocket can return a timestamp with the start acknowledgment and include PH entries in folder totals. Delete takes separate folder and timestamp fields. Verify the baseline after reconnecting before reporting device removal. [PR #30](https://github.com/OmiroAI/openpocket/pull/30)

@@ -37,7 +37,7 @@ For first-time pairing, generate a recorder-specific 16-character hex key and se
 | `APP&LIST_DIRS` | `MCU&DIRS&<folder>`, then summary | Directory enumeration |
 | `APP&LIST&<folder>` | `MCU&F&<folder>&<file>&<seconds>`, then `MCU&LIST&<count>` | File enumeration |
 
-`APP&STA`, `APP&STO`, `APP&PAU`, and `APP&RESU` control recording. The sync workflow must account for active recording, but must not stop it without an agreed product behavior. `APP&D&<filepath>` deletes a device file and must not be part of automatic sync without an explicit user requirement.
+`APP&STA`, `APP&STO`, `APP&PAU`, and `APP&RESU` control recording. Starting can return either the bare acknowledgment or `MCU&STA&<timestamp>`. The sync workflow must account for active recording, but must not stop it without an agreed product behavior. `APP&D&<folder>&<timestamp>` deletes a device file and must not be part of automatic sync without an explicit user requirement.
 
 ## BLE file transfer
 
@@ -58,6 +58,6 @@ previous KB interpretation was incorrect. Convert with 1,048,576 bytes per unit;
 calculate percentage from `(total - free) / total`. See [storage accounting](storage.md)
 for the published capacity cross-check and measured example.
 
-For explicit device deletion, `MCU&D` acknowledges the command and `MCU&D&ERR` rejects it. After acknowledgment, rejection or a reply timeout, Open Pocket reads a fresh inventory, including the directory summary and every listed folder’s file count. An absent folder or filename confirms removal, including when another phone already removed the original. **Check Pocket again** reads the inventory without issuing another delete command. A missing reply, partial list or disconnected recorder leaves the original unconfirmed. The app records the result in Transfer history.
+For explicit device deletion, `MCU&D` acknowledges the command and `MCU&D&ERR` rejects it. After acknowledgment, rejection or a reply timeout, Open Pocket reads a fresh directory summary and verifies file counts in directories that can contain the original. An absent folder or filename confirms removal, including when another phone already removed the original. **Check Pocket again** reads the inventory without issuing another delete command. A missing reply, partial list or disconnected recorder leaves the original unconfirmed. The app records the result in Transfer history.
 
-After a complete inventory, the app refreshes the Pocket storage indicator for every known recording from that recorder. Deleting an original using another phone therefore clears the Pocket indicator on the next successful sync. An empty inventory clears all Pocket indicators for that recorder. A failed or incomplete scan preserves the previous indicators. Phone audio, transcripts and summaries are retained.
+After a complete inventory, the app refreshes the Pocket storage indicator for every known recording from that recorder. Deleting an original using another phone therefore clears the Pocket indicator on the next successful sync. An empty inventory clears all Pocket indicators for that recorder. Monthly directories may report dated child folders. The summary count includes entries named `PH` followed by twelve digits. These count toward a complete inventory and are excluded from audio download and deletion. Repeated file notifications count once. A count mismatch preserves the previous indicators and leaves the Bluetooth connection available for another scan. Phone audio, transcripts and summaries are retained.
