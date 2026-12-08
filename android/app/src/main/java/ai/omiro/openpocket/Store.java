@@ -223,6 +223,17 @@ final class Store extends SQLiteOpenHelper {
             return c.moveToFirst()?new Destination(c.getString(0),c.getString(1),c.getString(2),c.getString(3)):null;
         }
     }
+    synchronized void reconcilePocket(String device,java.util.List<PocketFile> files) {
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.execSQL("UPDATE recordings SET on_pocket=0 WHERE device=? COLLATE NOCASE AND on_pocket=1",new Object[]{device});
+            for(PocketFile file:files)discover(device,file,null);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
     synchronized void discover(String device,PocketFile file,String destinationId) {
         String id=device.toLowerCase()+":"+file.folder+":"+file.name;
         if(android.database.DatabaseUtils.longForQuery(getReadableDatabase(),"SELECT count(*) FROM dismissed_recordings WHERE id=?",new String[]{id})!=0)return;

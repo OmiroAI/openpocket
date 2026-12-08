@@ -58,4 +58,6 @@ previous KB interpretation was incorrect. Convert with 1,048,576 bytes per unit;
 calculate percentage from `(total - free) / total`. See [storage accounting](storage.md)
 for the published capacity cross-check and measured example.
 
-For explicit device deletion, only the exact firmware reply `MCU&D` confirms removal. `MCU&D&ERR` rejects it. Directory-list notifications share the prefix and do not acknowledge deletion. Open Pocket records the outcome in Transfer history.
+For explicit device deletion, `MCU&D` acknowledges the command and `MCU&D&ERR` rejects it. After acknowledgment or an acknowledgment timeout, Open Pocket requests a fresh listing of the original folder. It marks the file removed only when the listing ends with a matching file count and omits the filename. A missing reply, partial list or disconnected recorder leaves the original unconfirmed. The app records the result in Transfer history.
+
+After a complete inventory, the app refreshes the Pocket storage indicator for every known recording from that recorder. Deleting an original using another phone therefore clears the Pocket indicator on the next successful sync. An empty inventory clears all Pocket indicators for that recorder. A failed or incomplete scan preserves the previous indicators. Phone audio, transcripts and summaries are retained.

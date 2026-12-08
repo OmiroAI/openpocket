@@ -393,8 +393,8 @@ public class MainActivity extends Activity {
             if(error==null){
                 Recording current=store.recording(recording.id);
                 message=current!=null && current.localPath!=null
-                    ?"Pocket confirmed deletion. The downloaded copy is still on this phone."
-                    :"Pocket confirmed deletion of the original recording.";
+                    ?"The recording is gone from Pocket. The downloaded copy is still on this phone."
+                    :"The recording is gone from Pocket.";
             }
             result.setTitle(error==null?"Deleted from Pocket":"Deletion unconfirmed");
             result.setMessage(name+"\n\n"+message);
@@ -654,8 +654,10 @@ public class MainActivity extends Activity {
             if(ids.isEmpty()){toast("No eligible recordings");return;}
             String action=which==2?"retry":which==5?"clean":"delete";
             String message=which==2?"Retry "+ids.size()+" failed transfers. Existing destinations are kept.":which==5?"Remove "+ids.size()+" delivered playback copies from this phone. Pocket originals and delivery history are kept.":"Permanently delete "+ids.size()+" listed originals from the selected Pocket. This cannot be undone. Newly discovered recordings are not included.\n\n"+undelivered+" have no confirmed delivery."+(undelivered>0?" You may lose recordings that have no other copy.":"");
-            if(which<3){engine.bulk(action,ids);toast(ids.size()+" downloads queued");return;}
-            new AlertDialog.Builder(this).setTitle(which>=3&&which<=4?"Delete Pocket originals?":"Confirm bulk action").setMessage(message+"\n\nDeletion takes priority over downloads. Keep the app open.").setNegativeButton("Cancel",null).setPositiveButton(action.equals("delete")?"Delete "+ids.size()+" originals":"Continue",(d,w)->{engine.bulk(action,ids);toast("Clearing selected recordings");}).show();
+            if(which<3){engine.bulk(action,ids,null);toast(ids.size()+" downloads queued");return;}
+            new AlertDialog.Builder(this).setTitle(which>=3&&which<=4?"Delete Pocket originals?":"Confirm bulk action").setMessage(message+"\n\nDeletion takes priority over downloads. Keep the app open.").setNegativeButton("Cancel",null).setPositiveButton(action.equals("delete")?"Delete "+ids.size()+" originals":"Continue",(d,w)->{engine.bulk(action,ids,action.equals("delete")?messageText->runOnUiThread(()->{
+                    if(!isFinishing() && !isDestroyed())new AlertDialog.Builder(this).setTitle("Pocket deletion result").setMessage(messageText).setPositiveButton("Close",null).show();
+                }):null);toast("Clearing selected recordings");}).show();
     }
     private void showPocketStorage(LinearLayout parent){
         if(settings.device().isBlank())return;

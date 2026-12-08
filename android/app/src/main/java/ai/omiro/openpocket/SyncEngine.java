@@ -148,6 +148,16 @@ final class SyncEngine {
             throw new AgentApi.Failure("Connect to this recorder first");
         connectPocket(address);
     }
+    private static String deletionIssue(Exception failure){
+        return switch(safe(failure)){
+            case "Recorder connection timed out", "Recorder disconnected" ->
+                "Could not reach Pocket. Bring it near your phone, check Bluetooth, and try again.";
+            case "Recorder response timed out" -> "Pocket did not finish replying. Reconnect to check whether the original is still there.";
+            case "BLE command write failed" -> "The phone could not send the request to Pocket. Reconnect and try again.";
+            case "Recorder reported an error" -> "Pocket reported a storage or communication problem. Check the recorder and reconnect.";
+            default -> safe(failure);
+        };
+    }
     void deleteFromPocket(Recording r,Result result){
         submitDeletion(()->{
             String error=null;
@@ -157,14 +167,7 @@ final class SyncEngine {
                 store.deletedFromPocket(r.id);
                 settings.invalidateStorage();
             }catch(Exception failure){
-                String reason=safe(failure);
-                error=switch(reason){
-                    case "Recorder connection timed out", "Recorder disconnected" ->
-                        "Could not reach Pocket. Bring it near your phone, check Bluetooth, and try again.";
-                    case "Recorder response timed out" ->
-                        "Pocket did not confirm deletion. Check the recorder before trying again.";
-                    default -> reason;
-                };
+                error=deletionIssue(failure);
             }
             String message=error==null?"Deleted from Pocket":"Deletion unconfirmed: "+error;
             store.event("recorder",message);
@@ -191,7 +194,7 @@ final class SyncEngine {
         });
     }
     void cleanOne(Recording r){submitDeletion(()->{if(removeLocal(r,Long.MAX_VALUE))changed("Delivered local copy removed");});}
-    void bulk(String action,List<String> ids){
+    void bulk(String action,List<String> ids,java.util.function.Consumer<String> completion){
         long requestedVersion=foregroundVersion;yieldDownloads=true;
         Runnable operation=()->{int completed=0;String error=null;
             try{
@@ -208,10 +211,12 @@ final class SyncEngine {
                         changed("Deleting from Pocket · "+completed+" of "+ids.size());
                     }
                 }
-            }catch(Exception e){error=safe(e);}finally{
+            }catch(Exception e){error=action.equals("delete")?deletionIssue(e):safe(e);}finally{
                 yieldDownloads=false;
                 String summary=(action+": "+completed+" completed")+(error==null?"":" · stopped: "+error);
                 store.event("bulk",summary);changed(summary);
+                if(completion!=null)completion.accept(completed+" of "+ids.size()+" originals confirmed removed."+
+                    (error==null?"":" Remaining deletions stopped. "+error));
             }
         };
         if(action.equals("retry"))worker.execute(operation);
@@ -271,7 +276,10 @@ final class SyncEngine {
         });
     }
     private void connectPocket(String address) throws Exception {
-        if(pocket==null||!pocket.isConnected()){clearCaptureState();changed("Connecting to Pocket");PocketBleClient p=new PocketBleClient(context);pocket=p;p.connect(address);p.authenticate(recorderKey(address));store.event("recorder","Pocket connected");}
+        if(pocket==null||!pocket.isConnected()){clearCaptureState();changed("Connecting to Pocket");PocketBleClient p=new PocketBleClient(context);pocket=p;
+            try{p.connect(address);p.authenticate(recorderKey(address));}
+            catch(Exception failure){p.close();throw failure;}
+            store.event("recorder","Pocket connected");}
     }
     private void syncPocket(String address)throws Exception{
         connectPocket(address);
@@ -281,7 +289,7 @@ final class SyncEngine {
         wifiThisCycle=System.currentTimeMillis()>=wifiRetryAfter&&settings.preferWifi()&&context.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)==android.content.pm.PackageManager.PERMISSION_GRANTED;
         if(wifiThisCycle){try{wifiThisCycle=pocket.battery()>10;}catch(Exception unavailable){wifiThisCycle=false;}}
         if(!visible)return;try{long[] space=pocket.storage();settings.storage(address,space[0],space[1]);}catch(Exception unavailable){settings.invalidateStorage();}
-        if(!visible)return;changed("Discovering recordings");List<PocketFile> files=pocket.listIdleRecorder();for(PocketFile file:files)store.discover(address,file,null);changed("Found "+files.size()+" recordings");
+        if(!visible)return;changed("Discovering recordings");List<PocketFile> files=pocket.listIdleRecorder();store.reconcilePocket(address,files);changed("Found "+files.size()+" recordings");
         List<Recording> pending=store.recordings().stream().filter(r->r.pendingDownloadFrom(address)).collect(java.util.stream.Collectors.toList());
         if(pending.isEmpty()||yieldDownloads||!beginTransfer())return;
         android.os.PowerManager.WakeLock awake=context.getSystemService(android.os.PowerManager.class)
@@ -351,7 +359,7 @@ final class SyncEngine {
                 switchMessage=wifiFailureMessage(safe(e),wifiManager!=null && !wifiManager.isWifiEnabled());
                 store.event("download",safe(e)+" · retrying over Bluetooth");changed("Wi-Fi unavailable · using Bluetooth");
                 PocketBleClient prior=pocket;if(prior!=null)prior.close();
-                PocketBleClient replacement=new PocketBleClient(context);pocket=replacement;replacement.connect(settings.device());replacement.authenticate(recorderKey(settings.device()));replacement.list();
+                PocketBleClient replacement=new PocketBleClient(context);pocket=replacement;replacement.connect(settings.device());replacement.authenticate(recorderKey(settings.device()));store.reconcilePocket(settings.device(),replacement.list());
             }finally{client.close();wifi=null;}
         }
         if(!visible || !transferring)throw new InterruptedException();
@@ -368,7 +376,7 @@ final class SyncEngine {
             if(!visible || !transferring)throw new InterruptedException();
             PocketBleClient prior=pocket;if(prior!=null)prior.close();
             PocketBleClient replacement=new PocketBleClient(context);pocket=replacement;
-            replacement.connect(settings.device());replacement.authenticate(recorderKey(settings.device()));replacement.list();
+            replacement.connect(settings.device());replacement.authenticate(recorderKey(settings.device()));store.reconcilePocket(settings.device(),replacement.list());
             int battery;
             try { battery=replacement.battery(); }
             catch(Exception unavailable) {
