@@ -346,13 +346,6 @@ public class MainActivity extends Activity {
         boolean failed=downloadFailed || (processing!=null && processing.contains("needs attention"));
         PopupMenu menu=new PopupMenu(this,anchor);
         new ProcessingSettings(this,store).addRecordingActions(menu,r);
-        if(r.onPocket)menu.getMenu().add("Delete original from Pocket…").setOnMenuItemClickListener(m->{
-            new AlertDialog.Builder(this).setTitle("Delete Pocket original?")
-                .setMessage("Permanently deletes the audio from the recorder.")
-                .setNegativeButton("Cancel",null)
-                .setPositiveButton("Delete",(dialog,index)->deletePocketRecording(r,false)).show();
-            return true;
-        });
         if("downloading".equals(r.state) || "pending".equals(r.state)){
             menu.getMenu().add("Download connection settings").setOnMenuItemClickListener(m->{
                 settingsScreen=true;
@@ -360,13 +353,7 @@ public class MainActivity extends Activity {
                 return true;
             });
         }
-        menu.getMenu().add("Delete from this phone…").setOnMenuItemClickListener(m->{confirmLibraryDelete(r);return true;});
-        if(r.onPocket)menu.getMenu().add("Delete from phone and Pocket…").setOnMenuItemClickListener(m->{
-            confirmRemoval("Delete from phone and Pocket?",
-                "Permanently deletes the Pocket original and removes this recording, its audio, notes, transcript and summary from this phone. This cannot be undone.",
-                "Cancel","Delete from both",()->{stopPlayback();deletePocketRecording(r,true);});
-            return true;
-        });
+        menu.getMenu().add("Delete…").setOnMenuItemClickListener(m->{chooseDeletion(r);return true;});
         if(failed)menu.getMenu().add(downloadFailed?"Retry download":
             "Transcription needs attention".equals(processing)?"Retry transcription":"Retry delivery").setOnMenuItemClickListener(m->{
             if(!downloadFailed && "Transcription needs attention".equals(processing)){
@@ -388,45 +375,78 @@ public class MainActivity extends Activity {
         });
         menu.show();
     }
-    private void deletePocketRecording(Recording recording,boolean both){
-        String name=recording.title==null || recording.title.isBlank()?recording.file:recording.title;
-        AlertDialog result=new AlertDialog.Builder(this).setTitle(both?"Deleting from phone and Pocket…":"Deleting from Pocket…")
-            .setMessage(name+"\n\nWaiting for the recorder to confirm deletion.")
-            .setPositiveButton("Close",null).show();
-        SyncEngine.Result finished=error->runOnUiThread(()->{
-            if(isFinishing() || isDestroyed())return;
-            String message=error;
-            if(error==null){
-                Recording current=store.recording(recording.id);
-                message=current!=null && current.localPath!=null
-                    ?"The recording is gone from Pocket. The downloaded copy is still on this phone."
-                    :"The recording is gone from Pocket.";
-            }
-            if(both && error==null)message="The Pocket original and the recording on this phone have been deleted.";
-            result.setTitle(error==null?(both?"Deleted from phone and Pocket":"Deleted from Pocket"):(both?"Could not confirm full deletion":"Deletion unconfirmed"));
-            result.setMessage(name+"\n\n"+message);
-            if(!result.isShowing())result.show();
-        });
-        engine.deleteFromPocket(recording,error->{
-            if(!both){finished.done(error);return;}
-            if(error!=null){finished.done(error+" The recording on this phone was kept.");return;}
-            engine.deleteLibrary(recording,false,deleted->finished.done(deleted?null:
-                "The original is gone from Pocket. Phone cleanup was unsuccessful. Retry Delete from this phone."));
-        });
+    private String deletionIdentity(Recording r){
+        String name=r.title.isBlank()?(r.device.equals("phone")?"Phone recording":"Pocket recording"):r.title;
+        return name+" · "+RecordingPresentation.duration(r.durationSeconds)+"\n"+
+            java.text.DateFormat.getDateTimeInstance().format(new Date(r.createdAt))+" · "+audioLocation(r);
     }
 
-    private void confirmLibraryDelete(Recording r){
-        if(r.localPath==null){confirmDeleteScope(r,false);return;}
+    private void chooseDeletion(Recording r){
         LinearLayout choices=dialogActions();
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Delete from this phone").setView(choices).create();
-        for(boolean audioOnly:new boolean[]{true,false}){
-            choices.addView(dialogButton(audioOnly?"Delete audio only":"Delete entire recording",false,()->{
-                dialog.dismiss();
-                confirmDeleteScope(r,audioOnly);
-            }));
+        choices.addView(text(deletionIdentity(r),16,ink));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Delete recording?").setView(choices).create();
+        if(r.localPath!=null)choices.addView(dialogButton("Remove audio from phone",false,()->{
+            dialog.dismiss();confirmDeleteScope(r,true);
+        }));
+        choices.addView(dialogButton("Delete recording from phone",false,()->{dialog.dismiss();confirmDeleteScope(r,false);}));
+        if(r.onPocket){
+            for(boolean both:new boolean[]{false,true}){
+                String label=both?"Delete from both":"Delete Pocket original";
+                choices.addView(dialogButton(label,false,()->{
+                    dialog.dismiss();
+                    String impact=both?"Permanently removes the Pocket original and the recording, audio, notes, transcript and summary on this phone."
+                        :"Permanently removes the original audio from the recorder. Keeps this phone’s library entry and any downloaded audio.";
+                    confirmRemoval(label+"?",deletionIdentity(r)+"\n\n"+impact,"Cancel",label,()->{
+                        if(both)stopPlayback();
+                        runDeletion(r,both,false,false);
+                    });
+                }));
+            }
         }
         choices.addView(dialogButton("Cancel",false,dialog::dismiss));
         dialog.show();
+    }
+
+    private void runDeletion(Recording r,boolean both,boolean checkOnly,boolean phoneOnly){
+        String title=phoneOnly?"Deleting from phone…":checkOnly?"Checking Pocket…":both?"Deleting from both…":"Deleting from Pocket…";
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setMessage(deletionIdentity(r))
+            .setPositiveButton("Close",null).setNeutralButton("Retry",null).show();
+        Button retry=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        retry.setVisibility(View.GONE);
+        java.util.function.BiConsumer<String,String> finish=(message,action)->{
+            store.deletionResult(r.id,message,action);
+            runOnUiThread(()->{
+                if(isFinishing() || isDestroyed())return;
+                refreshScreen();
+                if(!dialog.isShowing())return;
+                dialog.setTitle("Deletion result");
+                dialog.setMessage(message);
+                if(action!=null){
+                    retry.setVisibility(View.VISIBLE);
+                    retry.setText(recoveryLabel(action));
+                    retry.setOnClickListener(v->{dialog.dismiss();recoverDeletion(r,action);});
+                }
+            });
+        };
+        Runnable removePhone=()->engine.deleteLibrary(r,false,deleted->finish.accept(deleted?
+            "Deleted from phone and Pocket.":"Deleted from Pocket. Phone cleanup failed. If a delivery is active, wait for it to finish.",deleted?null:"phone"));
+        if(phoneOnly){removePhone.run();return;}
+        engine.deleteFromPocket(r,checkOnly,error->{
+            if(error!=null){finish.accept(error+" The library entry was kept.",both?"checkBoth":"check");return;}
+            if(both && !checkOnly){removePhone.run();return;}
+            finish.accept(both?"Deleted from Pocket. The phone entry is still available.":"Original removed from Pocket. The phone library entry was kept.",both?"phone":null);
+        });
+    }
+
+    private String recoveryLabel(String action){
+        return "phone".equals(action)?"Retry phone deletion":"Check Pocket again";
+    }
+    private void recoverDeletion(Recording r,String action){
+        boolean phone="phone".equals(action);
+        if(phone){
+            confirmRemoval("Delete recording from phone?",deletionIdentity(r)+"\n\nRemoves the library entry and its saved contents.",
+                "Cancel","Delete from phone",()->{stopPlayback();runDeletion(r,true,false,true);});
+        }else runDeletion(r,"checkBoth".equals(action),true,false);
     }
 
     private LinearLayout dialogActions(){
@@ -456,8 +476,8 @@ public class MainActivity extends Activity {
     }
     private void confirmDeleteScope(Recording r,boolean audioOnly){
         String impact=audioOnly?"Removes playback audio and stops unfinished transcription. Keeps the title, notes and any transcript already saved.":"Removes the library entry, audio, notes and transcript from this phone and cancels its transcription and summary.";
-        confirmRemoval(audioOnly?"Delete audio only?":"Delete entire recording?",
-            impact+(r.onPocket?" The original stays on Pocket.":""),"Cancel","Delete",()->{
+        confirmRemoval(audioOnly?"Remove audio from phone?":"Delete recording from phone?",
+            deletionIdentity(r)+"\n\n"+impact+(r.onPocket?" The original stays on Pocket.":""),"Cancel","Delete",()->{
                 stopPlayback();engine.deleteLibrary(r,audioOnly,ok->runOnUiThread(()->{
                     toast(ok?(audioOnly?"Audio deleted":"Recording deleted"):"Could not delete. Check for an active delivery and try again.");refreshScreen();
                 }));
@@ -635,8 +655,8 @@ public class MainActivity extends Activity {
             if(!settings.downloadsPaused())menu.getMenu().add(0,11,2,engine.transferring()?"Pause after this recording":"Pause downloads");
             if(engine.transferring())menu.getMenu().add(0,12,2,"Stop downloads now");
             menu.getMenu().add(0,2,3,"Retry failed transfers");
-            menu.getMenu().add(0,13,3,settings.transcriptionPaused()?"Resume transcription queue":"Pause transcription queue");
-            menu.getMenu().add(0,14,3,settings.summaryPaused()?"Resume summary queue":"Pause summary queue");
+            menu.getMenu().add(0,13,3,settings.transcriptionPaused()?"Resume transcription queue":"Pause transcription after this chunk");
+            menu.getMenu().add(0,14,3,settings.summaryPaused()?"Resume summary queue":"Pause new summaries");
             SubMenu manage=menu.getMenu().addSubMenu(0,20,4,"Manage recordings");
             manage.add(0,3,0,"Delete delivered from Pocket");
             manage.add(0,4,1,"Delete all listed from Pocket");
@@ -835,7 +855,10 @@ public class MainActivity extends Activity {
         body.addView(identity);
         detailIdentity(identity,recording.id);
         body.addView(text(recordingCaption(recording,captured)+" · "+RecordingPresentation.duration(recording.durationSeconds),14,muted));
-        body.addView(text(audioLocation(recording),14,muted));
+        TextView storage=text(audioLocation(recording),14,muted);
+        body.addView(storage);
+        LinearLayout deletion=column();
+        body.addView(deletion);
         LinearLayout delivery=column();
         body.addView(delivery);
         if(recording.localPath!=null){
@@ -867,6 +890,13 @@ public class MainActivity extends Activity {
                 if(java.util.Objects.equals(lastState,state))return;
                 lastState=state;
                 Recording current=store.recording(recording.id);
+                if(current==null){dialog.dismiss();return;}
+                storage.setText(audioLocation(current));
+                deletion.removeAllViews();
+                if(current.deletionMessage!=null){
+                    deletion.addView(text(current.deletionMessage,15,ink));
+                    if(current.deletionAction!=null)deletion.addView(button(recoveryLabel(current.deletionAction),()->recoverDeletion(current,current.deletionAction)));
+                }
                 if(current!=null && current.localPath==null && ("pending".equals(current.state)
                         || "downloading".equals(current.state) || "failed".equals(current.state))){
                     details.removeAllViews();
@@ -949,7 +979,7 @@ public class MainActivity extends Activity {
             @Override public void run(){
                 observer.onChanged(recording.id);
                 deliveryObserver.onChanged(recording.id);
-                detailHandler.postDelayed(this,1000);
+                if(dialog.isShowing())detailHandler.postDelayed(this,1000);
             }
         };
         dialog.setOnDismissListener(d->{
@@ -969,7 +999,7 @@ public class MainActivity extends Activity {
     // Poll transfer state as well as worker updates, but leave unchanged views intact.
     private String detailsState(String id){
         StringBuilder state=new StringBuilder();
-        try(var c=store.getReadableDatabase().rawQuery("SELECT r.state,r.local_path,r.error,p.stage,p.chunks,p.rerun_draft,p.error,p.progress,p.transcript,p.transcript_ends,p.summary,p.summary_profile,p.summary_error,p.summary_job,p.delivery_issue FROM recordings r LEFT JOIN processing p ON p.id=r.id WHERE r.id=?",new String[]{id})){
+        try(var c=store.getReadableDatabase().rawQuery("SELECT r.state,r.local_path,r.error,r.on_pocket,r.deletion_message,r.deletion_action,p.stage,p.chunks,p.rerun_draft,p.error,p.progress,p.transcript,p.transcript_ends,p.summary,p.summary_profile,p.summary_error,p.summary_job,p.delivery_issue FROM recordings r LEFT JOIN processing p ON p.id=r.id WHERE r.id=?",new String[]{id})){
             if(c.moveToFirst()) for(int i=0;i<c.getColumnCount();i++){
                 String value=c.getString(i);
                 state.append(value==null?-1:value.length()).append(':');

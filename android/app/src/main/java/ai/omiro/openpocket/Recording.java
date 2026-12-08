@@ -3,6 +3,7 @@ package ai.omiro.openpocket;
 final class Recording {
     final String id, device, folder, file, state, localPath, destinationId, error, createdIso, sha256;
     final long createdAt, durationSeconds, size, deliveredAt;
+    String deletionMessage,deletionAction;
     String location, category, title="";
     final boolean approved, attempted, onPocket;
     boolean pendingDownloadFrom(String address){

@@ -21,7 +21,7 @@ final class Store extends SQLiteOpenHelper {
     final CaptureLocation location;
     private final Context app;
     Store(Context context) { this(context,"openpocket.db"); }
-    Store(Context context,String name) { super(context,name,null,13); app=context.getApplicationContext(); location = new CaptureLocation(context); }
+    Store(Context context,String name) { super(context,name,null,14); app=context.getApplicationContext(); location = new CaptureLocation(context); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE destinations(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,remote_id TEXT NOT NULL)");
         db.execSQL("CREATE TABLE recordings(id TEXT PRIMARY KEY,device TEXT NOT NULL,folder TEXT NOT NULL,file TEXT NOT NULL,state TEXT NOT NULL,local_path TEXT,destination_id TEXT,error TEXT,created_at INTEGER NOT NULL,duration_seconds INTEGER NOT NULL,size INTEGER NOT NULL DEFAULT 0,delivered_at INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,created_iso TEXT NOT NULL,sha256 TEXT,approved INTEGER NOT NULL DEFAULT 1,attempted INTEGER NOT NULL DEFAULT 0,on_pocket INTEGER NOT NULL DEFAULT 1,receipt TEXT,location TEXT)");
@@ -36,8 +36,16 @@ final class Store extends SQLiteOpenHelper {
         addRecordingMetadata(db);
         addTranscriptOffsets(db);
         addDeliveryIssue(db);
+        addDeletionResult(db);
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); if(oldVersion<11)addRecordingMetadata(db); if(oldVersion<12)addTranscriptOffsets(db); if(oldVersion<13)addDeliveryIssue(db); }
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); if(oldVersion<11)addRecordingMetadata(db); if(oldVersion<12)addTranscriptOffsets(db); if(oldVersion<13)addDeliveryIssue(db); if(oldVersion<14)addDeletionResult(db); }
+    private static void addDeletionResult(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE recordings ADD COLUMN deletion_message TEXT");
+        db.execSQL("ALTER TABLE recordings ADD COLUMN deletion_action TEXT");
+    }
+    void deletionResult(String id,String message,String action){
+        getWritableDatabase().execSQL("UPDATE recordings SET deletion_message=?, deletion_action=? WHERE id=?",new Object[]{message,action,id});
+    }
     private static void addDeliveryIssue(SQLiteDatabase db){db.execSQL("ALTER TABLE processing ADD COLUMN delivery_issue TEXT");}
     private static void addTranscriptOffsets(SQLiteDatabase db){
         db.execSQL("ALTER TABLE processing ADD COLUMN transcript_ends TEXT");
@@ -279,7 +287,7 @@ final class Store extends SQLiteOpenHelper {
     private Recording from(Cursor c){Recording row = new Recording(str(c,"id"),str(c,"device"),str(c,"folder"),str(c,"file"),str(c,"state"),str(c,"local_path"),str(c,"destination_id"),str(c,"error"),num(c,"created_at"),num(c,"duration_seconds"),num(c,"size"),num(c,"confirmed_at"),str(c,"created_iso"),str(c,"sha256"),num(c,"approved")==1,num(c,"attempted")==1,num(c,"on_pocket")==1);row.location=str(c,"location");row.title=str(c,"title");
         String suggested=str(c,"generated_title");
         if(row.title.isBlank() && suggested!=null)row.title=suggested;
-        row.category=str(c,"category");
+        row.category=str(c,"category");row.deletionMessage=str(c,"deletion_message");row.deletionAction=str(c,"deletion_action");
         return row;}
     synchronized void state(String id,String state,String path,long size,String error) {
         ContentValues v=new ContentValues();v.put("state",state);v.put("updated_at",System.currentTimeMillis());v.put("error",error);

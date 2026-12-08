@@ -142,8 +142,8 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
                 Pair Open Pocket once to send transcripts to your personal Muse.
 
                 1. Open the Muse token portal, create a personal Gadget SDK token, and paste it below.
-                2. Tap Continue. To make Open Pocket discoverable, you can use Muse Pair on a nearby Bluetooth computer. Connect this phone by USB, allow USB debugging for that computer, then choose Connect phone in Muse Pair.
-                3. On any of your existing Muse-enabled devices that offers Add a device, open Muse → Settings → Devices. Approve the matching Open Pocket name.
+                2. Make Open Pocket discoverable. Tap Continue. If you use the Muse Pair helper, open it on a nearby Bluetooth computer, connect this phone by USB, allow USB debugging for that computer, and choose Connect phone.
+                3. Approve Open Pocket. On an existing Muse-enabled device, open Muse → Settings → Devices → Add a device. Select the matching Open Pocket name.
                 4. Return here. Open Pocket checks the connection and creates a side chat with instructions for handling your notes. You can unplug the phone and close the helper.
             """.trimIndent()
         }

@@ -168,11 +168,7 @@ final class PocketBleClient implements AutoCloseable {
                     throw new IllegalStateException("Pocket returned an incomplete directory list. Try syncing again.");
                 folders.add(folder);
             }
-            if(!line.startsWith("MCU&DIRS_SUM&"))return false;
-            String count=line.substring("MCU&DIRS_SUM&".length());
-            if(!count.matches("[0-9]{1,9}") || Integer.parseInt(count)!=folders.size())
-                throw new IllegalStateException("Pocket returned an incomplete directory list. Try syncing again.");
-            return true;
+            return Protocol.directoryListComplete(line,folders.size());
         },15000);
         ArrayList<PocketFile> files=new ArrayList<>();
         for(String folder:folders){
@@ -268,19 +264,18 @@ final class PocketBleClient implements AutoCloseable {
         controls.clear();
         command("APP&D&/SD:/RECORD/"+file.folder+"/"+file.name+".MP3");
         try{
-            String response=awaitReply(Protocol::deletionReply,10000);
-            if("MCU&D&ERR".equals(response))
-                throw new IllegalStateException("Pocket refused to delete this original. Check that the recording is still on Pocket and try again.");
+            awaitReply(Protocol::deletionReply,10000);
         }catch(IllegalStateException e){
             if(!"Recorder response timed out".equals(e.getMessage()))throw e;
             // The command may have succeeded even if its acknowledgment was lost.
         }
-        Protocol.FolderCheck check=new Protocol.FolderCheck(file.folder);
-        controls.clear();
-        command("APP&LIST&"+file.folder);
-        awaitReply(check::accept,20000);
-        if(check.contains(file.name))
-            throw new IllegalStateException("Pocket still lists this recording. The original has not been removed.");
+        verifyAbsent(file);
+    }
+    void verifyAbsent(PocketFile target) throws Exception {
+        for(PocketFile file:list()){
+            if(file.folder.equals(target.folder) && file.name.equals(target.name))
+                throw new IllegalStateException("Pocket still lists this recording. The original has not been removed.");
+        }
     }
     boolean isConnected() { return live; }
     @Override public void close() {

@@ -44,4 +44,10 @@ public class ProtocolTest {
     @Test public void buildsStableSafeRemoteName() {
         assertEquals("aabbccddeeff_20261006112010", Protocol.remoteStem("AA:BB:CC:DD:EE:FF", "20261006112010"));
     }
+    @Test public void directoryCompletionHandlesEmptyAndPopulatedInventories(){
+        assertTrue(Protocol.directoryListComplete("MCU&DIRS_SUM&000",0));
+        assertTrue(Protocol.directoryListComplete("MCU&DIRS_SUM&002",2));
+        assertFalse(Protocol.directoryListComplete("MCU&DIRS&2026-06",1));
+        assertThrows(IllegalStateException.class,()->Protocol.directoryListComplete("MCU&DIRS_SUM&002",1));
+    }
 }

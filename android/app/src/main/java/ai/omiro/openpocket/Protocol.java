@@ -33,6 +33,16 @@ final class Protocol {
         boolean contains(String name){return names.contains(name);}
     }
 
+    static boolean directoryListComplete(String message,int folderCount){
+        String prefix="MCU&DIRS_SUM&";
+        if(!message.startsWith(prefix))return false;
+        String payload=message.substring(prefix.length());
+        if(payload.isBlank())throw new IllegalStateException("Pocket returned an empty directory summary. Try syncing again.");
+        if(payload.matches("[0-9]+") && (!payload.matches("[0-9]{1,9}") || Integer.parseInt(payload)!=folderCount))
+            throw new IllegalStateException("Pocket returned an incomplete directory list. Try syncing again.");
+        return true;
+    }
+
     static boolean deletionReply(String response) {
         return "MCU&D".equals(response) || "MCU&D&ERR".equals(response);
     }

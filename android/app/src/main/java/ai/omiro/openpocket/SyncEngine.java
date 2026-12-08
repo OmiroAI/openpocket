@@ -158,22 +158,24 @@ final class SyncEngine {
             default -> safe(failure);
         };
     }
-    void deleteFromPocket(Recording r,Result result){
-        submitDeletion(()->{
+    void deleteFromPocket(Recording r,boolean checkOnly,Result result){
+        Runnable operation=()->{
             String error=null;
             try{
                 connectForDeletion(r);
-                pocket.delete(new PocketFile(r.folder,r.file,r.durationSeconds));
+                PocketFile file=new PocketFile(r.folder,r.file,r.durationSeconds);
+                if(checkOnly)pocket.verifyAbsent(file);else pocket.delete(file);
                 store.deletedFromPocket(r.id);
                 settings.invalidateStorage();
             }catch(Exception failure){
                 error=deletionIssue(failure);
             }
-            String message=error==null?"Deleted from Pocket":"Deletion unconfirmed: "+error;
+            String message=error==null?(checkOnly?"Confirmed absent from Pocket":"Deleted from Pocket"):"Deletion unconfirmed: "+error;
             store.event("recorder",message);
             changed(message);
             result.done(error);
-        });
+        };
+        if(checkOnly)worker.execute(operation);else submitDeletion(operation);
     }
     void deleteLibrary(Recording r,boolean audioOnly,java.util.function.Consumer<Boolean> result){
         submitDeletion(()->{
