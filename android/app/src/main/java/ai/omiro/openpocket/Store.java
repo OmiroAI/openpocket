@@ -151,6 +151,11 @@ final class Store extends SQLiteOpenHelper {
             while(c.moveToNext()) ProcessingWorker.schedule(app,c.getString(0));
         }
     }
+    void resumeTranscriptionQueue(){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT p.id FROM processing p JOIN recordings r ON r.id=p.id WHERE p.stage='transcribe' AND p.error IS NULL AND r.local_path IS NOT NULL",null)){
+            while(c.moveToNext())ProcessingWorker.queueReviewed(app,c.getString(0));
+        }
+    }
     String processingProfile(){
         try(Cursor c=getReadableDatabase().rawQuery("SELECT profile FROM processing_config",null)){
             return c.moveToFirst()?c.getString(0):null;
@@ -182,6 +187,7 @@ final class Store extends SQLiteOpenHelper {
             case "route":return "Waiting to retry agent delivery".equals(c.getString(3))?c.getString(3):"Transcript saved · sending to agent";
             default:
                 String progress=c.getString(3);
+                if(!ProcessingWorker.isTranscribing(id) && new AppSettings(app).transcriptionPaused())return "Transcription paused";
                 if(!ProcessingWorker.isTranscribing(id))
                     return "Waiting to retry transcription".equals(progress)?progress:"Queued for transcription";
                 if(progress!=null && (progress.startsWith("Downloading model") || progress.startsWith("Transcribing")))return progress;
@@ -195,7 +201,8 @@ final class Store extends SQLiteOpenHelper {
             if(c.getInt(2)!=0)return "Summary ready";
             if(c.getInt(1)==0)return excerpts?"On-device excerpts available":null;
             if(c.getInt(3)!=0)return "Summary needs attention";
-            return SummaryWorker.isRunning(c.getString(0))?"Summarizing":"Summary queued";
+            if(SummaryWorker.isRunning(c.getString(0)))return "Summarizing";
+            return new AppSettings(app).summaryPaused()?"Summary paused":"Summary queued";
         }
     }
     boolean processingNeedsAudio(String id){

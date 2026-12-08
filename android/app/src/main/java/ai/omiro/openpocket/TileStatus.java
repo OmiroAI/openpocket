@@ -43,7 +43,7 @@ record TileStatus(int icon, Phase phase, String label) {
         if(summary!=null){
             Phase phase=switch(summary){
                 case "Summarizing" -> Phase.ACTIVE;
-                case "Summary queued" -> Phase.QUEUED;
+                case "Summary queued", "Summary paused" -> Phase.QUEUED;
                 case "Summary needs attention" -> Phase.FAILED;
                 default -> Phase.DONE;
             };

@@ -418,7 +418,7 @@ public class MainActivity extends Activity {
         dialog.show();
     }
     private void confirmDeleteScope(Recording r,boolean audioOnly){
-        String impact=audioOnly?"Removes playback audio and stops unfinished transcription. Keeps the title, notes and any transcript already saved.":"Removes the library entry, audio, notes and transcript from this phone.";
+        String impact=audioOnly?"Removes playback audio and stops unfinished transcription. Keeps the title, notes and any transcript already saved.":"Removes the library entry, audio, notes and transcript from this phone and cancels its transcription and summary.";
         confirmRemoval(audioOnly?"Delete audio only?":"Delete entire recording?",
             impact+(r.onPocket?" The original stays on Pocket.":""),"Cancel","Delete",()->{
                 stopPlayback();engine.deleteLibrary(r,audioOnly,ok->runOnUiThread(()->{
@@ -598,6 +598,8 @@ public class MainActivity extends Activity {
             if(!settings.downloadsPaused())menu.getMenu().add(0,11,2,engine.transferring()?"Pause after this recording":"Pause downloads");
             if(engine.transferring())menu.getMenu().add(0,12,2,"Stop downloads now");
             menu.getMenu().add(0,2,3,"Retry failed transfers");
+            menu.getMenu().add(0,13,3,settings.transcriptionPaused()?"Resume transcription queue":"Pause transcription queue");
+            menu.getMenu().add(0,14,3,settings.summaryPaused()?"Resume summary queue":"Pause summary queue");
             SubMenu manage=menu.getMenu().addSubMenu(0,20,4,"Manage recordings");
             manage.add(0,3,0,"Delete delivered from Pocket");
             manage.add(0,4,1,"Delete all listed from Pocket");
@@ -606,6 +608,18 @@ public class MainActivity extends Activity {
         menu.setOnMenuItemClickListener(item->{if(item.hasSubMenu())return false;if(item.getItemId()==10){history();return true;}runBulk(item.getItemId());return true;});menu.show();
     }
     private void runBulk(int which){
+            if(which==13){
+                settings.transcriptionPaused(!settings.transcriptionPaused());
+                if(!settings.transcriptionPaused())store.resumeTranscriptionQueue();
+                toast(settings.transcriptionPaused()?"Transcription pauses after the current audio chunk":"Transcription queue resumed");
+                refreshScreen();return;
+            }
+            if(which==14){
+                settings.summaryPaused(!settings.summaryPaused());
+                if(!settings.summaryPaused())SummaryWorker.schedule(this,store,androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE);
+                toast(settings.summaryPaused()?"Summary queue paused. Active summaries can finish.":"Summary queue resumed");
+                refreshScreen();return;
+            }
             if(which==11 || which==12){engine.pauseDownloads(which==12);return;}
             if(which==0){withPermission(engine::resumeDownloads);toast("New recordings will download automatically");return;}
             List<String> ids=new ArrayList<>();int undelivered=0;
@@ -617,7 +631,7 @@ public class MainActivity extends Activity {
             String action=which==2?"retry":which==5?"clean":"delete";
             String message=which==2?"Retry "+ids.size()+" failed transfers. Existing destinations are kept.":which==5?"Remove "+ids.size()+" delivered playback copies from this phone. Pocket originals and delivery history are kept.":"Permanently delete "+ids.size()+" listed originals from the selected Pocket. This cannot be undone. Newly discovered recordings are not included.\n\n"+undelivered+" have no confirmed delivery."+(undelivered>0?" You may lose recordings that have no other copy.":"");
             if(which<3){engine.bulk(action,ids);toast(ids.size()+" downloads queued");return;}
-            new AlertDialog.Builder(this).setTitle(which>=3&&which<=4?"Delete Pocket originals?":"Confirm bulk action").setMessage(message+"\n\nThe current transfer finishes first. Keep the app open.").setNegativeButton("Cancel",null).setPositiveButton(action.equals("delete")?"Delete "+ids.size()+" originals":"Continue",(d,w)->{engine.bulk(action,ids);toast("Action queued after the current transfer");}).show();
+            new AlertDialog.Builder(this).setTitle(which>=3&&which<=4?"Delete Pocket originals?":"Confirm bulk action").setMessage(message+"\n\nDeletion takes priority over downloads. Keep the app open.").setNegativeButton("Cancel",null).setPositiveButton(action.equals("delete")?"Delete "+ids.size()+" originals":"Continue",(d,w)->{engine.bulk(action,ids);toast("Clearing selected recordings");}).show();
     }
     private void showPocketStorage(LinearLayout parent){
         if(settings.device().isBlank())return;

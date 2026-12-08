@@ -47,6 +47,11 @@ public final class SummaryWorker extends Worker {
     static final String AFTER_DELIVERY="(stage='done' OR (stage='route' AND error IS NOT NULL))";
 
     static void schedule(Context app,Store store){
+        schedule(app,store,ExistingWorkPolicy.KEEP);
+    }
+
+    static void schedule(Context app,Store store,ExistingWorkPolicy policy){
+        if(new AppSettings(app).summaryPaused())return;
         try(Cursor c=store.getReadableDatabase().rawQuery("SELECT id,summary_job,summary_profile FROM processing WHERE summary_job IS NOT NULL AND summary_profile IS NOT NULL AND summary IS NULL AND summary_error IS NULL AND trim(transcript)!='' AND "+AFTER_DELIVERY,null)){
             while(c.moveToNext()){
                 String job=c.getString(1);
@@ -54,13 +59,14 @@ public final class SummaryWorker extends Worker {
                 var work=new OneTimeWorkRequest.Builder(SummaryWorker.class)
                     .setConstraints(new Constraints.Builder().setRequiredNetworkType(offline?NetworkType.NOT_REQUIRED:NetworkType.CONNECTED).build())
                     .setInputData(new Data.Builder().putString("id",c.getString(0)).putString("job",job).build()).build();
-                WorkManager.getInstance(app).enqueueUniqueWork("summary:"+job,ExistingWorkPolicy.KEEP,work);
+                WorkManager.getInstance(app).enqueueUniqueWork("summary:"+job,policy,work);
             }
         }
     }
 
     @Override public Result doWork(){
         String id=getInputData().getString("id"),job=getInputData().getString("job");
+        if(new AppSettings(getApplicationContext()).summaryPaused())return Result.success();
         if(!ProcessingWorker.claimPostProcessing(id))return Result.retry();
         try{
             return summarizeRecording(id,job);
@@ -71,7 +77,7 @@ public final class SummaryWorker extends Worker {
         try(Store store=new Store(getApplicationContext())){
             SQLiteDatabase db=store.getWritableDatabase();
             String transcript,revision;
-            try(Cursor c=db.rawQuery("SELECT transcript,summary_profile FROM processing WHERE id=? AND summary_job=? AND summary IS NULL AND "+AFTER_DELIVERY,new String[]{id,job})){
+            try(Cursor c=db.rawQuery("SELECT transcript,summary_profile FROM processing WHERE id=? AND summary_job=? AND summary IS NULL AND summary_error IS NULL AND "+AFTER_DELIVERY,new String[]{id,job})){
                 if(!c.moveToFirst())return Result.success();
                 transcript=c.getString(0); revision=c.getString(1);
             }
@@ -123,6 +129,7 @@ public final class SummaryWorker extends Worker {
             if(condensed.length()>=text.length())throw new IllegalArgumentException("Summary too long");
             text=condensed;
         }
+        if(isStopped())throw new IOException("Stopped");
         return request(config,text,true,gemma);
     }
 

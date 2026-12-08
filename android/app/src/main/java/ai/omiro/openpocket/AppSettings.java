@@ -12,6 +12,10 @@ final class AppSettings {
     void destinationId(String value) { prefs.edit().putString("destination",value).apply(); }
     boolean summaries(){return prefs.getBoolean("summaries",true);}
     void summaries(boolean enabled){prefs.edit().putBoolean("summaries",enabled).apply();}
+    boolean transcriptionPaused(){return prefs.getBoolean("transcription_queue_paused",false);}
+    void transcriptionPaused(boolean value){prefs.edit().putBoolean("transcription_queue_paused",value).apply();}
+    boolean summaryPaused(){return prefs.getBoolean("summary_queue_paused",false);}
+    void summaryPaused(boolean value){prefs.edit().putBoolean("summary_queue_paused",value).apply();}
     boolean downloadsPaused(){return prefs.getBoolean("downloads_paused",false);}
     void downloadsPaused(boolean paused){prefs.edit().putBoolean("downloads_paused",paused).apply();}
     boolean preferWifi(){return prefs.getBoolean("prefer_wifi",true);}

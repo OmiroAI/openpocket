@@ -26,9 +26,9 @@ final class SyncEngine {
     private volatile boolean transferring;
     private volatile boolean screenVisible;
     boolean transferring(){return transferring;}
-    synchronized void pauseDownloads(boolean stopCurrent){
-        settings.downloadsPaused(true);
-        if(stopCurrent && transferring){
+    private volatile int pendingDeletions;
+    private synchronized void interruptDownload(){
+        if(transferring){
             transferring=false;
             PocketWifiClient w=wifi;
             if(w!=null)w.close();
@@ -36,6 +36,10 @@ final class SyncEngine {
             if(p!=null)p.close();
             transferStatus.postValue("");
         }
+    }
+    synchronized void pauseDownloads(boolean stopCurrent){
+        settings.downloadsPaused(true);
+        if(stopCurrent)interruptDownload();
         changed("Pocket downloads paused");
     }
     void resumeDownloads(){
@@ -44,7 +48,7 @@ final class SyncEngine {
         syncNow();
     }
     private synchronized boolean beginTransfer(){
-        if(!screenVisible || settings.downloadsPaused())return false;
+        if(!screenVisible || pendingDeletions>0 || settings.downloadsPaused())return false;
         try{context.startForegroundService(new android.content.Intent(context,PocketTransferService.class));}
         catch(IllegalStateException | SecurityException unavailable){return false;}
         transferring=true;
@@ -125,26 +129,48 @@ final class SyncEngine {
             result.done(null);cycle();
         }catch(Exception e){if(pocket!=null)pocket.close();pocket=null;result.done(safe(e));}});
     }
+    private synchronized void submitDeletion(Runnable action){
+        pendingDeletions++;
+        interruptDownload();
+        worker.execute(()->{
+            try{action.run();}
+            finally{
+                synchronized(this){
+                    pendingDeletions--;
+                    if(pendingDeletions==0 && !settings.downloadsPaused())syncNow();
+                }
+            }
+        });
+    }
     private void connectForDeletion(Recording r) throws Exception {
         String address=settings.device();
         if(!screenVisible || address.isBlank() || !address.equalsIgnoreCase(r.device))
             throw new AgentApi.Failure("Connect to this recorder first");
         connectPocket(address);
     }
-    void deleteFromPocket(Recording r){worker.execute(()->{try{connectForDeletion(r);pocket.delete(new PocketFile(r.folder,r.file,r.durationSeconds));store.deletedFromPocket(r.id);settings.invalidateStorage();store.event("recorder","Confirmed deletion completed");changed("Deleted from Pocket");}catch(Exception e){changed("Deletion failed: "+safe(e));}});}
+    void deleteFromPocket(Recording r){submitDeletion(()->{try{connectForDeletion(r);pocket.delete(new PocketFile(r.folder,r.file,r.durationSeconds));store.deletedFromPocket(r.id);settings.invalidateStorage();store.event("recorder","Confirmed deletion completed");changed("Deleted from Pocket");}catch(Exception e){changed("Deletion failed: "+safe(e));}});}
     void deleteLibrary(Recording r,boolean audioOnly,java.util.function.Consumer<Boolean> result){
-        worker.execute(()->{
+        submitDeletion(()->{
             if(store.processingNeedsAudio(r.id)){
                 try{androidx.work.WorkManager.getInstance(context).cancelUniqueWork("process:"+r.id).getResult().get();}
                 catch(Exception e){result.accept(false);return;}
             }
-            result.accept(store.deleteFromLibrary(r,new File(context.getFilesDir(),"recordings"),audioOnly));
+            String summaryJob=null;
+            if(!audioOnly){
+                try(android.database.Cursor row=store.getReadableDatabase().rawQuery("SELECT summary_job FROM processing WHERE id=?",new String[]{r.id})){
+                    if(row.moveToFirst())summaryJob=row.getString(0);
+                }
+            }
+            boolean deleted=store.deleteFromLibrary(r,new File(context.getFilesDir(),"recordings"),audioOnly);
+            if(deleted && summaryJob!=null)
+                androidx.work.WorkManager.getInstance(context).cancelUniqueWork("summary:"+summaryJob);
+            result.accept(deleted);
         });
     }
-    void cleanOne(Recording r){worker.execute(()->{if(removeLocal(r,Long.MAX_VALUE))changed("Delivered local copy removed");});}
+    void cleanOne(Recording r){submitDeletion(()->{if(removeLocal(r,Long.MAX_VALUE))changed("Delivered local copy removed");});}
     void bulk(String action,List<String> ids){
         long requestedVersion=foregroundVersion;yieldDownloads=true;
-        worker.execute(()->{int completed=0;String error=null;
+        Runnable operation=()->{int completed=0;String error=null;
             try{
                 if(!screenVisible||foregroundVersion!=requestedVersion)throw new AgentApi.Failure("Action cancelled after leaving the app");
                 for(String id:ids){
@@ -164,9 +190,11 @@ final class SyncEngine {
                 String summary=(action+": "+completed+" completed")+(error==null?"":" · stopped: "+error);
                 store.event("bulk",summary);changed(summary);
             }
-        });
+        };
+        if(action.equals("retry"))worker.execute(operation);
+        else submitDeletion(operation);
     }
-    private void cycle(){if(!screenVisible||!visible||worker.isShutdown())return;store.retryDue();cleanup();
+    private void cycle(){if(pendingDeletions>0||!screenVisible||!visible||worker.isShutdown())return;store.retryDue();cleanup();
         try{String address=settings.device();if(!address.isBlank())syncPocket(address);}catch(Exception e){PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;if(visible){store.event("recorder",safe(e));changed(safe(e));}}
         if(visible){long downloads=store.recordings().stream().filter(r->"failed".equals(r.state)&&r.localPath==null).count();changed(downloads>0?downloads+" downloads need attention":pocket!=null&&pocket.isConnected()?"Pocket connected · queue checked":"Pocket disconnected · local queue checked");}
     }

@@ -31,6 +31,7 @@ public final class ProcessingWorker extends Worker {
             .setInputData(new Data.Builder().putString("id",id).build()).build();
         WorkManager.getInstance(app).enqueueUniqueWork("process:"+id,policy,work);
     }
+    private static final class QueuePaused extends Exception {}
     @Override public Result doWork(){
         String id=getInputData().getString("id");
         try(Store store=new Store(getApplicationContext())){
@@ -45,7 +46,10 @@ public final class ProcessingWorker extends Worker {
                 Recording r=store.recording(id);
                 if(stage.equals("transcribe")){
                     if(r==null || r.localPath==null)return Result.success();
+                    AppSettings settings=new AppSettings(getApplicationContext());
+                    if(settings.transcriptionPaused())return Result.success();
                     synchronized(MODEL_SLOT){
+                        if(settings.transcriptionPaused())return Result.success();
                         if(isStopped())return Result.retry();
                         activeRecording=id;
                         updates.postValue(id);
@@ -63,6 +67,7 @@ public final class ProcessingWorker extends Worker {
                             var pipeline=new ai.omiro.openpocket.core.TranscriptPipeline(provider,completed,
                                 (index,text)->db.execSQL(checkpoint,new Object[]{text,id,index}),this::isStopped);
                             AudioChunks.read(r.localPath,(index,samples,count)->{
+                                if(settings.transcriptionPaused())throw new QueuePaused();
                                 if(index>=completed)progress(db,id,"Transcribing · "+Math.min(r.durationSeconds,index*(long)AudioChunks.CHUNK_SECONDS)+" of "+r.durationSeconds+" sec");
                                 pipeline.accept(index,samples,count);
                             });
@@ -125,6 +130,8 @@ public final class ProcessingWorker extends Worker {
                     }
                 }
                 updates.postValue(id);
+                return Result.success();
+            } catch(QueuePaused paused){
                 return Result.success();
             } catch(Exception failure){
                 if(isStopped())return Result.retry();
