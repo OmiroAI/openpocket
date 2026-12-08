@@ -146,7 +146,7 @@ final class PocketBleClient implements AutoCloseable {
         String reply = "MCU&" + action.command;
         controls.clear();
         command("APP&" + action.command);
-        if (!reply.equals(awaitStage(reply, 8000, "recording control")))
+        if (!Protocol.recordingReply(reply,awaitStage(reply, 8000, "recording control")))
             throw new IllegalStateException("Pocket did not confirm the recording command");
     }
     boolean idle() throws Exception {
@@ -159,19 +159,22 @@ final class PocketBleClient implements AutoCloseable {
         return listIdleRecorder();
     }
     List<PocketFile> listIdleRecorder() throws Exception {
+        return listIdleRecorder(null);
+    }
+    private List<PocketFile> listIdleRecorder(PocketFile target) throws Exception {
         ArrayList<String> folders=new ArrayList<>();
         controls.clear(); command("APP&LIST_DIRS");
         awaitReply(line -> {
             if(line.startsWith("MCU&DIRS&")){
                 String folder=line.substring("MCU&DIRS&".length()).trim();
-                if(!Protocol.folder(folder) || folders.contains(folder))
-                    throw new IllegalStateException("Pocket returned an incomplete directory list. Try syncing again.");
-                folders.add(folder);
+                if(!Protocol.folder(folder))throw new Protocol.IncompleteInventory();
+                if(!folders.contains(folder))folders.add(folder);
             }
             return Protocol.directoryListComplete(line,folders.size());
         },15000);
         ArrayList<PocketFile> files=new ArrayList<>();
         for(String folder:folders){
+            if(target!=null && !Protocol.coversFolder(folder,target.folder) && !Protocol.coversFolder(target.folder,folder))continue;
             Protocol.FolderCheck check=new Protocol.FolderCheck(folder);
             controls.clear();
             command("APP&LIST&"+folder);
@@ -262,7 +265,7 @@ final class PocketBleClient implements AutoCloseable {
         if (!Protocol.folder(file.folder) || !Protocol.file(file.name)) throw new IllegalArgumentException("Invalid recorder file");
         if(!idle())throw new IllegalStateException("Pocket is busy. Finish or stop recording on Pocket, then try again.");
         controls.clear();
-        command("APP&D&/SD:/RECORD/"+file.folder+"/"+file.name+".MP3");
+        command("APP&D&"+file.folder+"&"+file.name);
         try{
             awaitReply(Protocol::deletionReply,10000);
         }catch(IllegalStateException e){
@@ -272,8 +275,9 @@ final class PocketBleClient implements AutoCloseable {
         verifyAbsent(file);
     }
     void verifyAbsent(PocketFile target) throws Exception {
-        for(PocketFile file:list()){
-            if(file.folder.equals(target.folder) && file.name.equals(target.name))
+        if(!idle())throw new IllegalStateException("Pocket is recording. Finish recording and check again.");
+        for(PocketFile file:listIdleRecorder(target)){
+            if(file.name.equals(target.name) && (Protocol.coversFolder(file.folder,target.folder) || Protocol.coversFolder(target.folder,file.folder)))
                 throw new IllegalStateException("Pocket still lists this recording. The original has not been removed.");
         }
     }
