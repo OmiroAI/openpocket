@@ -347,11 +347,11 @@ public class MainActivity extends Activity {
         PopupMenu menu=new PopupMenu(this,anchor);
         new ProcessingSettings(this,store).addRecordingActions(menu,r);
         if(r.onPocket)menu.getMenu().add("Delete original from Pocket…").setOnMenuItemClickListener(m->{
-            new AlertDialog.Builder(this).setTitle("Delete Pocket original?").setMessage("Permanently deletes the audio from the recorder.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(dialog,index)->engine.deleteFromPocket(r,error->runOnUiThread(()->{
-                if(isFinishing() || isDestroyed())return;
-                if(error==null)toast("Deleted from Pocket");
-                else new AlertDialog.Builder(this).setTitle("Deletion unconfirmed").setMessage(error).setPositiveButton("Close",null).show();
-            }))).show();return true;
+            new AlertDialog.Builder(this).setTitle("Delete Pocket original?")
+                .setMessage("Permanently deletes the audio from the recorder.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Delete",(dialog,index)->deletePocketOriginal(r)).show();
+            return true;
         });
         if("downloading".equals(r.state) || "pending".equals(r.state)){
             menu.getMenu().add("Download connection settings").setOnMenuItemClickListener(m->{
@@ -382,6 +382,26 @@ public class MainActivity extends Activity {
         });
         menu.show();
     }
+    private void deletePocketOriginal(Recording recording){
+        String name=recording.title==null || recording.title.isBlank()?recording.file:recording.title;
+        AlertDialog result=new AlertDialog.Builder(this).setTitle("Deleting from Pocket…")
+            .setMessage(name+"\n\nWaiting for the recorder to confirm deletion.")
+            .setPositiveButton("Close",null).show();
+        engine.deleteFromPocket(recording,error->runOnUiThread(()->{
+            if(isFinishing() || isDestroyed())return;
+            String message=error;
+            if(error==null){
+                Recording current=store.recording(recording.id);
+                message=current!=null && current.localPath!=null
+                    ?"Pocket confirmed deletion. The downloaded copy is still on this phone."
+                    :"Pocket confirmed deletion of the original recording.";
+            }
+            result.setTitle(error==null?"Deleted from Pocket":"Deletion unconfirmed");
+            result.setMessage(name+"\n\n"+message);
+            if(!result.isShowing())result.show();
+        }));
+    }
+
     private void confirmLibraryDelete(Recording r){
         if(r.localPath==null){confirmDeleteScope(r,false);return;}
         LinearLayout choices=dialogActions();
