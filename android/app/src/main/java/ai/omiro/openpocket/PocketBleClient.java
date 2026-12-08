@@ -104,11 +104,14 @@ final class PocketBleClient implements AutoCloseable {
         Thread.sleep(120);
     }
     private String awaitPrefix(String prefix,long timeoutMillis) throws Exception {
+        return awaitReply(message -> message.startsWith(prefix), timeoutMillis);
+    }
+    private String awaitReply(java.util.function.Predicate<String> matches,long timeoutMillis) throws Exception {
         long end=System.currentTimeMillis()+timeoutMillis;
         while (System.currentTimeMillis()<end) {
             if (!live) throw new IllegalStateException("Recorder disconnected");
             String message=controls.poll(Math.min(500,Math.max(1,end-System.currentTimeMillis())),TimeUnit.MILLISECONDS);
-            if (message!=null && message.startsWith(prefix)) return message;
+            if (message!=null && matches.test(message)) return message;
             if (message!=null && (message.startsWith("MCU&DISK&ERR") || message.startsWith("MCU&TIMEOUT"))) throw new IllegalStateException("Recorder reported an error");
         }
         throw new IllegalStateException("Recorder response timed out");
@@ -158,25 +161,25 @@ final class PocketBleClient implements AutoCloseable {
     List<PocketFile> listIdleRecorder() throws Exception {
         ArrayList<String> folders=new ArrayList<>();
         controls.clear(); command("APP&LIST_DIRS");
-        long end=System.currentTimeMillis()+15000, last=System.currentTimeMillis();
-        while (System.currentTimeMillis()<end && System.currentTimeMillis()-last<3000) {
-            String line=controls.poll(500,TimeUnit.MILLISECONDS); if (line==null) continue;
-            if (line.startsWith("MCU&DIRS&")) {
+        awaitReply(line -> {
+            if(line.startsWith("MCU&DIRS&")){
                 String folder=line.substring("MCU&DIRS&".length()).trim();
-                if (Protocol.folder(folder) && !folders.contains(folder)) folders.add(folder);
-                last=System.currentTimeMillis();
-            } else if (line.startsWith("MCU&DIRS_SUM")) break;
-        }
-        ArrayList<PocketFile> files=new ArrayList<>();
-        for (String folder:folders) {
-            controls.clear(); command("APP&LIST&"+folder);
-            long deadline=System.currentTimeMillis()+20000, lastLine=System.currentTimeMillis();
-            while (System.currentTimeMillis()<deadline && System.currentTimeMillis()-lastLine<4000) {
-                String line=controls.poll(500,TimeUnit.MILLISECONDS); if (line==null) continue;
-                PocketFile file=Protocol.listed(line,folder);
-                if (file!=null) { files.add(file); lastLine=System.currentTimeMillis(); }
-                if (line.startsWith("MCU&LIST&")) break;
+                if(!Protocol.folder(folder) || folders.contains(folder))
+                    throw new IllegalStateException("Pocket returned an incomplete directory list. Try syncing again.");
+                folders.add(folder);
             }
+            return Protocol.directoryListComplete(line,folders.size());
+        },15000);
+        ArrayList<PocketFile> files=new ArrayList<>();
+        for(String folder:folders){
+            Protocol.FolderCheck check=new Protocol.FolderCheck(folder);
+            controls.clear();
+            command("APP&LIST&"+folder);
+            awaitReply(line -> {
+                PocketFile file=Protocol.listed(line,folder);
+                if(file!=null)files.add(file);
+                return check.accept(line);
+            },20000);
         }
         return files;
     }
@@ -257,10 +260,22 @@ final class PocketBleClient implements AutoCloseable {
     void stopWifi(){if(wifiPowered){try{command("APP&WIFIC");}catch(Exception ignored){}wifiPowered=false;}}
     void delete(PocketFile file) throws Exception {
         if (!Protocol.folder(file.folder) || !Protocol.file(file.name)) throw new IllegalArgumentException("Invalid recorder file");
+        if(!idle())throw new IllegalStateException("Pocket is busy. Finish or stop recording on Pocket, then try again.");
         controls.clear();
         command("APP&D&/SD:/RECORD/"+file.folder+"/"+file.name+".MP3");
-        String response=awaitPrefix("MCU&D",10000);
-        if (!"MCU&D".equals(response)) throw new IllegalStateException("Recorder deletion was rejected");
+        try{
+            awaitReply(Protocol::deletionReply,10000);
+        }catch(IllegalStateException e){
+            if(!"Recorder response timed out".equals(e.getMessage()))throw e;
+            // The command may have succeeded even if its acknowledgment was lost.
+        }
+        verifyAbsent(file);
+    }
+    void verifyAbsent(PocketFile target) throws Exception {
+        for(PocketFile file:list()){
+            if(file.folder.equals(target.folder) && file.name.equals(target.name))
+                throw new IllegalStateException("Pocket still lists this recording. The original has not been removed.");
+        }
     }
     boolean isConnected() { return live; }
     @Override public void close() {

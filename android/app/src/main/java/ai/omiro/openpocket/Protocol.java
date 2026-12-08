@@ -13,6 +13,39 @@ final class Protocol {
     private static final Pattern FILE = Pattern.compile("[0-9]{14}");
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
+    /** A silent or partial folder listing cannot establish that a file disappeared. */
+    static final class FolderCheck {
+        private final String folder;
+        private final java.util.Set<String> names=new java.util.HashSet<>();
+        private boolean invalid;
+        FolderCheck(String folder){this.folder=folder;}
+        boolean accept(String message){
+            if(message.startsWith("MCU&F&")){
+                PocketFile entry=listed(message,folder);
+                if(entry==null || !folder.equals(entry.folder) || !names.add(entry.name))invalid=true;
+            }
+            if(!message.startsWith("MCU&LIST&"))return false;
+            String count=message.substring("MCU&LIST&".length());
+            if(invalid || !count.matches("[0-9]{1,9}") || Integer.parseInt(count)!=names.size())
+                throw new IllegalStateException("Pocket returned an incomplete recording list. Reconnect and check the original.");
+            return true;
+        }
+        boolean contains(String name){return names.contains(name);}
+    }
+
+    static boolean directoryListComplete(String message,int folderCount){
+        String prefix="MCU&DIRS_SUM&";
+        if(!message.startsWith(prefix))return false;
+        String payload=message.substring(prefix.length());
+        if(payload.isBlank())throw new IllegalStateException("Pocket returned an empty directory summary. Try syncing again.");
+        if(payload.matches("[0-9]+") && (!payload.matches("[0-9]{1,9}") || Integer.parseInt(payload)!=folderCount))
+            throw new IllegalStateException("Pocket returned an incomplete directory list. Try syncing again.");
+        return true;
+    }
+
+    static boolean deletionReply(String response) {
+        return "MCU&D".equals(response) || "MCU&D&ERR".equals(response);
+    }
     static boolean folder(String value) { return value != null && FOLDER.matcher(value).matches(); }
     static boolean file(String value) { return value != null && FILE.matcher(value).matches(); }
     static PocketFile listed(String response, String requestedFolder) {

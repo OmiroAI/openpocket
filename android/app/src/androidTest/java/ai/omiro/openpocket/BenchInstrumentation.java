@@ -21,6 +21,7 @@ public class BenchInstrumentation extends Instrumentation {
         else if("models".equals(args.getString("mode"))){modelConcurrency(context);result.putString("stream","PASS: independent model verification during a blocked download");}
         else if("share".equals(args.getString("mode"))){share(context);result.putString("stream","PASS: audio-only restart, read-only audio URI, short and long transcript sharing");}
         else if("library-delete".equals(args.getString("mode"))){libraryDelete(context);result.putString("stream","PASS: both deletion scopes");}
+        else if("paused-delete".equals(args.getString("mode"))){pausedDelete(context);result.putString("stream","PASS: deleting a paused recording clears its pending processing before resume");}
         else if("standalone".equals(args.getString("mode"))){standalone(context);result.putString("stream","PASS: local transcript committed by background worker");}
         else if("providers".equals(args.getString("mode"))){providers(context);result.putString("stream","PASS: upgrade, provider defaults, spelling hints and queued job isolation");}
         else if("wifi".equals(args.getString("mode"))){wifi(context,result);}
@@ -153,6 +154,37 @@ public class BenchInstrumentation extends Instrumentation {
                 }
             }
         } finally {audio.delete();context.deleteDatabase(db);}
+    }
+
+    private void pausedDelete(Context context) throws Exception {
+        check(context.getPackageName().endsWith(".standalonebench"),"Use an isolated benchmark installation");
+        AppSettings settings = new AppSettings(context);
+        boolean transcription = settings.transcriptionPaused(), summary = settings.summaryPaused();
+        SyncEngine engine = SyncEngine.shared(context);
+        Store store = engine.store;
+        File root = new File(context.getFilesDir(),"recordings");
+        root.mkdirs();
+        File audio = File.createTempFile("synthetic-", ".m4a", root);
+        try {
+            settings.transcriptionPaused(true);
+            settings.summaryPaused(true);
+            store.savePhone(audio,System.currentTimeMillis(),15*60*60,null,false);
+            Recording recording = store.recordings().stream().filter(r -> audio.getPath().equals(r.localPath)).findFirst().orElseThrow();
+            store.getWritableDatabase().execSQL("INSERT OR REPLACE INTO processing(id,profile,transcript,chunks) VALUES(?,'fixture','saved checkpoint',1)", new Object[]{recording.id});
+            check("Transcription paused".equals(store.processingStatus(recording.id)), "Missing paused state");
+            var deleted = new java.util.concurrent.CompletableFuture<Boolean>();
+            engine.deleteLibrary(recording,false,deleted::complete);
+            check(deleted.get(15,java.util.concurrent.TimeUnit.SECONDS),"Could not delete paused recording");
+            settings.transcriptionPaused(false);
+            store.resumeTranscriptionQueue();
+            check(new AppSettings(context).summaryPaused(), "Resuming transcription resumed summaries");
+            check(!audio.exists() && store.recording(recording.id)==null && store.processingStatus(recording.id)==null,
+                "Deleted recording survived queue resume");
+        } finally {
+            settings.transcriptionPaused(transcription);
+            settings.summaryPaused(summary);
+            audio.delete();
+        }
     }
 
     private void libraryDelete(Context context) throws Exception {

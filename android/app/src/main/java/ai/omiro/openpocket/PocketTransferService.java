@@ -9,7 +9,7 @@ public final class PocketTransferService extends Service {
     private SyncEngine engine;
     private Notification notification(String progress){
         return SessionNotification.create(this,"pocket-transfers","Downloading from Pocket")
-            .setContentText(progress).addAction(SessionNotification.action(this,"cancel","Cancel")).build();
+            .setContentText(progress).addAction(SessionNotification.action(this,"cancel","Stop downloads")).build();
     }
     private final androidx.lifecycle.Observer<String> observer=progress->{
         if(!engine.transferring())stopSelf();
@@ -18,7 +18,7 @@ public final class PocketTransferService extends Service {
     @Override public void onCreate(){super.onCreate();engine=SyncEngine.shared(this);}
     @Override public int onStartCommand(Intent intent,int flags,int id){
         startForeground(NOTIFICATION,notification("Transfer in progress"));
-        if(intent!=null && "cancel".equals(intent.getAction()))engine.cancelTransfer();
+        if(intent!=null && "cancel".equals(intent.getAction()))engine.pauseDownloads(true);
         if(engine.transferring())engine.transferStatus.observeForever(observer);
         else stopSelf(id);
         return START_NOT_STICKY;

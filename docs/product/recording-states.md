@@ -168,6 +168,8 @@ The metadata line ends with the download glyph, loader, percentage and Bluetooth
 
 ## Where the audio remains
 
+This table describes 0.5. For the current deletion choices, verified recorder inventory and recovery actions, see the [setup guide](../setup.md).
+
 | Action | Pocket original | Phone audio and Library |
 | --- | --- | --- |
 | Download completes | Remains on Pocket | Play becomes available. |

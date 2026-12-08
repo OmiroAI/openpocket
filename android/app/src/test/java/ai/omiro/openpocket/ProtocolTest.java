@@ -11,6 +11,24 @@ public class ProtocolTest {
         assertEquals(-1, Protocol.size("MCU&U&WIFI"));
         assertEquals(36894, Protocol.size("MCU&U&36894&0"));
     }
+    @Test public void deletionWaitsForItsOwnAcknowledgment(){
+        assertTrue(Protocol.deletionReply("MCU&D"));
+        assertTrue(Protocol.deletionReply("MCU&D&ERR"));
+        assertFalse(Protocol.deletionReply("MCU&DIRS&2026-10-06"));
+        assertFalse(Protocol.deletionReply("MCU&DIRS_SUM"));
+        assertFalse(Protocol.deletionReply("MCU&DISK&ERR"));
+    }
+    @Test public void deletionVerificationRequiresCompleteMatchingFolder(){
+        var check=new Protocol.FolderCheck("2026-10-06");
+        assertFalse(check.accept("MCU&F&20261006112010&9"));
+        assertTrue(check.accept("MCU&LIST&001"));
+        assertTrue(check.contains("20261006112010"));
+        assertFalse(check.contains("20261006112011"));
+        assertThrows(IllegalStateException.class,()->check.accept("MCU&LIST&002"));
+        var wrongFolder=new Protocol.FolderCheck("2026-10-06");
+        wrongFolder.accept("MCU&F&2026-10-07&20261007112010&9");
+        assertThrows(IllegalStateException.class,()->wrongFolder.accept("MCU&LIST&000"));
+    }
     @Test public void storageRejectsMalformedAndImpossibleValues(){
         assertArrayEquals(new long[]{10,100},Protocol.space("MCU&SPA&10&100"));
         assertArrayEquals(new long[]{0,1},Protocol.space("MCU&SPA&0&1"));
@@ -25,5 +43,11 @@ public class ProtocolTest {
     }
     @Test public void buildsStableSafeRemoteName() {
         assertEquals("aabbccddeeff_20261006112010", Protocol.remoteStem("AA:BB:CC:DD:EE:FF", "20261006112010"));
+    }
+    @Test public void directoryCompletionHandlesEmptyAndPopulatedInventories(){
+        assertTrue(Protocol.directoryListComplete("MCU&DIRS_SUM&000",0));
+        assertTrue(Protocol.directoryListComplete("MCU&DIRS_SUM&002",2));
+        assertFalse(Protocol.directoryListComplete("MCU&DIRS&2026-06",1));
+        assertThrows(IllegalStateException.class,()->Protocol.directoryListComplete("MCU&DIRS_SUM&002",1));
     }
 }

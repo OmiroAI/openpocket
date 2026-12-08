@@ -21,7 +21,7 @@ final class Store extends SQLiteOpenHelper {
     final CaptureLocation location;
     private final Context app;
     Store(Context context) { this(context,"openpocket.db"); }
-    Store(Context context,String name) { super(context,name,null,13); app=context.getApplicationContext(); location = new CaptureLocation(context); }
+    Store(Context context,String name) { super(context,name,null,14); app=context.getApplicationContext(); location = new CaptureLocation(context); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE destinations(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,remote_id TEXT NOT NULL)");
         db.execSQL("CREATE TABLE recordings(id TEXT PRIMARY KEY,device TEXT NOT NULL,folder TEXT NOT NULL,file TEXT NOT NULL,state TEXT NOT NULL,local_path TEXT,destination_id TEXT,error TEXT,created_at INTEGER NOT NULL,duration_seconds INTEGER NOT NULL,size INTEGER NOT NULL DEFAULT 0,delivered_at INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,created_iso TEXT NOT NULL,sha256 TEXT,approved INTEGER NOT NULL DEFAULT 1,attempted INTEGER NOT NULL DEFAULT 0,on_pocket INTEGER NOT NULL DEFAULT 1,receipt TEXT,location TEXT)");
@@ -36,8 +36,16 @@ final class Store extends SQLiteOpenHelper {
         addRecordingMetadata(db);
         addTranscriptOffsets(db);
         addDeliveryIssue(db);
+        addDeletionResult(db);
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); if(oldVersion<11)addRecordingMetadata(db); if(oldVersion<12)addTranscriptOffsets(db); if(oldVersion<13)addDeliveryIssue(db); }
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); if(oldVersion<11)addRecordingMetadata(db); if(oldVersion<12)addTranscriptOffsets(db); if(oldVersion<13)addDeliveryIssue(db); if(oldVersion<14)addDeletionResult(db); }
+    private static void addDeletionResult(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE recordings ADD COLUMN deletion_message TEXT");
+        db.execSQL("ALTER TABLE recordings ADD COLUMN deletion_action TEXT");
+    }
+    void deletionResult(String id,String message,String action){
+        getWritableDatabase().execSQL("UPDATE recordings SET deletion_message=?, deletion_action=? WHERE id=?",new Object[]{message,action,id});
+    }
     private static void addDeliveryIssue(SQLiteDatabase db){db.execSQL("ALTER TABLE processing ADD COLUMN delivery_issue TEXT");}
     private static void addTranscriptOffsets(SQLiteDatabase db){
         db.execSQL("ALTER TABLE processing ADD COLUMN transcript_ends TEXT");
@@ -151,6 +159,11 @@ final class Store extends SQLiteOpenHelper {
             while(c.moveToNext()) ProcessingWorker.schedule(app,c.getString(0));
         }
     }
+    void resumeTranscriptionQueue(){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT p.id FROM processing p JOIN recordings r ON r.id=p.id WHERE p.stage='transcribe' AND p.error IS NULL AND r.local_path IS NOT NULL",null)){
+            while(c.moveToNext())ProcessingWorker.queueReviewed(app,c.getString(0));
+        }
+    }
     String processingProfile(){
         try(Cursor c=getReadableDatabase().rawQuery("SELECT profile FROM processing_config",null)){
             return c.moveToFirst()?c.getString(0):null;
@@ -182,6 +195,7 @@ final class Store extends SQLiteOpenHelper {
             case "route":return "Waiting to retry agent delivery".equals(c.getString(3))?c.getString(3):"Transcript saved · sending to agent";
             default:
                 String progress=c.getString(3);
+                if(!ProcessingWorker.isTranscribing(id) && new AppSettings(app).transcriptionPaused())return "Transcription paused";
                 if(!ProcessingWorker.isTranscribing(id))
                     return "Waiting to retry transcription".equals(progress)?progress:"Queued for transcription";
                 if(progress!=null && (progress.startsWith("Downloading model") || progress.startsWith("Transcribing")))return progress;
@@ -195,7 +209,8 @@ final class Store extends SQLiteOpenHelper {
             if(c.getInt(2)!=0)return "Summary ready";
             if(c.getInt(1)==0)return excerpts?"On-device excerpts available":null;
             if(c.getInt(3)!=0)return "Summary needs attention";
-            return SummaryWorker.isRunning(c.getString(0))?"Summarizing":"Summary queued";
+            if(SummaryWorker.isRunning(c.getString(0)))return "Summarizing";
+            return new AppSettings(app).summaryPaused()?"Summary paused":"Summary queued";
         }
     }
     boolean processingNeedsAudio(String id){
@@ -214,6 +229,17 @@ final class Store extends SQLiteOpenHelper {
         if(id==null)return null;
         try(Cursor c=getReadableDatabase().rawQuery("SELECT id,name,url,remote_id FROM destinations WHERE id=?",new String[]{id})) {
             return c.moveToFirst()?new Destination(c.getString(0),c.getString(1),c.getString(2),c.getString(3)):null;
+        }
+    }
+    synchronized void reconcilePocket(String device,java.util.List<PocketFile> files) {
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.execSQL("UPDATE recordings SET on_pocket=0 WHERE device=? COLLATE NOCASE AND on_pocket=1",new Object[]{device});
+            for(PocketFile file:files)discover(device,file,null);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
         }
     }
     synchronized void discover(String device,PocketFile file,String destinationId) {
@@ -261,7 +287,7 @@ final class Store extends SQLiteOpenHelper {
     private Recording from(Cursor c){Recording row = new Recording(str(c,"id"),str(c,"device"),str(c,"folder"),str(c,"file"),str(c,"state"),str(c,"local_path"),str(c,"destination_id"),str(c,"error"),num(c,"created_at"),num(c,"duration_seconds"),num(c,"size"),num(c,"confirmed_at"),str(c,"created_iso"),str(c,"sha256"),num(c,"approved")==1,num(c,"attempted")==1,num(c,"on_pocket")==1);row.location=str(c,"location");row.title=str(c,"title");
         String suggested=str(c,"generated_title");
         if(row.title.isBlank() && suggested!=null)row.title=suggested;
-        row.category=str(c,"category");
+        row.category=str(c,"category");row.deletionMessage=str(c,"deletion_message");row.deletionAction=str(c,"deletion_action");
         return row;}
     synchronized void state(String id,String state,String path,long size,String error) {
         ContentValues v=new ContentValues();v.put("state",state);v.put("updated_at",System.currentTimeMillis());v.put("error",error);

@@ -57,3 +57,7 @@ Avoid Wi-Fi transfer at 10% battery or below. Restore the phone's previous netwo
 previous KB interpretation was incorrect. Convert with 1,048,576 bytes per unit;
 calculate percentage from `(total - free) / total`. See [storage accounting](storage.md)
 for the published capacity cross-check and measured example.
+
+For explicit device deletion, `MCU&D` acknowledges the command and `MCU&D&ERR` rejects it. After acknowledgment, rejection or a reply timeout, Open Pocket reads a fresh inventory, including the directory summary and every listed folder’s file count. An absent folder or filename confirms removal, including when another phone already removed the original. **Check Pocket again** reads the inventory without issuing another delete command. A missing reply, partial list or disconnected recorder leaves the original unconfirmed. The app records the result in Transfer history.
+
+After a complete inventory, the app refreshes the Pocket storage indicator for every known recording from that recorder. Deleting an original using another phone therefore clears the Pocket indicator on the next successful sync. An empty inventory clears all Pocket indicators for that recorder. A failed or incomplete scan preserves the previous indicators. Phone audio, transcripts and summaries are retained.

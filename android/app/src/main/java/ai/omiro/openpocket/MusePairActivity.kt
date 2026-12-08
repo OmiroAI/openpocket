@@ -93,7 +93,7 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
                     }.show()
             }
         }
-        listOf(back, instructions, token, paste, start, portal, status, openMuse, helper, cancel, disconnect).forEach { content.addView(it) }
+        listOf(back, instructions, portal, token, paste, helper, start, status, openMuse, cancel, disconnect).forEach { content.addView(it) }
         setContentView(ScrollView(this).apply {
             addView(content)
             setOnApplyWindowInsetsListener { view, insets ->
@@ -137,10 +137,17 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
         val active = MusePairService.active
         instructions.text = when {
             paired -> "Muse · " + connectionLabel(this) + "\nOpen Pocket sends recordings to a dedicated side chat. The first connection creates it and sends note-handling instructions."
-            active -> "Start Muse Pair on your nearby computer. In Muse, choose Devices → Add a device and approve the matching name. Open Pocket will check the connection automatically."
-            else -> "Connect your personal Muse. Pair to create a dedicated chat for recording notes. Open Pocket will send Muse instructions for handling your notes. Enter your Gadget SDK token to begin."
+            active -> "With the pairing helper running, open Muse on your usual device. Choose Settings → Devices → Add a device and approve the name shown below. Return here for confirmation."
+            else -> """
+                Pair Open Pocket once to send transcripts to your personal Muse.
+
+                1. Open the Muse token portal, create a personal Gadget SDK token, and paste it below.
+                2. Make Open Pocket discoverable. Tap Continue. If you use the Muse Pair helper, open it on a nearby Bluetooth computer, connect this phone by USB, allow USB debugging for that computer, and choose Connect phone.
+                3. Approve Open Pocket. On an existing Muse-enabled device, open Muse → Settings → Devices → Add a device. Select the matching Open Pocket name.
+                4. Return here. Open Pocket checks the connection and creates a side chat with instructions for handling your notes. You can unplug the phone and close the helper.
+            """.trimIndent()
         }
-        helper.visibility = if (active && !paired) View.VISIBLE else View.GONE
+        helper.visibility = if (!paired) View.VISIBLE else View.GONE
         openMuse.visibility = if (paired || active) View.VISIBLE else View.GONE
         openMuse.text = if (paired) "Open Muse" else "Open Muse to pair a device"
         disconnect.visibility = if (paired && !active) View.VISIBLE else View.GONE
