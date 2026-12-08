@@ -146,7 +146,7 @@ final class PocketBleClient implements AutoCloseable {
         String reply = "MCU&" + action.command;
         controls.clear();
         command("APP&" + action.command);
-        if (!reply.equals(awaitStage(reply, 8000, "recording control")))
+        if (!Protocol.recordingReply(reply,awaitStage(reply, 8000, "recording control")))
             throw new IllegalStateException("Pocket did not confirm the recording command");
     }
     boolean idle() throws Exception {
@@ -265,7 +265,7 @@ final class PocketBleClient implements AutoCloseable {
         if (!Protocol.folder(file.folder) || !Protocol.file(file.name)) throw new IllegalArgumentException("Invalid recorder file");
         if(!idle())throw new IllegalStateException("Pocket is busy. Finish or stop recording on Pocket, then try again.");
         controls.clear();
-        command("APP&D&/SD:/RECORD/"+file.folder+"/"+file.name+".MP3");
+        command("APP&D&"+file.folder+"&"+file.name);
         try{
             awaitReply(Protocol::deletionReply,10000);
         }catch(IllegalStateException e){

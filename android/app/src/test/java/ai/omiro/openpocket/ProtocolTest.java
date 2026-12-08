@@ -38,6 +38,21 @@ public class ProtocolTest {
         assertTrue(check.contains("20261006112010"));
         assertFalse(Protocol.coversFolder("2026-10","2026-11-01"));
     }
+    @Test public void recognizesBothStartAcknowledgments(){
+        assertTrue(Protocol.recordingReply("MCU&STA","MCU&STA"));
+        assertTrue(Protocol.recordingReply("MCU&STA","MCU&STA&20260101000000"));
+        assertFalse(Protocol.recordingReply("MCU&STA","MCU&STA&ERR"));
+        assertFalse(Protocol.recordingReply("MCU&STO","MCU&STA"));
+    }
+    @Test public void countsRecorderPHEntriesWithoutExposingThemAsRecordings(){
+        var check=new Protocol.FolderCheck("2026-01-01");
+        String extra="MCU&F&2026-01-01&PH123456789012&0";
+        assertNull(Protocol.listed(extra,"2026-01-01"));
+        assertFalse(check.accept(extra));
+        assertFalse(check.accept("MCU&F&2026-01-01&20260101000000&5"));
+        assertTrue(check.accept("MCU&LIST&002"));
+        assertThrows(Protocol.IncompleteInventory.class,()->check.accept("MCU&LIST&003"));
+    }
     @Test public void storageRejectsMalformedAndImpossibleValues(){
         assertArrayEquals(new long[]{10,100},Protocol.space("MCU&SPA&10&100"));
         assertArrayEquals(new long[]{0,1},Protocol.space("MCU&SPA&0&1"));

@@ -28,8 +28,16 @@ final class Protocol {
         boolean accept(String message){
             if(message.startsWith("MCU&F&")){
                 PocketFile entry=listed(message,folder);
-                if(entry==null || !coversFolder(folder,entry.folder))invalid=true;
-                else names.add(entry.name);
+                if(entry!=null && coversFolder(folder,entry.folder)){
+                    names.add(entry.name);
+                }else{
+                    // Pocket includes PH entries in its total alongside downloadable recordings.
+                    String[] fields=message.split("&",-1);
+                    if(fields.length==5 && folder(fields[2]) && coversFolder(folder,fields[2])
+                            && fields[3].matches("PH[0-9]{12}") && fields[4].matches("[0-9]+")){
+                        names.add(fields[3]);
+                    }else invalid=true;
+                }
             }
             if(!message.startsWith("MCU&LIST&"))return false;
             String count=message.substring("MCU&LIST&".length());
@@ -48,6 +56,10 @@ final class Protocol {
         if(payload.matches("[0-9]+") && (!payload.matches("[0-9]{1,9}") || Integer.parseInt(payload)!=folderCount))
             throw new IncompleteInventory();
         return true;
+    }
+
+    static boolean recordingReply(String expected,String reply){
+        return reply.equals(expected) || ("MCU&STA".equals(expected) && reply.matches("MCU&STA&[0-9]{14}"));
     }
 
     static boolean deletionReply(String response) {
