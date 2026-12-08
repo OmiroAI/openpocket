@@ -35,6 +35,13 @@ public class RecordingPresentationTest {
         assertEquals(99,RecordingPresentation.transcriptionPercent(3,70));
     }
     private Recording record(String state,String path,String dest,boolean approved){return new Recording("id","device","folder","file",state,path,dest,null,0,10,100,state.equals("delivered")?123:0,"date","hash",approved,false,true);}
+    @Test public void resumingDownloadsSkipsDeletedPocketOriginals(){
+        assertTrue(record("pending",null,null,true).pendingDownloadFrom("device"));
+        Recording removed = new Recording("id","device","folder","file","pending",null,null,null,
+            0,10,100,0,"date",null,true,false,false);
+        assertFalse(removed.pendingDownloadFrom("device"));
+        assertFalse(record("pending",null,null,true).pendingDownloadFrom("other"));
+    }
     @Test public void missingAudioTakesPriorityOverDownstreamJobs(){
         var states=TileStatus.forRecording(record("failed",null,null,true),
             "Queued for transcription","Summary queued",false);

@@ -74,7 +74,7 @@ index gets the same 20-second response allowance as discovery. A missing size re
 ## Active transfer controls
 
 The Record screen separates the current download from capture controls and shows
-the current file and its position in the active batch. The recording details
+the current file and its position in the active batch. SyncEngine checks the saved download pause before starting a batch and between files. Stopping an active transfer cancels it, removes the partial file and leaves it pending. Discovery still runs so users can delete Pocket originals while paused. Only recordings still on the selected Pocket enter the next batch. The recording details
 offer a switch from Bluetooth to Wi-Fi. Switching interrupts Bluetooth, reconnects
 the recorder and restarts the current file from zero. Nearby devices permission
 and a known battery level above 10% are required. If Wi-Fi fails, the existing

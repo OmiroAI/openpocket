@@ -127,20 +127,30 @@ public class MainActivity extends Activity {
         captureControls(connection);
                 boolean busy=status.contains("%")||status.startsWith("Downloading")||status.startsWith("Delivering")||status.startsWith("Joining")||status.startsWith("Discovering")||status.startsWith("Connecting");
         SyncEngine.DownloadProgress currentTransfer=engine.activeDownload();
-        if(currentTransfer!=null){
+        if(settings.downloadsPaused() || currentTransfer!=null){
             LinearLayout transfers=card();
             title(transfers,"Downloads",18);
-            Recording current=store.recording(currentTransfer.id());
-            String name=current==null?"Recording":(current.title==null || current.title.isBlank()?current.file:current.title);
-            if(engine.batchTotal()>1)transfers.addView(text("Recording "+engine.batchIndex()+" of "+engine.batchTotal(),14,ink));
-            transferLabel=text("",14,ink);
-            transferLabel.setTag(name);
-            transfers.addView(transferLabel);
-            updateTransferLabel();
-            transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-            transferProgress.setIndeterminate(currentTransfer.percent().isEmpty());
-            if(!currentTransfer.percent().isEmpty())transferProgress.setProgress(Integer.parseInt(currentTransfer.percent().replace("%","")));
-            transfers.addView(transferProgress,new LinearLayout.LayoutParams(-1,dp(4)));
+            if(settings.downloadsPaused()){
+                transfers.addView(text(engine.transferring()?"Pausing after this recording":"Downloads paused",14,ink));
+                transfers.addView(button("Resume downloads",()->withPermission(engine::resumeDownloads)));
+            }
+            if(engine.transferring()){
+                if(!settings.downloadsPaused())transfers.addView(button("Pause after this recording",()->engine.pauseDownloads(false)));
+                transfers.addView(button("Stop downloads now",()->engine.pauseDownloads(true)));
+            }
+            if(currentTransfer!=null && engine.transferring()){
+                Recording current=store.recording(currentTransfer.id());
+                String name=current==null?"Recording":(current.title==null || current.title.isBlank()?current.file:current.title);
+                if(engine.batchTotal()>1)transfers.addView(text("Recording "+engine.batchIndex()+" of "+engine.batchTotal(),14,ink));
+                transferLabel=text("",14,ink);
+                transferLabel.setTag(name);
+                transfers.addView(transferLabel);
+                updateTransferLabel();
+                transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+                transferProgress.setIndeterminate(currentTransfer.percent().isEmpty());
+                if(!currentTransfer.percent().isEmpty())transferProgress.setProgress(Integer.parseInt(currentTransfer.percent().replace("%","")));
+                transfers.addView(transferProgress,new LinearLayout.LayoutParams(-1,dp(4)));
+            }
         }
         if (!phoneSource && !settings.device().isBlank()) {
             showPocketStorage(connection);
@@ -584,7 +594,9 @@ public class MainActivity extends Activity {
         PopupMenu menu=new PopupMenu(this,anchor);
         menu.getMenu().add(0,10,0,"Transfer history");
         if(!settingsScreen){
-            menu.getMenu().add(0,0,1,"Download all new");
+            menu.getMenu().add(0,0,1,settings.downloadsPaused()?"Resume downloads":"Download all new");
+            if(!settings.downloadsPaused())menu.getMenu().add(0,11,2,engine.transferring()?"Pause after this recording":"Pause downloads");
+            if(engine.transferring())menu.getMenu().add(0,12,2,"Stop downloads now");
             menu.getMenu().add(0,2,3,"Retry failed transfers");
             SubMenu manage=menu.getMenu().addSubMenu(0,20,4,"Manage recordings");
             manage.add(0,3,0,"Delete delivered from Pocket");
@@ -594,7 +606,8 @@ public class MainActivity extends Activity {
         menu.setOnMenuItemClickListener(item->{if(item.hasSubMenu())return false;if(item.getItemId()==10){history();return true;}runBulk(item.getItemId());return true;});menu.show();
     }
     private void runBulk(int which){
-            if(which==0){withPermission(engine::syncNow);toast("New recordings will download automatically");return;}
+            if(which==11 || which==12){engine.pauseDownloads(which==12);return;}
+            if(which==0){withPermission(engine::resumeDownloads);toast("New recordings will download automatically");return;}
             List<String> ids=new ArrayList<>();int undelivered=0;
             for(Recording r:store.recordings()){
                 boolean selected=which==2?(r.localPath==null && r.state.equals("failed")):which==5?r.localPath!=null&&r.delivered():RecordingPresentation.pocketDeletion(r,settings.device(),which==3);

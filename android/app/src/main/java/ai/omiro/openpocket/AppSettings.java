@@ -12,6 +12,8 @@ final class AppSettings {
     void destinationId(String value) { prefs.edit().putString("destination",value).apply(); }
     boolean summaries(){return prefs.getBoolean("summaries",true);}
     void summaries(boolean enabled){prefs.edit().putBoolean("summaries",enabled).apply();}
+    boolean downloadsPaused(){return prefs.getBoolean("downloads_paused",false);}
+    void downloadsPaused(boolean paused){prefs.edit().putBoolean("downloads_paused",paused).apply();}
     boolean preferWifi(){return prefs.getBoolean("prefer_wifi",true);}
     void preferWifi(boolean value){prefs.edit().putBoolean("prefer_wifi",value).apply();}
     void storage(String device,long free,long total){prefs.edit().putString("storage_device",device).putLong("storage_free",free).putLong("storage_total",total).putLong("storage_checked",System.currentTimeMillis()).apply();}
