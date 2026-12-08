@@ -1,4 +1,4 @@
-name: Android APK and backend checks
+name: Android APK
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -33,11 +33,3 @@ jobs:
           name: open-pocket-debug-apk
           path: apk/
           if-no-files-found: error
-  backend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: uv run --locked --project backend pytest backend/tests
-      - run: python3 .kodi/qa.py

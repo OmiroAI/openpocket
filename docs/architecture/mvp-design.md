@@ -1,5 +1,7 @@
 # MVP design proposal
 
+Historical proposal. See the [standalone app architecture](../architecture/standalone.md) for the current implementation.
+
 The implemented app uses **Sync** for pending transfers, **Delivered** for receipt-confirmed recordings, and **Settings** for recorder and destination setup. The backend can transcribe delivered audio before handing the transcript to an agent. The wireframes below preserve the original design proposal. See the [setup guide](../setup.md) for the current workflow.
 
 ## Experience
@@ -112,7 +114,7 @@ The agent accesses the job list and statuses through the service API, using its 
 
 The service notifies the agent after acceptance using a configured adapter. Notification is a hint to query the jobs API, not a second work queue. Pending notifications persist and retry; periodic agent polling recovers from missed notifications. The exact Hermes notification hook remains to be verified. Receipt retention and a unique recording/destination identity prevent duplicate delivery even if the agent later moves the audio.
 
-See the [proposed service contract](upload-service.md) for endpoints, security boundaries, and recovery behavior. The service is a small companion component of the MVP; Hermes retains all transcription and interpretation logic. Deployment to Example Agent requires a separately reviewed host-specific plan.
+See the [proposed service contract](https://github.com/OmiroAI/openpocket/blob/v0.6.0/docs/architecture/upload-service.md) for endpoints, security boundaries, and recovery behavior. The service is a small companion component of the MVP; Hermes retains all transcription and interpretation logic. Deployment to Example Agent requires a separately reviewed host-specific plan.
 
 ## Storage and privacy
 

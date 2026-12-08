@@ -1,5 +1,7 @@
 # Pocket → Agent: Android Bridge
 
+Historical proposal. See the [standalone app architecture](../architecture/standalone.md) for the current implementation.
+
 MVP requirements v0.5, supplied 2026-11-17. The owner has replaced the initial SFTP transport with a secure REST service and requested shared job tracking. Implementation details below remain proposals; see the [design review](../architecture/mvp-design.md).
 
 ## Goal and ownership
@@ -52,7 +54,7 @@ Bottom navigation includes **Sync** for pending transfers, **Delivered** for rec
 
 Upload original audio and recording ID, creation timestamp, duration, size, and content hash to the service. It stages and validates the upload, finalizes the file in the shared directory, and records a durable receipt and queued job in its database. Android confirms delivery from the receipt. The service notifies the agent; the agent can also discover jobs through the API, claim them, and report processing status. A lost notification or processing failure must not cause duplicate audio delivery.
 
-Keep actual credentials, private endpoint details, and recordings outside Git. See the [service design](../architecture/upload-service.md) for the proposed contract.
+Keep actual credentials, private endpoint details, and recordings outside Git. See the [service design](https://github.com/OmiroAI/openpocket/blob/v0.6.0/docs/architecture/upload-service.md) for the proposed contract.
 
 ## Out of scope
 
