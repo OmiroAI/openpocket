@@ -5,6 +5,23 @@ plugins {
 }
 kotlin { jvmToolchain(17) }
 
+// GitHub exposes the pushed tag to the existing signed-release workflow.
+def appVersionName = '0.6.1'
+def appVersionCode = 4
+if (System.getenv('GITHUB_REF_TYPE') == 'tag') {
+    def tag = System.getenv('GITHUB_REF_NAME') ?: ''
+    def match = tag =~ /^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/
+    if (!match.matches()) {
+        throw new GradleException("Expected a release tag such as v0.6.2")
+    }
+    long code = match.group(1).toLong() * 1_000_000L + match.group(2).toLong() * 1_000L + match.group(3).toLong()
+    if (code <= 4 || code > 2_100_000_000L) {
+        throw new GradleException("Release tag is outside the supported Android version code range")
+    }
+    appVersionName = tag.substring(1)
+    appVersionCode = (int) code
+}
+
 android {
     sourceSets.main.java.srcDirs += rootProject.file('vendor/portal-muse/android/muse/src/main/kotlin')
     packaging.resources.excludes += ['META-INF/versions/*/OSGI-INF/MANIFEST.MF', 'META-INF/INDEX.LIST']
@@ -24,8 +41,8 @@ android {
         targetSdk 35
         testInstrumentationRunner 'ai.omiro.openpocket.BenchInstrumentation'
         manifestPlaceholders = [cleartextBench: 'false']
-        versionCode 4
-        versionName '0.6.1'
+        versionCode appVersionCode
+        versionName appVersionName
     }
     buildTypes {
         debug {
