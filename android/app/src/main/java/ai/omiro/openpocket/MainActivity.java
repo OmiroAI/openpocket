@@ -350,7 +350,7 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Delete Pocket original?")
                 .setMessage("Permanently deletes the audio from the recorder.")
                 .setNegativeButton("Cancel",null)
-                .setPositiveButton("Delete",(dialog,index)->deletePocketOriginal(r)).show();
+                .setPositiveButton("Delete",(dialog,index)->deletePocketRecording(r,false)).show();
             return true;
         });
         if("downloading".equals(r.state) || "pending".equals(r.state)){
@@ -361,6 +361,12 @@ public class MainActivity extends Activity {
             });
         }
         menu.getMenu().add("Delete from this phone…").setOnMenuItemClickListener(m->{confirmLibraryDelete(r);return true;});
+        if(r.onPocket)menu.getMenu().add("Delete from phone and Pocket…").setOnMenuItemClickListener(m->{
+            confirmRemoval("Delete from phone and Pocket?",
+                "Permanently deletes the Pocket original and removes this recording, its audio, notes, transcript and summary from this phone. This cannot be undone.",
+                "Cancel","Delete from both",()->{stopPlayback();deletePocketRecording(r,true);});
+            return true;
+        });
         if(failed)menu.getMenu().add(downloadFailed?"Retry download":
             "Transcription needs attention".equals(processing)?"Retry transcription":"Retry delivery").setOnMenuItemClickListener(m->{
             if(!downloadFailed && "Transcription needs attention".equals(processing)){
@@ -382,12 +388,12 @@ public class MainActivity extends Activity {
         });
         menu.show();
     }
-    private void deletePocketOriginal(Recording recording){
+    private void deletePocketRecording(Recording recording,boolean both){
         String name=recording.title==null || recording.title.isBlank()?recording.file:recording.title;
-        AlertDialog result=new AlertDialog.Builder(this).setTitle("Deleting from Pocket…")
+        AlertDialog result=new AlertDialog.Builder(this).setTitle(both?"Deleting from phone and Pocket…":"Deleting from Pocket…")
             .setMessage(name+"\n\nWaiting for the recorder to confirm deletion.")
             .setPositiveButton("Close",null).show();
-        engine.deleteFromPocket(recording,error->runOnUiThread(()->{
+        SyncEngine.Result finished=error->runOnUiThread(()->{
             if(isFinishing() || isDestroyed())return;
             String message=error;
             if(error==null){
@@ -396,10 +402,17 @@ public class MainActivity extends Activity {
                     ?"The recording is gone from Pocket. The downloaded copy is still on this phone."
                     :"The recording is gone from Pocket.";
             }
-            result.setTitle(error==null?"Deleted from Pocket":"Deletion unconfirmed");
+            if(both && error==null)message="The Pocket original and the recording on this phone have been deleted.";
+            result.setTitle(error==null?(both?"Deleted from phone and Pocket":"Deleted from Pocket"):(both?"Could not confirm full deletion":"Deletion unconfirmed"));
             result.setMessage(name+"\n\n"+message);
             if(!result.isShowing())result.show();
-        }));
+        });
+        engine.deleteFromPocket(recording,error->{
+            if(!both){finished.done(error);return;}
+            if(error!=null){finished.done(error+" The recording on this phone was kept.");return;}
+            engine.deleteLibrary(recording,false,deleted->finished.done(deleted?null:
+                "The original is gone from Pocket. Phone cleanup was unsuccessful. Retry Delete from this phone."));
+        });
     }
 
     private void confirmLibraryDelete(Recording r){
