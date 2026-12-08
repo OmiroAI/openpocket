@@ -184,7 +184,31 @@ public class BenchInstrumentation extends Instrumentation {
             check(store.processingStatus(r.id)==null,"processing row still present");
         }finally{audio.delete();root.delete();context.deleteDatabase(database);}
     }
+    private void freshProviderRouting(Context context) throws Exception {
+        String database = "fresh-provider-" + UUID.randomUUID() + ".db";
+        try (Store store = new Store(context, database)) {
+            ProviderBook book = new ProviderBook(context, store);
+            check("None".equals(book.options().getString("agent")), "Unexpected fresh destination");
+            book.save(null, new JSONObject().put("local", true).put("model", "base-q5_1"), true);
+            store.discover("fixture", new PocketFile("2000-01-01", "20000101000000", 10), null);
+            String first = store.recordings().get(0).id;
+
+            book.saveOptions(book.options().put("agent", ProviderBook.PAIRED_MUSE).put("museIdentity", "test-identity"));
+            store.discover("fixture", new PocketFile("2000-01-01", "20000101000100", 10), null);
+            String second = store.recordings().stream().filter(r -> !r.id.equals(first)).findFirst().orElseThrow().id;
+            JSONObject route = book.recordingOptions(second);
+            check("Paired Muse".equals(route.getString("agent")) && "test-identity".equals(route.getString("museIdentity")),
+                "New recording did not inherit the direct Muse destination");
+            JSONObject original = book.recordingOptions(first);
+            check("None".equals(original.getString("agent")) && original.getString("agentUrl").isEmpty()
+                && original.getString("agentToken").isEmpty(), "First recording did not retain its local-only route");
+        } finally {
+            context.deleteDatabase(database);
+        }
+    }
+
     private void providers(Context context) throws Exception {
+        freshProviderRouting(context);
         String database = "providers-" + UUID.randomUUID() + ".db";
         var secrets = new SecureStore(context);
         String legacyId = UUID.randomUUID().toString();
