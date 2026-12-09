@@ -94,6 +94,7 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
                 android.app.AlertDialog.Builder(this@MusePairActivity).setTitle("Disconnect Muse?")
                     .setMessage("Open Pocket will forget this connection. You can also remove the gadget in Muse’s device settings.")
                     .setNegativeButton("Cancel", null).setPositiveButton("Disconnect") { _, _ ->
+                        MuseTranscript.rememberChat(this@MusePairActivity)
                         vault.disconnect()
                         state.edit().clear().apply()
                         render()

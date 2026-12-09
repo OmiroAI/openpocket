@@ -26,8 +26,20 @@ internal object MuseTranscript {
     class BeforeSend(message: String) : java.io.IOException(message)
     private val delivery = Mutex()
 
-    internal fun sideChatId(node: String): String =
-        UUID.nameUUIDFromBytes("open-pocket-notes/$node".toByteArray()).toString()
+    internal fun sideChatId(username: String, node: String): String {
+        val name = if (username.isBlank()) "open-pocket-notes/$node"
+            else "ai.omiro.openpocket/muse/recording-notes/v1/account/$username"
+        return UUID.nameUUIDFromBytes(name.toByteArray(Charsets.UTF_8)).toString()
+    }
+
+    fun rememberChat(context: Context) {
+        val saved = MuseVault(context).state()
+        val account = saved.credentials?.username ?: return
+        val current = context.getSharedPreferences("muse-pair-screen", Context.MODE_PRIVATE)
+            .getString("initializedChat", null) ?: return
+        context.getSharedPreferences("muse-notes-chats", Context.MODE_PRIVATE).edit()
+            .putString(sideChatId(account, saved.identity.nodeId), current).apply()
+    }
 
     internal fun chatBody(chat: String, node: String, text: String) = buildJsonObject {
         put("session_id", chat)
@@ -67,9 +79,13 @@ internal object MuseTranscript {
                     throw BeforeSend(if (gatewayFailed.get()) "Muse is temporarily unreachable. $WAKE_MUSE"
                         else "The phone could not connect to Muse. Check your Muse connection and retry.")
                 }
-                val node = vault.state().identity.nodeId
-                val chat = sideChatId(node)
+                val saved = vault.state()
+                val node = saved.identity.nodeId
+                val key = sideChatId(requireNotNull(saved.credentials).username, node)
+                val chats = context.getSharedPreferences("muse-notes-chats", Context.MODE_PRIVATE)
                 val prefs = context.getSharedPreferences("muse-pair-screen", Context.MODE_PRIVATE)
+                val existing = prefs.getString("initializedChat", null) ?: chats.getString(key, null)
+                val chat = existing ?: key
                 // The pinned client exposes only ask(), which always posts to the main chat.
                 val session = Client::class.java.getDeclaredField("session").apply { isAccessible = true }
                     .get(client) as? Session ?: throw BeforeSend("The Muse connection closed. Retry when connected.")
@@ -79,15 +95,18 @@ internal object MuseTranscript {
                     val reply = session.request("POST", CHAT_PATH, headers + Header("x-request-id", UUID.randomUUID().toString()), body, 30.seconds)
                     check(reply.status in 200..299 && acknowledged(reply.body))
                 }
-                if (prefs.getString("initializedChat", null) != chat) {
+                if (existing == null) {
                     try {
                         post(DEFAULT_INSTRUCTIONS)
-                        check(prefs.edit().putString("initializedChat", chat).commit())
                     } catch (e: CancellationException) { throw e }
                     catch (e: Exception) { throw BeforeSend("Open Pocket could not confirm the setup instructions. Check the Open Pocket chat in Muse and retry.") }
                 } else if (recording == null) {
                     post("Open Pocket connection check.")
                 }
+                if (prefs.getString("initializedChat", null) != chat)
+                    check(prefs.edit().putString("initializedChat", chat).commit())
+                if (chats.getString(key, null) != chat)
+                    check(chats.edit().putString(key, chat).commit())
                 if (recording != null) post(recording)
             } finally { link.cancel() }
         }
