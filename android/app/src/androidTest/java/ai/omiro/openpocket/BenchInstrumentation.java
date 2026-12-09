@@ -18,6 +18,7 @@ public class BenchInstrumentation extends Instrumentation {
     @Override public void onStart(){Bundle result=new Bundle();try{
         Context context=getTargetContext();
         if("summary".equals(args.getString("mode"))){summary(context);result.putString("stream","PASS: completed transcript queued and summary persisted with original provider");}
+        else if("muse-import".equals(args.getString("mode"))){museImport(context);result.putString("stream","PASS: desktop pairing file reached verification and a rejected grant was discarded");}
         else if("models".equals(args.getString("mode"))){modelConcurrency(context);result.putString("stream","PASS: independent model verification during a blocked download");}
         else if("share".equals(args.getString("mode"))){share(context);result.putString("stream","PASS: audio-only restart, read-only audio URI, short and long transcript sharing");}
         else if("concurrent-delete".equals(args.getString("mode"))){concurrentDelete(context);result.putString("stream","PASS: six delete/cleanup contention scenarios completed and preserved recording state");}
@@ -41,6 +42,37 @@ public class BenchInstrumentation extends Instrumentation {
         else {state(context);result.putString("stream","PASS: persistent state, destination isolation, immutable attempted delivery, retry, and Keystore storage\n");}
         finish(-1,result);
     }catch(Throwable e){result.putString("stream","FAIL: "+e.getClass().getSimpleName()+" "+safe(e)+"\n");finish(0,result);}}
+    private void museImport(Context context) throws Exception {
+        check(context.getPackageName().endsWith(".standalonebench"), "Use isolated bench");
+        MuseVault vault = new MuseVault(context);
+        check(vault.state().getCredentials() == null, "Use an unpaired bench");
+        File fixture = new File(context.getFilesDir(), "synthetic.musepair");
+        byte[] contents = Files.readAllBytes(fixture.toPath());
+        check(MusePairToken.INSTANCE.decode(new String(contents, StandardCharsets.UTF_8).trim())
+            .getCredentials().getAccessToken().equals("offline-fixture"), "Requires synthetic grant");
+        var values = new android.content.ContentValues();
+        values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "synthetic-" + UUID.randomUUID() + ".musepair");
+        var resolver = context.getContentResolver();
+        var uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        var activity = (MusePairActivity) startActivitySync(new android.content.Intent(context, MusePairActivity.class)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            try (var output = resolver.openOutputStream(uri)) { output.write(contents); }
+            var prefs = context.getSharedPreferences("muse-pair-screen", Context.MODE_PRIVATE);
+            prefs.edit().remove("status").commit();
+            runOnMainSync(() -> activity.onActivityResult(71, android.app.Activity.RESULT_OK, new android.content.Intent().setData(uri)));
+            long deadline = android.os.SystemClock.elapsedRealtime() + 30000;
+            while (!prefs.getString("status", "").startsWith("Muse could not verify")) {
+                check(android.os.SystemClock.elapsedRealtime() < deadline, "Timed out verifying synthetic file");
+                Thread.sleep(100);
+            }
+            check(vault.state().getCredentials() == null && vault.read("pending-import") == null, "Rejected grant retained");
+        } finally {
+            resolver.delete(uri, null, null);
+            Files.deleteIfExists(fixture.toPath());
+            runOnMainSync(activity::finish);
+        }
+    }
     private String safe(Throwable e){if(e instanceof AssertionError)return e.getMessage();if(e instanceof AgentApi.Failure)return e.getMessage();return "Inspect app behavior; private configuration withheld";}
     private void summary(Context context)throws Exception{
         check(context.getPackageName().endsWith(".standalonebench"),"Use an isolated benchmark installation");

@@ -22,6 +22,7 @@ import kotlin.time.Duration.Companion.minutes
 class MusePairService : Service() {
     companion object {
         const val PAIR = "pair"
+        const val IMPORT = "import"
         const val SEND = "send"
         @Volatile var active = false
             private set
@@ -50,7 +51,18 @@ class MusePairService : Service() {
         scope.launch {
             val send = intent?.action == SEND
             val result = try {
-                if (!send) pair()
+                if (intent?.action == IMPORT) {
+                    try {
+                        check(vault.state().credentials == null)
+                        val imported = MusePairToken.decode(requireNotNull(vault.read("pending-import")))
+                        status("Checking your pairing token with Muse…")
+                        MusePairToken.verify(imported, http)
+                        vault.discardSdkToken()
+                        vault.save(imported)
+                    } finally {
+                        vault.discardImport()
+                    }
+                } else if (!send) pair()
                 status("Connecting to the Open Pocket side chat…")
                 MuseTranscript.useChat(this@MusePairService)
                 getSharedPreferences("muse-pair-screen", MODE_PRIVATE).edit().putBoolean("verified", true).apply()
@@ -64,7 +76,8 @@ class MusePairService : Service() {
             } catch (_: AEADBadTagException) {
                 "Saved credentials could not be opened."
             } catch (_: Exception) {
-                if (send) "Delivery uncertain. Check your Muse conversation before retrying."
+                if (intent?.action == IMPORT && vault.state().credentials == null) "Muse could not verify the token. Check your connection and import it again."
+                else if (send) "Delivery uncertain. Check your Muse conversation before retrying."
                 else "Pairing did not finish. Check the desktop helper and retry."
             }
             finished = true

@@ -28,6 +28,7 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
     private val vault by lazy { MuseVault(this) }
     private val state by lazy { getSharedPreferences("muse-pair-screen", MODE_PRIVATE) }
     private lateinit var token: EditText
+    private lateinit var importFile: Button
     private lateinit var paste: Button
     private lateinit var portal: Button
     private lateinit var start: Button
@@ -44,7 +45,7 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
         }
         instructions = TextView(this).apply { textSize = 17f }
         token = EditText(this).apply {
-            hint = "Personal gadget SDK token"
+            hint = "Pairing token or personal SDK token"
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
@@ -55,12 +56,18 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
             setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://gadgets.muse.ai/settings/sdk-tokens"))) }
         }
         paste = Button(this).apply {
-            text = "Paste SDK token"
+            text = "Paste token"
             setOnClickListener {
                 val clipboard = getSystemService(ClipboardManager::class.java)
                 val value = clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
-                if (value.startsWith("mgst_")) token.setText(value)
-                else token.error = "Copy your personal SDK token from the Muse Gadgets portal first"
+                if (value.startsWith("mgst_") || value.startsWith("musepair1.")) token.setText(value)
+                else token.error = "Copy a Muse Pair token or a personal SDK token first"
+            }
+        }
+        importFile = Button(this).apply {
+            text = "Import pairing file"
+            setOnClickListener {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 71)
             }
         }
         start = Button(this).apply { setOnClickListener { proceed() } }
@@ -93,7 +100,7 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
                     }.show()
             }
         }
-        listOf(back, instructions, portal, token, paste, helper, start, status, openMuse, cancel, disconnect).forEach { content.addView(it) }
+        listOf(back, instructions, portal, token, paste, importFile, helper, start, status, openMuse, cancel, disconnect).forEach { content.addView(it) }
         setContentView(ScrollView(this).apply {
             addView(content)
             setOnApplyWindowInsetsListener { view, insets ->
@@ -103,11 +110,52 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
             }
         })
     }
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 71 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        Thread {
+            val value = runCatching {
+                require(uri.scheme == "content")
+                contentResolver.openInputStream(uri)!!.use { stream ->
+                    val bytes = ByteArray(MusePairToken.MAX_LENGTH + 2)
+                    var length = 0
+                    while (length < bytes.size) {
+                        val n = stream.read(bytes, length, bytes.size - length)
+                        if (n <= 0) break
+                        length += n
+                    }
+                    require(length < bytes.size)
+                    String(bytes, 0, length, Charsets.UTF_8).trim().also { MusePairToken.decode(it) }
+                }
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed || MusePairService.active || vault.state().credentials != null) return@runOnUiThread
+                if (value == null) token.error = "Choose a pairing file saved by Muse Pair"
+                else {
+                    token.setText(value)
+                    proceed()
+                }
+            }
+        }.start()
+    }
+
     private fun proceed() {
         if (MusePairService.active) return
         val paired = vault.state().credentials != null
         if (!paired) {
             val input = token.text.toString().trim()
+            if (input.startsWith("musepair1.")) {
+                if (runCatching { MusePairToken.decode(input) }.isFailure) {
+                    token.error = "Use the complete pairing token from Muse Pair"
+                    return
+                }
+                vault.write("pending-import", input)
+                token.text.clear()
+                start.isEnabled = false
+                startForegroundService(Intent(this, MusePairService::class.java).setAction(MusePairService.IMPORT))
+                return
+            }
             if (input.isNotEmpty()) {
                 if (!Regex("mgst_[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]").matches(input)) {
                     token.error = "Use the complete token from the Muse Gadgets portal"
@@ -141,6 +189,9 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
             else -> """
                 Pair Open Pocket once to send transcripts to your personal Muse.
 
+                On your computer, run Muse Pair and approve the gadget in Muse. Paste the resulting pairing token here or import its file. USB debugging is unnecessary for this option.
+
+                For USB relay setup:
                 1. Open the Muse token portal, create a personal Gadget SDK token, and paste it below.
                 2. Make Open Pocket discoverable. Tap Continue. If you use the Muse Pair helper, open it on a nearby Bluetooth computer, connect this phone by USB, allow USB debugging for that computer, and choose Connect phone.
                 3. Approve Open Pocket. On an existing Muse-enabled device, open Muse → Settings → Devices → Add a device. Select the matching Open Pocket name.
@@ -153,6 +204,7 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
         disconnect.visibility = if (paired && !active) View.VISIBLE else View.GONE
         token.visibility = if (paired || active) View.GONE else View.VISIBLE
         portal.visibility = token.visibility
+        importFile.visibility = token.visibility
         paste.visibility = token.visibility
         start.text = if (!paired) "Continue" else if (state.contains("initializedChat")) "Check connection" else "Set up Open Pocket chat"
         start.isEnabled = !active
