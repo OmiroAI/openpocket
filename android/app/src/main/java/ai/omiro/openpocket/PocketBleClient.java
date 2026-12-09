@@ -35,6 +35,8 @@ final class PocketBleClient implements AutoCloseable {
     private volatile BluetoothGattCharacteristic control;
     private volatile BluetoothGattCharacteristic stream;
     private volatile boolean live;
+    private volatile boolean closed;
+    private final CountDownLatch disconnected=new CountDownLatch(1);
     private volatile String failure;
     private volatile CountDownLatch descriptor;
     private volatile int descriptorStatus;
@@ -43,9 +45,13 @@ final class PocketBleClient implements AutoCloseable {
     private final BluetoothGattCallback callback=new BluetoothGattCallback() {
         @Override public void onConnectionStateChange(BluetoothGatt g,int status,int state) {
             if (status==BluetoothGatt.GATT_SUCCESS && state==BluetoothProfile.STATE_CONNECTED) {
-                live=true; connected.countDown(); if (!g.requestMtu(247)) g.discoverServices();
+                synchronized(PocketBleClient.this){
+                    if(closed)return;
+                    live=true;connected.countDown();
+                }
+                if (!g.requestMtu(247)) g.discoverServices();
             } else if (state==BluetoothProfile.STATE_DISCONNECTED || status!=BluetoothGatt.GATT_SUCCESS) {
-                live=false; failure="Recorder disconnected"; connected.countDown(); services.countDown();
+                signalDisconnect();
             }
         }
         @Override public void onMtuChanged(BluetoothGatt g,int mtu,int status) { g.discoverServices(); }
@@ -78,30 +84,41 @@ final class PocketBleClient implements AutoCloseable {
         BluetoothAdapter adapter=manager.getAdapter();
         if (adapter==null || !adapter.isEnabled()) throw new IllegalStateException("Bluetooth is off");
         BluetoothDevice device=adapter.getRemoteDevice(address);
-        gatt=device.connectGatt(context,false,callback,BluetoothDevice.TRANSPORT_LE);
+        synchronized(this){
+            if(closed)throw new IllegalStateException("Recorder disconnected");
+            gatt=device.connectGatt(context,false,callback,BluetoothDevice.TRANSPORT_LE);
+        }
         if (!connected.await(20,TimeUnit.SECONDS) || !live) throw new IllegalStateException("Recorder connection timed out");
-        if (!services.await(20,TimeUnit.SECONDS) || control==null || stream==null) throw new IllegalStateException("Pocket service unavailable");
+        if (!services.await(20,TimeUnit.SECONDS) || !live || control==null || stream==null) throw new IllegalStateException("Pocket service unavailable");
         subscribe(control); subscribe(stream);
     }
     private void subscribe(BluetoothGattCharacteristic characteristic) throws Exception {
-        if (!gatt.setCharacteristicNotification(characteristic,true)) throw new IllegalStateException("BLE notification setup failed");
+        BluetoothGatt current=gatt;
+        if (!live || current==null)throw new IllegalStateException("Recorder disconnected");
+        if (!current.setCharacteristicNotification(characteristic,true)) throw new IllegalStateException("BLE notification setup failed");
         BluetoothGattDescriptor cccd=characteristic.getDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"));
         if (cccd==null) throw new IllegalStateException("BLE notification descriptor missing");
         descriptorStatus=-1; descriptor=new CountDownLatch(1);
         boolean started;
-        if (Build.VERSION.SDK_INT>=33) started=gatt.writeDescriptor(cccd,BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)==BluetoothGatt.GATT_SUCCESS;
-        else { cccd.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); started=gatt.writeDescriptor(cccd); }
-        if (!started || !descriptor.await(10,TimeUnit.SECONDS) || descriptorStatus!=0) throw new IllegalStateException("BLE notification setup timed out");
+        if (Build.VERSION.SDK_INT>=33) started=current.writeDescriptor(cccd,BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)==BluetoothGatt.GATT_SUCCESS;
+        else { cccd.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); started=current.writeDescriptor(cccd); }
+        if (!live)throw new IllegalStateException("Recorder disconnected");
+        if (!started || !descriptor.await(10,TimeUnit.SECONDS) || !live || descriptorStatus!=0) throw new IllegalStateException("BLE notification setup timed out");
         descriptor=null;
     }
-    private synchronized void command(String value) throws Exception {
-        if (!live || control==null) throw new IllegalStateException("Recorder disconnected");
-        byte[] data=value.getBytes(StandardCharsets.UTF_8);
-        boolean started;
-        if (Build.VERSION.SDK_INT>=33) started=gatt.writeCharacteristic(control,data,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)==BluetoothGatt.GATT_SUCCESS;
-        else { control.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE); control.setValue(data); started=gatt.writeCharacteristic(control); }
-        if (!started) throw new IllegalStateException("BLE command write failed");
-        Thread.sleep(120);
+    // Pace writes on their own lock so closing GATT never queues behind the pacing delay.
+    private final Object writes=new Object();
+    private void command(String value) throws Exception {
+        synchronized(writes){
+            BluetoothGatt current=gatt;
+            if (!live || current==null || control==null) throw new IllegalStateException("Recorder disconnected");
+            byte[] data=value.getBytes(StandardCharsets.UTF_8);
+            boolean started;
+            if (Build.VERSION.SDK_INT>=33) started=current.writeCharacteristic(control,data,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)==BluetoothGatt.GATT_SUCCESS;
+            else { control.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE); control.setValue(data); started=current.writeCharacteristic(control); }
+            if (!started) throw new IllegalStateException("BLE command write failed");
+            if(disconnected.await(120,TimeUnit.MILLISECONDS))throw new IllegalStateException("Recorder disconnected");
+        }
     }
     private String awaitPrefix(String prefix,long timeoutMillis) throws Exception {
         return awaitReply(message -> message.startsWith(prefix), timeoutMillis);
@@ -111,6 +128,7 @@ final class PocketBleClient implements AutoCloseable {
         while (System.currentTimeMillis()<end) {
             if (!live) throw new IllegalStateException("Recorder disconnected");
             String message=controls.poll(Math.min(500,Math.max(1,end-System.currentTimeMillis())),TimeUnit.MILLISECONDS);
+            if (!live) throw new IllegalStateException("Recorder disconnected");
             if (message!=null && matches.test(message)) return message;
             if (message!=null && (message.startsWith("MCU&DISK&ERR") || message.startsWith("MCU&TIMEOUT"))) throw new IllegalStateException("Recorder reported an error");
         }
@@ -248,7 +266,7 @@ final class PocketBleClient implements AutoCloseable {
         String[] parts=reply.split("&",4);
         if(parts.length!=4||parts[2].isEmpty()||parts[2].getBytes(StandardCharsets.UTF_8).length>32||parts[3].length()<8||parts[3].length()>63)
             throw new IllegalStateException("Invalid recorder Wi-Fi configuration");
-        command("APP&WIFIC");Thread.sleep(2500);controls.clear();wifiPowered=true;command("APP&WIFIO");awaitPrefix("MCU&WIFIO",10000);Thread.sleep(4000);
+        command("APP&WIFIC");settleWifi(2500);controls.clear();wifiPowered=true;command("APP&WIFIO");awaitPrefix("MCU&WIFIO",10000);settleWifi(4000);
         return new String[]{parts[2],parts[3]};
     }
     long startWifiFile(PocketFile file)throws Exception{
@@ -259,6 +277,9 @@ final class PocketBleClient implements AutoCloseable {
         // Some firmware starts TCP audio without a control acknowledgement.
         // The caller validates the complete announced payload, never an acknowledgement alone.
         command("APP&U&WIFI");return size;
+    }
+    private void settleWifi(long millis)throws Exception{
+        if(disconnected.await(millis,TimeUnit.MILLISECONDS))throw new IllegalStateException("Recorder disconnected");
     }
     void stopWifi(){if(wifiPowered){try{command("APP&WIFIC");}catch(Exception ignored){}wifiPowered=false;}}
     void delete(PocketFile file) throws Exception {
@@ -282,9 +303,19 @@ final class PocketBleClient implements AutoCloseable {
         }
     }
     boolean isConnected() { return live; }
+    private synchronized void signalDisconnect(){
+        live=false;failure="Recorder disconnected";
+        connected.countDown();services.countDown();disconnected.countDown();
+        CountDownLatch pending=descriptor;
+        if(pending!=null)pending.countDown();
+    }
     @Override public void close() {
-        stopWifi();live=false;
-        BluetoothGatt current=gatt;
-        if (current!=null) { current.disconnect(); current.close(); gatt=null; }
+        stopWifi();
+        BluetoothGatt current;
+        synchronized(this){
+            closed=true;signalDisconnect();
+            current=gatt;gatt=null;
+        }
+        if(current!=null){try{current.disconnect();}finally{current.close();}}
     }
 }

@@ -21,3 +21,5 @@ This is the recorder-side workflow. Agent endpoint, authentication, scheduling, 
 ## Bench verification still needed
 
 Verify pairing, listing, BLE boundary handling, Wi-Fi cleanup, network restoration, short-transfer detection, and duplicate prevention on the target firmware and Android versions. Offline QA cannot establish radio or recorder behavior.
+
+Closing a BLE session releases pending connection, service-discovery and notification-subscription waits. A new session reconnects and authenticates before retrying a command. See the [physical recovery checks](../development.md#local-checks).
