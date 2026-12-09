@@ -33,6 +33,7 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
     private lateinit var portal: Button
     private lateinit var start: Button
     private lateinit var cancel: Button
+    private lateinit var chatSettings: Button
     private lateinit var status: TextView
     private lateinit var instructions: TextView
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -101,7 +102,11 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
                     }.show()
             }
         }
-        listOf(back, instructions, portal, token, paste, importFile, helper, start, status, openMuse, cancel, disconnect).forEach { content.addView(it) }
+        chatSettings = Button(this).apply {
+            text = "Recording chat ID"
+            setOnClickListener { editChat() }
+        }
+        listOf(back, instructions, portal, token, paste, importFile, helper, start, chatSettings, status, openMuse, cancel, disconnect).forEach { content.addView(it) }
         setContentView(ScrollView(this).apply {
             addView(content)
             setOnApplyWindowInsetsListener { view, insets ->
@@ -181,7 +186,35 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
     }
     override fun onStop() { state.unregisterOnSharedPreferenceChangeListener(this); super.onStop() }
     override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) = render()
+    private fun editChat() {
+        val field = EditText(this).apply {
+            setSingleLine()
+            setText(MuseTranscript.currentChat(context))
+            selectAll()
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Recording chat ID")
+            .setMessage("Future recording notes will go to this Muse side chat. Enter its UUID or use the Open Pocket default.")
+            .setView(field).setNegativeButton("Cancel", null).setNeutralButton("Use default", null)
+            .setPositiveButton("Save", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(-3).setOnClickListener { field.setText(MuseTranscript.DEFAULT_CHAT_ID) }
+            dialog.getButton(-1).setOnClickListener {
+                val id = field.text.toString().trim()
+                val canonical = runCatching { java.util.UUID.fromString(id).toString() }.getOrNull()
+                if (canonical == null || !canonical.equals(id, ignoreCase = true)) {
+                    field.error = "Enter a complete UUID"
+                } else {
+                    getSharedPreferences("muse-notes-chats", MODE_PRIVATE).edit().putString("selected", canonical).apply()
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun render() {
+        chatSettings.isEnabled = !MusePairService.active
         val paired = vault.state().credentials != null
         val active = MusePairService.active
         instructions.text = when {

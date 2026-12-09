@@ -18,6 +18,12 @@ class MuseTranscriptTest {
         }
     }
 
+    @Test fun defaultAndExplicitChatSelection() {
+        assertEquals(MuseTranscript.DEFAULT_CHAT_ID, MuseTranscript.selectedChat(null, null))
+        assertEquals("previous", MuseTranscript.selectedChat(null, "previous"))
+        assertEquals("selected", MuseTranscript.selectedChat("selected", "previous"))
+    }
+
     @Test fun deliveryRequiresAMessageId() {
         for (receipt in listOf("""{"message_id":"one"}""", """{"result":{"message_id":"two"}}"""))
             assertTrue(MuseTranscript.acknowledged(receipt.toByteArray()))
