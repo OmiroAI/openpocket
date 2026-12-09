@@ -20,12 +20,23 @@ public class BenchInstrumentation extends Instrumentation {
         if("summary".equals(args.getString("mode"))){summary(context);result.putString("stream","PASS: completed transcript queued and summary persisted with original provider");}
         else if("models".equals(args.getString("mode"))){modelConcurrency(context);result.putString("stream","PASS: independent model verification during a blocked download");}
         else if("share".equals(args.getString("mode"))){share(context);result.putString("stream","PASS: audio-only restart, read-only audio URI, short and long transcript sharing");}
+        else if("concurrent-delete".equals(args.getString("mode"))){concurrentDelete(context);result.putString("stream","PASS: six delete/cleanup contention scenarios completed and preserved recording state");}
         else if("library-delete".equals(args.getString("mode"))){libraryDelete(context);result.putString("stream","PASS: both deletion scopes");}
         else if("paused-delete".equals(args.getString("mode"))){pausedDelete(context);result.putString("stream","PASS: deleting a paused recording clears its pending processing before resume");}
         else if("standalone".equals(args.getString("mode"))){standalone(context);result.putString("stream","PASS: local transcript committed by background worker");}
         else if("providers".equals(args.getString("mode"))){providers(context);result.putString("stream","PASS: upgrade, provider defaults, spelling hints and queued job isolation");}
         else if("wifi".equals(args.getString("mode"))){wifi(context,result);}
         else if("provision".equals(args.getString("mode"))){provision(context);result.putString("stream","PASS: binding key saved encrypted, read back, and staging file removed\n");}
+        else if("ble-recovery".equals(args.getString("mode")) || "ble-fixture-recovery".equals(args.getString("mode"))){
+            File input=new File(context.getFilesDir(),"bench-input.json");
+            try{
+                JSONObject config=new JSONObject(new String(Files.readAllBytes(input.toPath()),StandardCharsets.UTF_8));
+                if("ble-recovery".equals(args.getString("mode")))
+                    BleRecoveryChecks.run(context,config.getString("device"),config.getString("binding"));
+                else BleRecoveryChecks.recordingFixture(context,config.getString("device"),config.getString("binding"));
+                result.putString("stream","PASS: Bluetooth recovery checks and inventory verification");
+            }finally{Files.deleteIfExists(input.toPath());}
+        }
         else if("device".equals(args.getString("mode"))){device(context,result);}
         else {state(context);result.putString("stream","PASS: persistent state, destination isolation, immutable attempted delivery, retry, and Keystore storage\n");}
         finish(-1,result);
@@ -187,6 +198,97 @@ public class BenchInstrumentation extends Instrumentation {
         }
     }
 
+    private enum Removal { FULL, AUDIO_ONLY, DELIVERED_COPY }
+
+    private void concurrentDelete(Context context) throws Exception {
+        check(context.getPackageName().endsWith(".standalonebench"),"Use an isolated benchmark installation");
+        for(Removal removal:Removal.values()){
+            exerciseContention(context,removal,false);
+            exerciseContention(context,removal,true);
+        }
+    }
+
+    private void exerciseContention(Context context,Removal removal,boolean refreshInventory) throws Exception {
+        String scenario=removal+" during "+(refreshInventory?"Pocket inventory reconciliation":"library and detail reads");
+        String database="concurrent-delete-"+UUID.randomUUID()+".db";
+        Store store=new Store(context,database);
+        File root=Files.createTempDirectory(context.getCacheDir().toPath(),"concurrent-delete").toFile();
+        String device="02:00:00:00:00:01";
+        List<PocketFile> inventory=new ArrayList<>();
+        for(int i=0;i<80;i++){
+            String name=String.format(Locale.ROOT,"2000010100%02d%02d",i/60,i%60);
+            inventory.add(new PocketFile("2000-01-01",name,1));
+        }
+        store.reconcilePocket(device,inventory);
+        var rows=store.recordings();
+        check(rows.size()==inventory.size(),"Missing synthetic recordings");
+        for(Recording row:rows){
+            File audio=new File(root,Protocol.remoteStem(device,row.file)+".mp3");
+            Files.write(audio.toPath(),new byte[]{1});
+            store.state(row.id,"downloaded",audio.getPath(),1,null);
+            store.delivered(row.id,"fixture",1);
+        }
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try{
+            var db=store.getWritableDatabase();
+            var writer=new java.util.concurrent.atomic.AtomicReference<Thread>();
+            var contender=new java.util.concurrent.atomic.AtomicReference<Thread>();
+            java.util.concurrent.Future<?> deletes,refreshes;
+            // Line up both production operations at the database before releasing the connection.
+            db.beginTransaction();
+            try{
+                deletes=pool.submit(()->{
+                    writer.set(Thread.currentThread());
+                    for(Recording row:rows){
+                        boolean removed=removal==Removal.DELIVERED_COPY
+                            ?store.removeDeliveredCopy(row.id,root,null,Long.MAX_VALUE)
+                            :store.deleteFromLibrary(row,root,removal==Removal.AUDIO_ONLY);
+                        check(removed,"Fixture removal failed: "+scenario);
+                    }
+                });
+                awaitDatabaseWait(writer);
+                refreshes=pool.submit(()->{
+                    contender.set(Thread.currentThread());
+                    if(refreshInventory){
+                        for(int i=0;i<10;i++)store.reconcilePocket(device,inventory);
+                    }else{
+                        for(int i=0;i<400;i++){
+                            store.recordings();
+                            store.recording(rows.get(i%rows.size()).id);
+                        }
+                    }
+                });
+                awaitDatabaseWait(contender);
+            }finally{db.endTransaction();}
+            try{
+                deletes.get(15,java.util.concurrent.TimeUnit.SECONDS);
+                refreshes.get(15,java.util.concurrent.TimeUnit.SECONDS);
+            }catch(java.util.concurrent.TimeoutException timeout){
+                throw new AssertionError("Timed out: "+scenario,timeout);
+            }
+            store.reconcilePocket(device,inventory);
+            var remaining=store.recordings();
+            check(remaining.size()==(removal==Removal.FULL?0:rows.size()),"Unexpected library size: "+scenario);
+            for(Recording row:remaining)check(row.localPath==null && row.onPocket,"Incorrect storage state: "+scenario);
+            check(Objects.requireNonNull(root.list()).length==0,"Audio still on phone: "+scenario);
+        }finally{
+            pool.shutdownNow();
+            if(pool.awaitTermination(1,java.util.concurrent.TimeUnit.SECONDS)){
+                store.close();context.deleteDatabase(database);root.delete();
+            }
+        }
+    }
+    private void awaitDatabaseWait(java.util.concurrent.atomic.AtomicReference<Thread> worker) throws Exception {
+        long deadline=android.os.SystemClock.elapsedRealtime()+5000;
+        while(android.os.SystemClock.elapsedRealtime()<deadline){
+            Thread thread=worker.get();
+            if(thread!=null)for(StackTraceElement frame:thread.getStackTrace())
+                if(frame.getClassName().equals("android.database.sqlite.SQLiteConnectionPool")
+                    && frame.getMethodName().equals("waitForConnection"))return;
+            Thread.sleep(5);
+        }
+        throw new AssertionError("Worker did not queue for the database");
+    }
     private void libraryDelete(Context context) throws Exception {
         String database="delete-test-"+UUID.randomUUID()+".db";
         File root=Files.createTempDirectory(context.getCacheDir().toPath(),"delete-test").toFile();

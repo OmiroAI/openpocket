@@ -39,3 +39,5 @@ For recording tiles, review a transfer and a running summary together. Keep acti
 A saved transcript can coexist with an unconfirmed Muse delivery. Verify the delivery reason and recovery actions inside the recording, including cancellation before a possible duplicate send. [Recording details review](https://github.com/OmiroAI/openpocket/pull/20)
 
 For recorder changes, exercise inventory, acknowledged start/stop and single-file deletion against a fresh short test recording. Pocket can return a timestamp with the start acknowledgment and include PH entries in folder totals. Delete takes separate folder and timestamp fields. Verify the baseline after reconnecting before reporting device removal. [PR #30](https://github.com/OmiroAI/openpocket/pull/30)
+
+For Bluetooth changes, test cancellation during connection setup and while a command is waiting for its reply. Bound the time for both close and worker exit, then reconnect and check the recorder inventory. A successful retry alone can hide a worker still blocked on the previous session. See the [hardware recovery tests](development.md) and [PR #32](https://github.com/OmiroAI/openpocket/pull/32).

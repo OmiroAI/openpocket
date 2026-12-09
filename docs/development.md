@@ -8,6 +8,29 @@ in ignored `android/local.properties`. Install the debug APK through authorized
 ADB access. The explicit test APK contains private provisioning and bench modes;
 none of those modes run in offline QA or ship in the release APK.
 
+Run instrumentation mode `concurrent-delete` on the isolated `standaloneBench`
+installation. It forces full deletion, audio-only deletion and delivered-copy
+cleanup to overlap with Library reads or Pocket inventory reconciliation. Each
+case checks a time limit, resulting library membership, audio files and storage
+flags. The recorder inventory in these six cases is synthetic.
+
+The physical instrumentation modes use the same private `bench-input.json`
+(address and binding, fields `device` and `binding`) as the existing device
+bench. Stage it in the test installation’s private files for each invocation.
+The runner removes the input after use.
+
+| Mode | Exercise |
+| --- | --- |
+| `ble-recovery` | Read-only. Close a connection during setup, authentication, idle, battery, storage and inventory requests. Bound both the close and worker completion times. Reconnect and compare the final inventory. |
+| `ble-fixture-recovery` | Creates one short recording. Pause and resume it, check busy-state rejection, interrupt its Bluetooth audio download, reconnect and verify playable audio. Delete the identified fixture and check the baseline again on a fresh connection. |
+| `wifi` | Existing transfer bench for the Bluetooth-to-Wi-Fi handoff. Requires an environment that permits direct local Wi-Fi and may require Android approval. |
+
+For changes that cross the recorder connection, also exercise the affected
+operation on hardware, interrupt it in flight, reconnect and verify the inventory.
+For destructive checks, capture a baseline and identify a newly created fixture
+before deleting it. Report physical-radio results separately from database and
+synthetic fault-injection tests.
+
 ## Release signing
 
 Preview APKs are downloadable CI artifacts. For a stable update identity, the
