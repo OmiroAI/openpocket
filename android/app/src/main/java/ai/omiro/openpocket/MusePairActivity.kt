@@ -33,6 +33,8 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
     private lateinit var portal: Button
     private lateinit var start: Button
     private lateinit var cancel: Button
+    private var usb = false
+    private lateinit var method: Button
     private lateinit var chatSettings: Button
     private lateinit var status: TextView
     private lateinit var instructions: TextView
@@ -61,8 +63,8 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
             setOnClickListener {
                 val clipboard = getSystemService(ClipboardManager::class.java)
                 val value = clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
-                if (value.startsWith("mgst_") || value.startsWith("musepair1.")) token.setText(value)
-                else token.error = "Copy a Muse Pair token or a personal SDK token first"
+                if (value.startsWith(if (usb) "mgst_" else "musepair1.")) token.setText(value)
+                else token.error = if (usb) "Copy your personal token from the Muse portal" else "Copy the pairing token from Muse Pair after approval"
             }
         }
         importFile = Button(this).apply {
@@ -106,7 +108,9 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
             text = "Recording chat ID"
             setOnClickListener { editChat() }
         }
-        listOf(back, instructions, portal, token, paste, importFile, helper, start, chatSettings, status, openMuse, cancel, disconnect).forEach { content.addView(it) }
+        usb = saved?.getBoolean("usb") ?: false
+        method = Button(this).apply { setOnClickListener { usb = !usb; token.text.clear(); render() } }
+        listOf(back, instructions, helper, portal, token, paste, importFile, start, status, method, openMuse, cancel, chatSettings, disconnect).forEach { content.addView(it) }
         setContentView(ScrollView(this).apply {
             addView(content)
             setOnApplyWindowInsetsListener { view, insets ->
@@ -151,7 +155,11 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
         val paired = vault.state().credentials != null
         if (!paired) {
             val input = token.text.toString().trim()
-            if (input.startsWith("musepair1.")) {
+            if (!usb && !input.startsWith("musepair1.")) {
+                token.error = "Paste the pairing token from the computer, or choose Import pairing file"
+                return
+            }
+            if (!usb) {
                 if (runCatching { MusePairToken.decode(input) }.isFailure) {
                     token.error = "Use the complete pairing token from Muse Pair"
                     return
@@ -213,34 +221,46 @@ class MusePairActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
         dialog.show()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("usb", usb)
+    }
+
     private fun render() {
         chatSettings.isEnabled = !MusePairService.active
         val paired = vault.state().credentials != null
         val active = MusePairService.active
         instructions.text = when {
             paired -> "Muse · " + connectionLabel(this) + "\nOpen Pocket sends recordings to a dedicated side chat. The first connection creates it and sends note-handling instructions."
-            active -> "With the pairing helper running, open Muse on your usual device. Choose Settings → Devices → Add a device and approve the name shown below. Return here for confirmation."
+            active -> "Follow the progress below. Return here for confirmation."
+            usb -> """
+                USB setup uses a data cable and a trusted computer.
+                1. Open the Muse token portal and paste your personal Gadget SDK token here. Tap Start USB pairing.
+                2. Enable USB debugging on this phone, plug it in and approve the computer. In Muse Pair, clear “Pair on this computer without USB” and choose Start pairing.
+                3. In Muse, open Settings → Devices → Add a device and approve the name shown by the helper. Return here for confirmation. You can then unplug and turn USB debugging off.
+            """.trimIndent()
             else -> """
-                Pair Open Pocket once to send transcripts to your personal Muse.
+                Connect once to send written transcripts to Muse. Meta’s Gadget SDK asks you to approve a nearby Bluetooth gadget. Your computer acts as that gadget during setup.
 
-                On your computer, run Muse Pair and approve the gadget in Muse. Paste the resulting pairing token here or import its file. USB debugging is unnecessary for this option.
-
-                For USB relay setup:
-                1. Open the Muse token portal, create a personal Gadget SDK token, and paste it below.
-                2. Make Open Pocket discoverable. Tap Continue. If you use the Muse Pair helper, open it on a nearby Bluetooth computer, connect this phone by USB, allow USB debugging for that computer, and choose Connect phone.
-                3. Approve Open Pocket. On an existing Muse-enabled device, open Muse → Settings → Devices → Add a device. Select the matching Open Pocket name.
-                4. Return here. Open Pocket checks the connection and creates a side chat with instructions for handling your notes. You can unplug the phone and close the helper.
+                1. On a Bluetooth computer, open Muse Pair. Open the Muse token portal, create a personal Gadget SDK token and paste it into Muse Pair. Choose Start pairing.
+                2. On any device signed in to your Muse, open Muse → Settings → Devices → Add a device. Match the name on the computer and approve it.
+                3. On the computer, choose Save to file and transfer the file privately to this phone, or choose Copy pairing token and transfer the text.
+                4. Here, choose Import pairing file, or paste the pairing token and tap Connect to Muse. Wait for Connected. You can then close the helper.
             """.trimIndent()
         }
+        method.visibility = if (!paired && !active) View.VISIBLE else View.GONE
+        method.text = if (usb) "Use setup without USB" else "Use USB relay instead"
+        token.hint = if (usb) "Personal Gadget SDK token" else "Pairing token from Muse Pair"
+        paste.text = if (usb) "Paste SDK token" else "Paste pairing token"
         helper.visibility = if (!paired) View.VISIBLE else View.GONE
         openMuse.visibility = if (paired || active) View.VISIBLE else View.GONE
         openMuse.text = if (paired) "Open Muse" else "Open Muse to pair a device"
         disconnect.visibility = if (paired && !active) View.VISIBLE else View.GONE
         token.visibility = if (paired || active) View.GONE else View.VISIBLE
-        portal.visibility = token.visibility
-        importFile.visibility = token.visibility
+        portal.visibility = if (usb) token.visibility else View.GONE
+        importFile.visibility = if (usb) View.GONE else token.visibility
         paste.visibility = token.visibility
-        start.text = if (!paired) "Continue" else if (state.contains("initializedChat")) "Check connection" else "Set up Open Pocket chat"
+        start.text = if (!paired) (if (usb) "Start USB pairing" else "Connect to Muse") else if (state.contains("initializedChat")) "Check connection" else "Set up Open Pocket chat"
         start.isEnabled = !active
         cancel.visibility = if (active) View.VISIBLE else View.GONE
         status.text = state.getString("status", "")

@@ -92,7 +92,7 @@ final class ProcessingSettings {
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(form);
         AlertDialog welcome = new AlertDialog.Builder(activity).setTitle("Set up transcription").setView(scroll)
-            .setNegativeButton("Keep audio only", (d,w) -> { book.finishSetup(); activity.refreshScreen(); summarySetup(); }).create();
+            .setNegativeButton("Keep audio only", (d,w) -> { book.finishSetup(); activity.refreshScreen(); summarySetup(true); }).create();
         welcome.setCancelable(false);
         welcome.show();
         local.setOnClickListener(v -> {
@@ -103,7 +103,7 @@ final class ProcessingSettings {
                 ModelDownloadWorker.enqueue(activity, model.id);
                 welcome.dismiss();
                 activity.refreshScreen();
-                summarySetup();
+                summarySetup(true);
             } catch (Exception e) { activity.toast("Could not set up transcription. Try again."); }
         });
         api.setOnClickListener(v -> {
@@ -239,7 +239,7 @@ final class ProcessingSettings {
                 } catch (IllegalArgumentException e) { throw e; }
                 catch (Exception e) { throw new IllegalStateException(e); }
             });
-            if(onboarding)editor.setOnDismissListener(d -> { if(!activity.isFinishing()){if(book.needsSetup())setup();else summarySetup();} });
+            if(onboarding)editor.setOnDismissListener(d -> { if(!activity.isFinishing()){if(book.needsSetup())setup();else summarySetup(true);} });
             if(choice!=null && !choice.active())form.addView(activity.button("Remove provider", () ->
                 new AlertDialog.Builder(activity).setTitle("Remove " + choice.name() + "?")
                     .setMessage("Queued recordings will finish with their saved settings.")
@@ -254,11 +254,22 @@ final class ProcessingSettings {
         catch (Exception e) { throw new IllegalArgumentException("Enter the full HTTPS endpoint."); }
     }
 
-    private void summarySetup(){
+    private void summarySetup(){ summarySetup(false); }
+
+    private void offerMuse(boolean onboarding){
+        if (!onboarding || activity.isFinishing() || store.processingProfile()==null) return;
+        new AlertDialog.Builder(activity).setTitle("Send finished transcripts to Muse?")
+            .setMessage("Muse can use the written text from your recordings as notes. To connect it once, you’ll need a nearby Bluetooth computer and a device signed in to Muse. You can also do this later in Settings → Agent → Muse.")
+            .setNegativeButton("Maybe later",null)
+            .setPositiveButton("Set up Muse",(d,w)->activity.startActivity(new android.content.Intent(activity,MusePairActivity.class))).show();
+    }
+
+    private void summarySetup(boolean onboarding){
         LinearLayout form=form();
         label(form,"Gemma creates titles, categories and descriptions on this phone after a one-time 769 MiB download.");
         AlertDialog picker=new AlertDialog.Builder(activity).setTitle("Set up summaries").setView(form)
-            .setNegativeButton("Close",null).create();
+            .setNegativeButton("Close",(d,w)->offerMuse(onboarding)).create();
+        picker.setOnCancelListener(d->offerMuse(onboarding));
         for(String kind:List.of(Gemma.NAME,SummaryWorker.LOCAL,SummaryWorker.CODEX,SummaryWorker.API,"Off")){
             form.addView(activity.button(kind,()->{
                 picker.dismiss();
@@ -272,13 +283,14 @@ final class ProcessingSettings {
                 }else if(kind.equals(SummaryWorker.LOCAL) || kind.equals("Off")){
                     try{SummaryWorker.configure(activity,store,null);new AppSettings(activity).summaries(!kind.equals("Off"));activity.refreshScreen();}
                     catch(Exception e){activity.toast("Could not save summary preference");}
-                }else remoteSummary(kind);
+                }else {remoteSummary(kind,onboarding);return;}
+                offerMuse(onboarding);
             }));
         }
         picker.show();
     }
 
-    private void remoteSummary(String kind){
+    private void remoteSummary(String kind,boolean onboarding){
         try{
             boolean api=kind.equals(SummaryWorker.API);
             JSONObject saved=new JSONObject();
@@ -294,7 +306,7 @@ final class ProcessingSettings {
             url.setHint(api?"https://server.example/v1":"https://server.example/summary");
             EditText model=api?activity.field(form,"Model ID",saved.optString("model"),false):null;
             EditText token=activity.field(form,api?"API key (optional)":"Bridge access key",saved.optString("token"),true);
-            dialog(kind,form,"Use for summaries",()->{
+            AlertDialog editor=dialog(kind,form,"Use for summaries",()->{
                 String address=endpoint(url),key=token.getText().toString().trim();
                 String modelId=api?model.getText().toString().trim():"";
                 if(api && modelId.isEmpty())throw new IllegalArgumentException("Enter the model ID your server uses.");
@@ -305,6 +317,7 @@ final class ProcessingSettings {
                     new AppSettings(activity).summaries(true);
                 }catch(Exception e){throw new IllegalStateException(e);}
             });
+            if(onboarding)editor.setOnDismissListener(d->offerMuse(true));
         }catch(Exception e){activity.toast("Could not open summary settings");}
     }
 
