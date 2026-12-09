@@ -20,6 +20,7 @@ public class BenchInstrumentation extends Instrumentation {
         if("summary".equals(args.getString("mode"))){summary(context);result.putString("stream","PASS: completed transcript queued and summary persisted with original provider");}
         else if("models".equals(args.getString("mode"))){modelConcurrency(context);result.putString("stream","PASS: independent model verification during a blocked download");}
         else if("share".equals(args.getString("mode"))){share(context);result.putString("stream","PASS: audio-only restart, read-only audio URI, short and long transcript sharing");}
+        else if("concurrent-delete".equals(args.getString("mode"))){concurrentDelete(context);result.putString("stream","PASS: library reads completed during repeated recording deletions");}
         else if("library-delete".equals(args.getString("mode"))){libraryDelete(context);result.putString("stream","PASS: both deletion scopes");}
         else if("paused-delete".equals(args.getString("mode"))){pausedDelete(context);result.putString("stream","PASS: deleting a paused recording clears its pending processing before resume");}
         else if("standalone".equals(args.getString("mode"))){standalone(context);result.putString("stream","PASS: local transcript committed by background worker");}
@@ -187,6 +188,58 @@ public class BenchInstrumentation extends Instrumentation {
         }
     }
 
+    private void concurrentDelete(Context context) throws Exception {
+        check(context.getPackageName().endsWith(".standalonebench"),"Use an isolated benchmark installation");
+        String database="concurrent-delete-"+UUID.randomUUID()+".db";
+        Store store=new Store(context,database);
+        File root=Files.createTempDirectory(context.getCacheDir().toPath(),"concurrent-delete").toFile();
+        for(int i=0;i<80;i++){
+            File audio=new File(root,i+".m4a");
+            Files.write(audio.toPath(),new byte[]{1});
+            store.savePhone(audio,System.currentTimeMillis(),1,null,true);
+        }
+        var rows=store.recordings();
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try{
+            var db=store.getWritableDatabase();
+            var writer=new java.util.concurrent.atomic.AtomicReference<Thread>();
+            var reader=new java.util.concurrent.atomic.AtomicReference<Thread>();
+            java.util.concurrent.Future<?> deletes,reads;
+            // Queue a real deletion first, then a library refresh, on the same SQLite connection.
+            db.beginTransaction();
+            try{
+                deletes=pool.submit(()->{
+                    writer.set(Thread.currentThread());
+                    for(Recording row:rows)check(store.deleteFromLibrary(row,root,false),"Fixture deletion failed");
+                });
+                awaitDatabaseWait(writer);
+                reads=pool.submit(()->{
+                    reader.set(Thread.currentThread());
+                    for(int i=0;i<400;i++)store.recordings();
+                });
+                awaitDatabaseWait(reader);
+            }finally{db.endTransaction();}
+            deletes.get(15,java.util.concurrent.TimeUnit.SECONDS);
+            reads.get(15,java.util.concurrent.TimeUnit.SECONDS);
+            check(store.recordings().isEmpty(),"Fixture rows remain");
+        }finally{
+            pool.shutdownNow();
+            if(pool.awaitTermination(1,java.util.concurrent.TimeUnit.SECONDS)){
+                store.close();context.deleteDatabase(database);root.delete();
+            }
+        }
+    }
+    private void awaitDatabaseWait(java.util.concurrent.atomic.AtomicReference<Thread> worker) throws Exception {
+        long deadline=android.os.SystemClock.elapsedRealtime()+5000;
+        while(android.os.SystemClock.elapsedRealtime()<deadline){
+            Thread thread=worker.get();
+            if(thread!=null)for(StackTraceElement frame:thread.getStackTrace())
+                if(frame.getClassName().equals("android.database.sqlite.SQLiteConnectionPool")
+                    && frame.getMethodName().equals("waitForConnection"))return;
+            Thread.sleep(5);
+        }
+        throw new AssertionError("Worker did not queue for the database");
+    }
     private void libraryDelete(Context context) throws Exception {
         String database="delete-test-"+UUID.randomUUID()+".db";
         File root=Files.createTempDirectory(context.getCacheDir().toPath(),"delete-test").toFile();

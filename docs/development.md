@@ -8,6 +8,10 @@ in ignored `android/local.properties`. Install the debug APK through authorized
 ADB access. The explicit test APK contains private provisioning and bench modes;
 none of those modes run in offline QA or ship in the release APK.
 
+The Android instrumentation mode `concurrent-delete` exercises deletion while
+the Library reads the same store. Run it on the isolated `standaloneBench`
+installation. It creates a temporary library of synthetic recordings.
+
 ## Release signing
 
 Preview APKs are downloadable CI artifacts. For a stable update identity, the

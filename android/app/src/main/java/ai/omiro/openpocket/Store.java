@@ -107,7 +107,7 @@ final class Store extends SQLiteOpenHelper {
         SQLiteDatabase db=getWritableDatabase();
         db.beginTransaction();
         try{
-            Recording r=recording(selected.id);
+            Recording r=recording(db,selected.id);
             if(r==null)return !audioOnly;
             if(audioOnly && r.localPath==null)return false;
             if(!audioOnly && android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM processing WHERE id=? AND stage IN ('route','manual_send') AND error IS NULL",new String[]{r.id})!=0)return false;
@@ -277,7 +277,11 @@ final class Store extends SQLiteOpenHelper {
         getWritableDatabase().update("recordings",v,"destination_id IS NULL AND id NOT IN (SELECT id FROM processing)",null);
     }
     synchronized Recording recording(String id) {
-        try(Cursor c=getReadableDatabase().rawQuery(RECORDING_ROWS+" WHERE r.id=?",new String[]{id})) { return c.moveToFirst()?from(c):null; }
+        return recording(getReadableDatabase(),id);
+    }
+    // Transaction callers already hold the database connection. Avoid acquiring the Store monitor here.
+    private Recording recording(SQLiteDatabase db,String id) {
+        try(Cursor c=db.rawQuery(RECORDING_ROWS+" WHERE r.id=?",new String[]{id})) { return c.moveToFirst()?from(c):null; }
     }
     synchronized List<Recording> recordings() {
         ArrayList<Recording> rows=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery(RECORDING_ROWS+" ORDER BY r.created_at DESC",null)){while(c.moveToNext())rows.add(from(c));}return rows;
@@ -311,7 +315,7 @@ final class Store extends SQLiteOpenHelper {
         SQLiteDatabase db=getWritableDatabase();
         db.beginTransaction();
         try{
-            Recording r=recording(id);
+            Recording r=recording(db,id);
             if(r==null || !r.delivered() || r.deliveredAt>cutoff)return false;
             if(r.localPath==null || r.localPath.equals(playingPath))return false;
             String name=r.device.equals("phone")?new java.io.File(r.file).getName():Protocol.remoteStem(r.device,r.file)+".mp3";
