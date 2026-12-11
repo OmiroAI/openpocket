@@ -564,7 +564,10 @@ final class ProcessingSettings {
         try(Cursor c=store.getReadableDatabase().rawQuery("SELECT transcript,rerun_draft IS NOT NULL,stage,summary,summary_error,summary_profile FROM processing WHERE id=?",new String[]{recording.id})){
             if(c.moveToFirst()){
                 String text=c.getString(0);
-                if(!text.isBlank()) action(menu,"Share transcript",()->share(recording,text));
+                if(!text.isBlank()) {
+                    String summary=c.getString(3);
+                    action(menu,"Share transcript",()->shareTranscript(recording,text,summary));
+                }
                 if(!text.isBlank() && new AppSettings(activity).summaries() && LocalSummary.available(c.getString(2),c.getInt(1)!=0)){
                     String generated=c.getString(3);
                     if(generated!=null)action(menu,"Share summary",()->share(recording,generated));
@@ -618,6 +621,13 @@ final class ProcessingSettings {
             }
         }
     }
+    private void shareTranscript(Recording recording,String transcript,String summary){
+        try {
+            var intent=RecordingShare.transcriptFile(activity,recording,transcript,store.recordingContext(recording.id),summary);
+            activity.startActivity(android.content.Intent.createChooser(intent,null));
+        } catch(java.io.IOException | IllegalArgumentException e){activity.toast("Unable to share this recording");}
+    }
+
     private void share(Recording recording,String transcript){
         try {
             var intent=transcript==null ? RecordingShare.audio(activity,recording) :

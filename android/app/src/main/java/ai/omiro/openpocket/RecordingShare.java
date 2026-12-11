@@ -34,6 +34,21 @@ final class RecordingShare {
         return attachment(app, file, title(r) + ".txt", "text/plain");
     }
 
+    static Intent transcriptFile(Context app, Recording r, String text, String description, String summary) throws IOException {
+        String name = r.title.isBlank() ? (r.device.equals("phone") ? "Phone recording" : "Pocket recording") : r.title;
+        java.util.Date date = new java.util.Date(r.createdAt);
+        String displayDate = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(date);
+        String fileDate = new java.text.SimpleDateFormat("yyyy-MM-dd_HHmmss", java.util.Locale.US).format(date);
+        File directory = new File(app.getCacheDir(), "shared-transcripts");
+        Files.createDirectories(directory.toPath());
+        File[] old = directory.listFiles();
+        if (old != null) for (File f : old)
+            if (f.lastModified() < System.currentTimeMillis() - 86400000L) f.delete();
+        File file = File.createTempFile("transcript-", ".txt", directory);
+        Files.writeString(file.toPath(), TranscriptFile.content(name, displayDate, description, summary, text), StandardCharsets.UTF_8);
+        return attachment(app, file, TranscriptFile.filename(name, fileDate), "text/plain");
+    }
+
     private static String title(Recording r) {
         String name = r.title.isBlank() ? "Recording" : r.title;
         return name.substring(0, Math.min(name.length(), 100)).replaceAll("[^\\p{L}\\p{N} ._-]", "_");
