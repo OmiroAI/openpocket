@@ -45,7 +45,8 @@ final class RecordingShare {
         if (old != null) for (File f : old)
             if (f.lastModified() < System.currentTimeMillis() - 86400000L) f.delete();
         File file = File.createTempFile("transcript-", ".txt", directory);
-        Files.writeString(file.toPath(), TranscriptFile.content(name, displayDate, description, summary, text), StandardCharsets.UTF_8);
+        String content = TranscriptFile.content(name, displayDate, description, summary, text);
+        Files.write(file.toPath(), content.getBytes(StandardCharsets.UTF_8));
         return attachment(app, file, TranscriptFile.filename(name, fileDate), "text/plain");
     }
 
