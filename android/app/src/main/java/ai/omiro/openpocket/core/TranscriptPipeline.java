@@ -21,7 +21,7 @@ public final class TranscriptPipeline {
         if(index!=next)throw new IllegalStateException("Out-of-order audio");
         String text=provider.transcribe(pcm,count);
         if(cancellation.stopped())throw new InterruptedException();
-        checkpoint.commit(index,text);
+        checkpoint.commit(index,MossTranscript.format(text,index));
         next++;
     }
 }
