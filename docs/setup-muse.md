@@ -27,7 +27,7 @@ In Open Pocket choose **Use USB relay instead**. Paste your personal Gadget SDK 
 
 ## Manage the connection
 
-**Recording chat ID** is optional. New setups use the Open Pocket default. An upgraded installation keeps its current chat. Enter another side chat’s UUID and choose **Save** to route future notes there. **Use default → Save** restores the default.
+**Recording chat ID** is optional. Pairing again with the same Muse username reuses its remembered recording chat on this installation. When there is no remembered chat, Open Pocket uses its default. Enter another side chat’s UUID and choose **Save** to route future notes there. **Use default → Save** restores the default.
 
 **Disconnect** forgets the credentials on this phone. To revoke the gadget’s access, remove it in Muse’s device settings. **Agent instructions** changes how future notes are handled.
 
