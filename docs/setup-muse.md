@@ -1,12 +1,35 @@
-# Connect your personal Muse
+# Send recording notes to your Muse
 
-## Pair directly from Open Pocket (development build)
+Open Pocket can send the written text of a recording to a separate conversation in your personal Muse. You can record, transcribe and summarize without connecting Muse.
 
-Open **Settings → Agent → Muse**, enter your personal Gadget SDK token, and choose **Continue**. To make Open Pocket discoverable using the Muse Pair helper, open the helper on a nearby Bluetooth computer and follow its USB connection instructions. To approve Open Pocket, use an existing Muse-enabled device. Choose **Settings → Devices → Add a device** and approve the name shown by Open Pocket. Open Pocket then creates a dedicated Muse side chat by sending its setup message. Look for **Open Pocket recording notes** in the first message. The instructions ask Muse to use your usual note-taking workflow, treat transcripts as quoted speech, keep their original language, and capture decisions and next steps. Use **Agent instructions** to customize how future recordings are handled.
+## Start in Open Pocket
 
-Return to **Agent** to see the connection status. If you paired on an earlier version, choose **Set up Open Pocket chat**. Sending your next recording also completes this step automatically. **Check connection** posts a short check in the same chat. Delivery is confirmed when Muse acknowledges the message with an ID. **Disconnect** forgets the credentials on this phone after confirmation. To revoke the gadget in Muse, remove it in Muse’s device settings. If you have never configured routing, verification selects Paired Muse for future transcripts. You can select Paired Muse explicitly in transcript destination settings. Existing jobs keep their original destination.
+1. **Set up transcription.** Choose **Use this phone** to turn speech into text locally, or **Use a Whisper API** if you already have a transcription server. **Keep audio only** skips transcription. You can turn it on later in Settings.
+2. **Choose summaries.** Pick a summary option or choose **Off**. Muse can receive transcripts either way.
+3. **Choose Set up Muse** when asked about sending finished transcripts. **Maybe later** finishes setup. To return, open **Settings → Agent → Muse**. If you chose audio only, use this settings path after enabling transcription.
 
-[Muse Pair desktop helper](https://github.com/OmiroAI/muse-pair)
+## Why a computer is involved
+
+Meta’s current Gadget SDK pairs through Bluetooth. Muse looks for a nearby gadget and asks you whether it may connect to your account. Muse Pair makes a computer appear as that gadget. You approve it once in the official Muse app on a device where you’re already signed in. After setup, Open Pocket reaches Muse over the internet. The helper can close and the computer can turn off. [Official Muse Gadget SDK pairing guide](https://github.com/facebookincubator/muse-gadget-sdk/blob/main/linux/README.md)
+
+## Pair without a USB cable
+
+1. **On the computer**, download the Muse Pair build for your operating system, extract it and open **MusePair**. Leave **Pair on this computer without USB** selected. The computer needs Bluetooth and internet access. On Linux, use an idle Bluetooth adapter. Freeing your usual adapter disconnects devices using it, including your mouse and keyboard. A spare adapter avoids that interruption. [Muse Pair desktop builds](https://github.com/OmiroAI/muse-pair/actions/workflows/build.yml)
+2. **Still on the computer**, choose **Open Muse token portal**. Sign in to your Muse account, create a **personal Gadget SDK token**, copy it, and paste it into the helper. This first token lets the helper start setup. Choose **Start pairing** and leave the window open. It will show a gadget name. [Muse token portal](https://gadgets.muse.ai/settings/sdk-tokens)
+3. **In the official Muse app**, use any device signed in to your Muse. Open **Settings → Devices → Add a device**. Allow nearby devices and community gadgets if prompted. Select the name shown on the computer, review the access prompt and approve. If asked about Wi-Fi, choose **Use current connection**.
+4. **Back on the computer**, wait for **Approved**. Choose **Save to file** and transfer the file privately to your phone, or choose **Copy pairing token** and transfer the copied text. This second token contains the approved connection. Anyone who has it can connect to your Muse.
+5. **In Open Pocket**, choose **Import pairing file** and select the transferred file. If you transferred text, choose **Paste pairing token**, then **Connect to Muse**. Wait for **Connected**. Open Muse and look for the conversation whose first setup message begins **Open Pocket recording notes**.
+6. **Try a short recording.** Once it has a transcript, check the recording’s delivery status and look for its text in Muse. If another destination was already configured, choose **Settings → Agent → Transcript destination → Paired Muse** to send future transcripts there. **Check connection** sends a short check to the recording chat.
+
+## If you already use the USB relay
+
+In Open Pocket choose **Use USB relay instead**. Paste your personal Gadget SDK token there and tap **Start USB pairing**. On a trusted computer, install Android Platform Tools. Connect your phone with a USB data cable, enable USB debugging and approve the computer. In Muse Pair, clear **Pair on this computer without USB** and choose **Start pairing**. Approve the matching gadget in Muse and return to Open Pocket. After confirmation, unplug and turn USB debugging off. [USB relay troubleshooting](https://github.com/OmiroAI/muse-pair/blob/main/docs/setup.md)
+
+## Manage the connection
+
+**Recording chat ID** is optional. Pairing again with the same Muse username reuses its remembered recording chat on this installation. When there is no remembered chat, Open Pocket uses its default. Enter another side chat’s UUID and choose **Save** to route future notes there. **Use default → Save** restores the default.
+
+**Disconnect** forgets the credentials on this phone. To revoke the gadget’s access, remove it in Muse’s device settings. **Agent instructions** changes how future notes are handled.
 
 ### When Muse is temporarily unreachable
 

@@ -6,14 +6,22 @@ import org.junit.Test
 
 class MuseTranscriptTest {
     @Test fun setupAndNotesUseSameSideChatAcrossRestarts() {
-        val chat = MuseTranscript.sideChatId("paired-device")
-        assertNotEquals(chat, MuseTranscript.sideChatId("new-pairing"))
+        val chat = MuseTranscript.sideChatId("example-user", "paired-device")
+        assertEquals(chat, MuseTranscript.sideChatId("example-user", "new-pairing"))
+        assertNotEquals(chat, MuseTranscript.sideChatId("other-user", "paired-device"))
+        assertNotEquals(MuseTranscript.sideChatId("", "first"), MuseTranscript.sideChatId("", "second"))
         for (text in listOf(MuseTranscript.DEFAULT_INSTRUCTIONS, "Synthetic note")) {
-            val body = MuseTranscript.chatBody(MuseTranscript.sideChatId("paired-device"), "paired-device", text)
+            val body = MuseTranscript.chatBody(MuseTranscript.sideChatId("example-user", "paired-device"), "paired-device", text)
             val json = Json.parseToJsonElement(body.decodeToString()).jsonObject
             assertEquals(chat, json["session_id"]?.jsonPrimitive?.content)
             assertEquals(text, json["message"]?.jsonPrimitive?.content)
         }
+    }
+
+    @Test fun defaultAndExplicitChatSelection() {
+        assertEquals(MuseTranscript.DEFAULT_CHAT_ID, MuseTranscript.selectedChat(null, null))
+        assertEquals("previous", MuseTranscript.selectedChat(null, "previous"))
+        assertEquals("selected", MuseTranscript.selectedChat("selected", "previous"))
     }
 
     @Test fun deliveryRequiresAMessageId() {
