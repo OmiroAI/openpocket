@@ -572,7 +572,7 @@ public class MainActivity extends Activity {
                 if(!paused)timer.start();
                 hero.addView(timer);
             }
-            title(hero,paused ? "Recording paused" : phoneSource ? "Recording on this phone" :
+            title(hero,paused ? (phoneSource ? "This phone recording paused" : "Pocket recording paused") : phoneSource ? "Recording on this phone" :
                 engine.lastControl==null ? "Pocket is active" : "Recording on Pocket",20);
             if(phoneSource && waveform!=null){
                 if(waveform.getParent() instanceof ViewGroup parent)parent.removeView(waveform);
@@ -580,11 +580,9 @@ public class MainActivity extends Activity {
                 hero.addView(waveform,new LinearLayout.LayoutParams(-1,dp(44)));
             }
             boolean unknown=!phoneSource && engine.lastControl==null;
-            Button pause=button(unknown?"Controls":paused?"Resume":"Pause",()->{
+            if(unknown)hero.addView(text("Recording or paused · choose an action",14,muted));
+            Button pause=button(paused?"Resume":"Pause",()->{
                 if(phoneSource)pausePhone();
-                else if(unknown)new AlertDialog.Builder(this).setTitle("Pocket recording")
-                    .setItems(new String[]{"Pause","Resume"},(dialog,index)->pocketControl(index==0?
-                        PocketBleClient.Control.PAUSE:PocketBleClient.Control.RESUME)).show();
                 else pocketControl(paused?PocketBleClient.Control.RESUME:PocketBleClient.Control.PAUSE);
             });
             Button stop=button(phoneSource?"Save":"Stop and save",()->{if(phoneSource)stopPhone();else pocketControl(PocketBleClient.Control.STOP);});
@@ -598,12 +596,20 @@ public class MainActivity extends Activity {
                 discardLayout.setMarginEnd(dp(8));
                 actions.addView(discard,discardLayout);
                 actions.setGravity(Gravity.CENTER_VERTICAL);
-                captureIcon(pause,paused?R.drawable.ic_record_dot:R.drawable.ic_pause,false);
-                captureIcon(stop,R.drawable.ic_stop,true);
             }
+            captureIcon(pause,paused?R.drawable.ic_record_dot:R.drawable.ic_pause,false);
+            captureIcon(stop,R.drawable.ic_stop,true);
             actions.addView(pause,new LinearLayout.LayoutParams(0,-2,1));
+            if(unknown){
+                Button resume=button("Resume",()->pocketControl(PocketBleClient.Control.RESUME));
+                resume.setEnabled(!controlPending);
+                captureIcon(resume,R.drawable.ic_record_dot,false);
+                LinearLayout.LayoutParams resumeLayout=new LinearLayout.LayoutParams(0,-2,1);
+                resumeLayout.setMarginStart(dp(8));
+                actions.addView(resume,resumeLayout);
+            }
             LinearLayout.LayoutParams saveLayout=new LinearLayout.LayoutParams(0,-2,1);
-            if(phoneSource)saveLayout.setMarginStart(dp(8));
+            saveLayout.setMarginStart(dp(8));
             actions.addView(stop,saveLayout);
             hero.addView(actions);
             return;
