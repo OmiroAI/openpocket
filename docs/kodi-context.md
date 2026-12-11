@@ -41,3 +41,5 @@ A saved transcript can coexist with an unconfirmed Muse delivery. Verify the del
 For recorder changes, exercise inventory, acknowledged start/stop and single-file deletion against a fresh short test recording. Pocket can return a timestamp with the start acknowledgment and include PH entries in folder totals. Delete takes separate folder and timestamp fields. Verify the baseline after reconnecting before reporting device removal. [PR #30](https://github.com/OmiroAI/openpocket/pull/30)
 
 For Bluetooth changes, test cancellation during connection setup and while a command is waiting for its reply. Bound the time for both close and worker exit, then reconnect and check the recorder inventory. A successful retry alone can hide a worker still blocked on the previous session. See the [hardware recovery tests](development.md) and [PR #32](https://github.com/OmiroAI/openpocket/pull/32).
+
+When pairing or chat routing changes, check the architecture guide against the current setup headings and chat selection order. [Open Pocket PR #33](https://github.com/OmiroAI/openpocket/pull/33)
