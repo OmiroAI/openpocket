@@ -46,7 +46,7 @@ Pocket transfers recordings directly to your phone over Bluetooth or Wi-Fi. Reco
   <a href="docs/assets/screenshots/details.png"><img src="docs/assets/screenshots/details.png" alt="Recording details with an example transcript" width="32%"></a>
 </p>
 
-[Recorder setup](docs/setup.md) · [Muse side chat](docs/setup-muse.md) · [Hermes](docs/setup-hermes.md) · [Summary providers](docs/setup-summaries.md)
+[Pocket download preview](docs/assets/screenshots/pocket.png) · [Recorder setup](docs/setup.md) · [Muse side chat](docs/setup-muse.md) · [Hermes](docs/setup-hermes.md) · [Summary providers](docs/setup-summaries.md)
 
 ## Contribute
 
