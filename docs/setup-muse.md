@@ -19,7 +19,11 @@ Meta’s current Gadget SDK pairs through Bluetooth. Muse looks for a nearby gad
 3. **In the official Muse app**, use any device signed in to your Muse. Open **Settings → Devices → Add a device**. Allow nearby devices and community gadgets if prompted. Select the name shown on the computer, review the access prompt and approve. If asked about Wi-Fi, choose **Use current connection**.
 4. **Back on the computer**, wait for **Approved**. Choose **Save to file** and transfer the file privately to your phone, or choose **Copy pairing token** and transfer the copied text. This second token contains the approved connection. Anyone who has it can connect to your Muse.
 5. **In Open Pocket**, choose **Import pairing file** and select the transferred file. If you transferred text, choose **Paste pairing token**, then **Connect to Muse**. Wait for **Connected**. Open Muse and look for the conversation whose first setup message begins **Open Pocket recording notes**.
-6. **Try a short recording.** Once it has a transcript, check the recording’s delivery status and look for its text in Muse. If another destination was already configured, choose **Settings → Agent → Transcript destination → Paired Muse** to send future transcripts there. **Check connection** sends a short check to the recording chat.
+6. **Try a short recording.** Once it has a transcript, check the recording’s delivery status and look for Muse’s response in the recording chat. If another destination was already configured, choose **Settings → Agent → Transcript destination → Paired Muse** to send future transcripts there. **Check connection** sends a short check to the recording chat.
+
+## How a transcript reaches Muse
+
+For each recording, Open Pocket posts a short request in your recording chat. Muse reads the transcript, its context and your instructions directly from the phone as a temporary text file. Only that recording is available to the gadget command. Keep the phone online until delivery finishes. Open Pocket marks the recording delivered when Muse confirms it received the whole file. If the connection drops, check the chat before retrying because Muse may already have read some or all of the notes.
 
 ## If you already use the USB relay
 

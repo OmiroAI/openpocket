@@ -69,13 +69,12 @@ internal object MuseTranscript {
 
     @Throws(BeforeSend::class)
     @JvmStatic fun send(context: Context, date: String, transcript: String, note: String, instructions: String) = runBlocking {
-        val message = listOf("Open Pocket recording · $date", instructions, note, transcript)
+        val message = listOf("Open Pocket recording · $date", instructions, note, "Transcript:\n$transcript")
             .filter { it.isNotBlank() }.joinToString("\n\n")
-        if (message.toByteArray().size > MAX_ASK_TEXT) throw BeforeSend("This recording exceeds the Muse message size limit.")
-        useChat(context, message)
+        useChat(context, MuseTranscriptFile(message))
     }
 
-    suspend fun useChat(context: Context, recording: String? = null) = delivery.withLock {
+    suspend fun useChat(context: Context, recording: MuseTranscriptFile? = null) = delivery.withLock {
         val vault = MuseVault(context)
         val ready = CompletableDeferred<Unit>()
         val gatewayFailed = AtomicBoolean()
@@ -83,7 +82,7 @@ internal object MuseTranscript {
             .addInterceptor { chain ->
                 chain.proceed(chain.request()).also { if (it.code == 502) gatewayFailed.set(true) }
             }.build()
-        val client = Client(Config(store = vault, displayName = "Open Pocket", sdkToken = vault.read("sdk").orEmpty(),
+        val client = Client(Config(store = vault, commands = recording?.commands.orEmpty(), displayName = "Open Pocket", sdkToken = vault.read("sdk").orEmpty(),
             http = http, onState = { if (it.phase == Phase.Online) ready.complete(Unit) }))
         coroutineScope {
             val link = launch { client.run() }
@@ -120,8 +119,49 @@ internal object MuseTranscript {
                     check(prefs.edit().putString("initializedChat", chat).commit())
                 if (chats.getString(key, null) != chat)
                     check(chats.edit().putString(key, chat).commit())
-                if (recording != null) post(recording)
+                if (recording != null) {
+                    post(recording.prompt)
+                    awaitReceipt(session, headers, chat, recording)
+                }
             } finally { link.cancel() }
         }
     }
+
+    private suspend fun awaitReceipt(session: Session, headers: List<Header>, chat: String, file: MuseTranscriptFile) {
+        val body = buildJsonObject { put("session_id", chat) }.toString().toByteArray()
+        val stream = session.openStream("POST", "/chat/subscribe", headers + Header("accept", "application/x-ndjson"), body, true)
+        // The pinned SDK handles client.invoke on its main chat subscription only.
+        val invoke = Session::class.java.getDeclaredMethod("clientInvoked", ChatEvent::class.java).apply { isAccessible = true }
+        try {
+            coroutineScope {
+                val reader = launch {
+                    val seen = mutableSetOf<String>()
+                    val pending = java.io.ByteArrayOutputStream()
+                    while (isActive) {
+                        when (val frame = stream.inbound.receive()) {
+                            is Inbound.Head -> check(frame.status in 200..299)
+                            Inbound.End -> throw java.io.IOException("Muse closed the recording chat")
+                            is Inbound.Chunk -> try {
+                                for (byte in frame.data) {
+                                    if (byte != 10.toByte()) {
+                                        check(pending.size() < 2 * 1024 * 1024)
+                                        pending.write(byte.toInt())
+                                    } else {
+                                        val event = ChatEvent.parse(pending.toString("UTF-8"))
+                                        pending.reset()
+                                        if (event?.event == "client.invoke" &&
+                                            file.ownsInvocation(event.str("command_id"), event.str("params_json")) &&
+                                            seen.add(event.str("invoke_id"))) invoke.invoke(session, event)
+                                    }
+                                }
+                            } finally { frame.release() }
+                        }
+                    }
+                }
+                try { withTimeout(5 * 60_000L) { file.confirmed.await() } }
+                finally { reader.cancelAndJoin() }
+            }
+        } finally { stream.close(true) }
+    }
+
 }

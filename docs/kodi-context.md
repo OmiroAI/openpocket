@@ -49,3 +49,5 @@ overly wide with two on Pocket. Keep both rows centered using the shared
 [capture sizing](product/visual-design.md) and check both layouts alongside
 the full-width phone waveform. Verified with simulated recording screens in
 [PR #45](https://github.com/OmiroAI/openpocket/pull/45).
+
+For Muse file delivery, a chat post acknowledgment confirms only the prompt. Verify that Muse requested the complete synthetic file and returned its final receipt. Exercise both a short note and multichunk UTF-8 text, and keep unrelated side-chat requests out of the active transfer. See the [Muse setup and delivery guide](setup-muse.md).
