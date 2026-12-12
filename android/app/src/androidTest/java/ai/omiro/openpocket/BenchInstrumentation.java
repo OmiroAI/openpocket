@@ -19,6 +19,10 @@ public class BenchInstrumentation extends Instrumentation {
         Context context=getTargetContext();
         if("summary".equals(args.getString("mode"))){summary(context);result.putString("stream","PASS: completed transcript queued and summary persisted with original provider");}
         else if("muse-import".equals(args.getString("mode"))){museImport(context);result.putString("stream","PASS: desktop pairing file reached verification and a rejected grant was discarded");}
+        else if("recent".equals(args.getString("mode"))){
+            recent(context);
+            result.putString("stream","PASS: latest three include older and delivered recordings");
+        }
         else if("models".equals(args.getString("mode"))){modelConcurrency(context);result.putString("stream","PASS: independent model verification during a blocked download");}
         else if("share".equals(args.getString("mode"))){share(context);result.putString("stream","PASS: audio-only restart, read-only audio URI, short and long transcript sharing");}
         else if("concurrent-delete".equals(args.getString("mode"))){concurrentDelete(context);result.putString("stream","PASS: six delete/cleanup contention scenarios completed and preserved recording state");}
@@ -42,6 +46,22 @@ public class BenchInstrumentation extends Instrumentation {
         else {state(context);result.putString("stream","PASS: persistent state, destination isolation, immutable attempted delivery, retry, and Keystore storage\n");}
         finish(-1,result);
     }catch(Throwable e){result.putString("stream","FAIL: "+e.getClass().getSimpleName()+" "+safe(e)+"\n");finish(0,result);}}
+    private void recent(Context context){
+        String name="recent-"+UUID.randomUUID()+".db";
+        try(Store store=new Store(context,name)){
+            check(store.recentRecordings().isEmpty(),"Empty library should show an empty recent list");
+            for(int i=1;i<=4;i++){
+                store.getWritableDatabase().execSQL("INSERT INTO recordings(id,device,folder,file,state,created_at,duration_seconds,updated_at,created_iso,receipt,delivered_at) "+
+                    "VALUES(?,?,'','sample','delivered',?,1,1,'','receipt',1)",
+                    new Object[]{"row"+i,i%2==0?"phone":"pocket",i});
+            }
+            List<Recording> rows=store.recentRecordings();
+            check(rows.size()==3,"Recent limit");
+            for(int i=0;i<3;i++)check(rows.get(i).id.equals("row"+(4-i)),"Recent order");
+            check(store.recordings().size()==4,"Library must keep every recording");
+        }finally{context.deleteDatabase(name);}
+    }
+
     private void museImport(Context context) throws Exception {
         check(context.getPackageName().endsWith(".standalonebench"), "Use isolated bench");
         MuseVault vault = new MuseVault(context);

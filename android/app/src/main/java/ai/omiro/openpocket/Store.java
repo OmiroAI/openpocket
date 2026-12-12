@@ -78,10 +78,9 @@ final class Store extends SQLiteOpenHelper {
         "WHEN p.stage='done' AND p.progress='Transcript delivered' THEN coalesce(p.transcript_sent_at,0) " +
         "ELSE 0 END AS confirmed_at FROM recordings r LEFT JOIN processing p ON p.id=r.id";
 
-    List<Recording> recentRecordings(long now){
+    synchronized List<Recording> recentRecordings(){
         ArrayList<Recording> rows=new ArrayList<>();
-        String query="SELECT * FROM ("+RECORDING_ROWS+") WHERE created_at>? AND (confirmed_at=0 OR confirmed_at>?) ORDER BY created_at DESC";
-        try(Cursor c=getReadableDatabase().rawQuery(query,new String[]{Long.toString(now-86400000L),Long.toString(now-3600000L)})){
+        try(Cursor c=getReadableDatabase().rawQuery(RECORDING_ROWS+" ORDER BY r.created_at DESC,r.id DESC LIMIT 3",null)){
             while(c.moveToNext())rows.add(from(c));
         }
         return rows;
@@ -284,7 +283,7 @@ final class Store extends SQLiteOpenHelper {
         try(Cursor c=db.rawQuery(RECORDING_ROWS+" WHERE r.id=?",new String[]{id})) { return c.moveToFirst()?from(c):null; }
     }
     synchronized List<Recording> recordings() {
-        ArrayList<Recording> rows=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery(RECORDING_ROWS+" ORDER BY r.created_at DESC",null)){while(c.moveToNext())rows.add(from(c));}return rows;
+        ArrayList<Recording> rows=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery(RECORDING_ROWS+" ORDER BY r.created_at DESC,r.id DESC",null)){while(c.moveToNext())rows.add(from(c));}return rows;
     }
     private String str(Cursor c,String k){return c.getString(c.getColumnIndexOrThrow(k));}
     private long num(Cursor c,String k){return c.getLong(c.getColumnIndexOrThrow(k));}

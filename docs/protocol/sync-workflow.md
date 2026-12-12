@@ -22,4 +22,6 @@ This is the recorder-side workflow. Agent endpoint, authentication, scheduling, 
 
 Verify pairing, listing, BLE boundary handling, Wi-Fi cleanup, network restoration, short-transfer detection, and duplicate prevention on the target firmware and Android versions. Offline QA cannot establish radio or recorder behavior.
 
+After three consecutive connection failures, automatic Pocket attempts stop until the app returns to the foreground or the user retries. Local processing continues. A successful connection resets the count.
+
 Closing a BLE session releases pending connection, service-discovery and notification-subscription waits. A new session reconnects and authenticates before retrying a command. See the [physical recovery checks](../development.md#local-checks).

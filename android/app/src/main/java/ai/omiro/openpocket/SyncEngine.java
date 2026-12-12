@@ -75,9 +75,17 @@ final class SyncEngine {
         PocketWifiClient w=wifi;if(w!=null)w.close();
         PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;clearCaptureState();
     }
-    void syncNow(){if(!worker.isShutdown())worker.execute(this::cycle);}
+    static final int MAX_ATTEMPTS=3;
+    private volatile int failedConnections;
+    private volatile boolean connecting;
+    boolean connecting(){return connecting;}
+    int connectionAttempt(){return Math.min(MAX_ATTEMPTS,failedConnections+1);}
+    boolean retriesPaused(){return failedConnections>=MAX_ATTEMPTS;}
+    void syncNow(){
+        if(!worker.isShutdown())worker.execute(()->{failedConnections=0;cycle();});
+    }
     void playing(String path){playingPath=path;}
-    void retry(String id){worker.execute(()->{store.retry(id);cycle();});}
+    void retry(String id){worker.execute(()->{store.retry(id);failedConnections=0;cycle();});}
     private String recorderKey(String address)throws Exception{
         String key=secrets.get("binding:"+address);
         if(key==null&&address.equalsIgnoreCase(settings.device())){
@@ -106,6 +114,7 @@ final class SyncEngine {
                 pocket.enroll(key);
                 secrets.put("binding:"+address,key);
                 settings.device(address);
+                failedConnections=0;
                 result.done(null);
                 cycle();
             }catch(Exception e){
@@ -126,6 +135,7 @@ final class SyncEngine {
             pocket=new PocketBleClient(context);
             pocket.connect(address);pocket.authenticate(credential);
             secrets.put("binding:"+address,credential);settings.device(address);
+            failedConnections=0;
             result.done(null);cycle();
         }catch(Exception e){if(pocket!=null)pocket.close();pocket=null;result.done(safe(e));}});
     }
@@ -137,7 +147,7 @@ final class SyncEngine {
             finally{
                 synchronized(this){
                     pendingDeletions--;
-                    if(pendingDeletions==0 && !settings.downloadsPaused())syncNow();
+                    if(pendingDeletions==0 && !settings.downloadsPaused())worker.execute(this::cycle);
                 }
             }
         });
@@ -221,11 +231,11 @@ final class SyncEngine {
                     (error==null?"":" Remaining deletions stopped. "+error));
             }
         };
-        if(action.equals("retry"))worker.execute(operation);
+        if(action.equals("retry")){worker.execute(operation);syncNow();}
         else submitDeletion(operation);
     }
     private void cycle(){if(pendingDeletions>0||!screenVisible||!visible||worker.isShutdown())return;store.retryDue();cleanup();
-        try{String address=settings.device();if(!address.isBlank())syncPocket(address);}catch(Protocol.IncompleteInventory incomplete){
+        try{String address=settings.device();if(!address.isBlank() && (!retriesPaused() || connected()))syncPocket(address);}catch(Protocol.IncompleteInventory incomplete){
             if(visible){store.event("recorder",incomplete.getMessage());changed(incomplete.getMessage());}
             return;
         }catch(Exception e){PocketBleClient p=pocket;if(p!=null)p.close();pocket=null;if(visible){store.event("recorder",safe(e));changed(safe(e));}}
@@ -281,10 +291,23 @@ final class SyncEngine {
         });
     }
     private void connectPocket(String address) throws Exception {
-        if(pocket==null||!pocket.isConnected()){clearCaptureState();changed("Connecting to Pocket");PocketBleClient p=new PocketBleClient(context);pocket=p;
-            try{p.connect(address);p.authenticate(recorderKey(address));}
-            catch(Exception failure){p.close();throw failure;}
-            store.event("recorder","Pocket connected");}
+        if(connected())return;
+        clearCaptureState();
+        connecting=true;
+        changed("Connecting to Pocket");
+        PocketBleClient client=new PocketBleClient(context);
+        pocket=client;
+        long session=foregroundVersion;
+        try{
+            client.connect(address);
+            client.authenticate(recorderKey(address));
+            failedConnections=0;
+        }catch(Exception failure){
+            client.close();
+            if(screenVisible && foregroundVersion==session)failedConnections++;
+            throw failure;
+        }finally{connecting=false;}
+        store.event("recorder","Pocket connected");
     }
     private void syncPocket(String address)throws Exception{
         connectPocket(address);
@@ -314,7 +337,9 @@ final class SyncEngine {
     private void download(Recording r){File directory=new File(context.getFilesDir(),"recordings");if(!directory.isDirectory()&&!directory.mkdirs()){fail(r,"Private storage unavailable");return;}
         String stem=Protocol.remoteStem(r.device,r.file);File temp=new File(directory,"."+stem+".part"),target=new File(directory,stem+".mp3");
         switchMessage=null;
-        try{if(directory.getUsableSpace()<110_000_000)throw new AgentApi.Failure("Phone storage is low");store.state(r.id,"downloading",null,0,null);changed("Downloading recording");long size=downloadAudio(r.id,new PocketFile(r.folder,r.file,r.durationSeconds),temp);
+        try{if(directory.getUsableSpace()<110_000_000)throw new AgentApi.Failure("Phone storage is low");store.state(r.id,"downloading",null,0,null);activeDownload=new DownloadProgress(r.id,wifiThisCycle?Transport.PREPARING_WIFI:Transport.BLUETOOTH,"");
+            changed("Downloading recording");
+            long size=downloadAudio(r.id,new PocketFile(r.folder,r.file,r.durationSeconds),temp);
             MediaExtractor extractor=new MediaExtractor();try{extractor.setDataSource(temp.getAbsolutePath());if(extractor.getTrackCount()==0)throw new IOException();}finally{extractor.release();}
             String hash=AgentApi.digest(temp);java.nio.file.Files.move(temp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);
             store.downloaded(r.id,target.getAbsolutePath(),size,hash);store.event("download","Recording saved and checked");changed("Recording downloaded");
@@ -330,8 +355,10 @@ final class SyncEngine {
     private volatile String switchRequested, switchMessage;
     private volatile int batchIndex, batchTotal;
     DownloadProgress activeDownload(){return activeDownload;}
-    int batchIndex(){return batchIndex;}
-    int batchTotal(){return batchTotal;}
+    String batchLabel(){
+        int total=batchTotal;
+        return total>1?"Recording "+batchIndex+" of "+total:"1 recording";
+    }
     String switchMessage(){return switchMessage;}
     synchronized String switchToWifi(String id){
         DownloadProgress current=downloadProgress(id);
