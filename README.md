@@ -3,8 +3,8 @@
 Turn a conversation into a note your personal agent can use. Open Pocket is an open-source Android app from SuperNerds. Press the button on a Pocket recorder or record with your phone, then open the transcript in your library or send it to the agent you already use.
 
 <p align="center">
-  <a href="https://heypocket.com/">
-    <img src="docs/assets/open-pocket.jpg" alt="A phone showing Open Pocket’s recording controls beside a pink Pocket recorder" width="900">
+  <a href="docs/assets/open-pocket.png">
+    <img src="docs/assets/open-pocket.png" alt="A phone showing Open Pocket’s recording controls beside a pink Pocket recorder" width="900">
   </a>
 </p>
 
