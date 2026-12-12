@@ -24,6 +24,8 @@ Turn a conversation into a note your personal agent can use. Open Pocket is an o
 
 Pocket transfers recordings directly to your phone over Bluetooth or Wi-Fi. Recording with the phone microphone skips the transfer. Whisper can run on the phone or on a server you choose. Once the transcript is ready, you can read it in Library. You can enable summaries and agent delivery independently.
 
+> **No rooting required.** Open Pocket pairs with your recorder over Bluetooth without rooting it or changing its firmware. [Learn how pairing works](docs/setup.md).
+
 ## Agents and models
 
 | What you want to do | On your phone | With a service you choose |
@@ -41,16 +43,26 @@ Pocket transfers recordings directly to your phone over Bluetooth or Wi-Fi. Reco
 3. Choose **This phone** to record immediately, or pair your recorder under **Settings → Find Pocket**. Open **Library** to read a transcript. To share finished notes automatically, connect your agent in Settings.
 
 <p align="center">
+  <a href="docs/assets/screenshots/pocket-recording.png"><img src="docs/assets/screenshots/pocket-recording.png" alt="Recording on Pocket with a timer and centered Pause and Save buttons" width="32%"></a>
   <a href="docs/assets/screenshots/record.png"><img src="docs/assets/screenshots/record.png" alt="Phone recording in progress with elapsed time, waveform, and discard, pause, and save controls" width="32%"></a>
+</p>
+
+<p align="center">
+  <a href="docs/assets/screenshots/pocket.png"><img src="docs/assets/screenshots/pocket.png" alt="Downloading the second of five Pocket recordings over Bluetooth, 64% complete" width="32%"></a>
   <a href="docs/assets/screenshots/library.png"><img src="docs/assets/screenshots/library.png" alt="Library of recordings with duration and processing status" width="32%"></a>
   <a href="docs/assets/screenshots/details.png"><img src="docs/assets/screenshots/details.png" alt="Recording details with an example transcript" width="32%"></a>
 </p>
 
-[Pocket download preview](docs/assets/screenshots/pocket.png) · [Recorder setup](docs/setup.md) · [Muse side chat](docs/setup-muse.md) · [Hermes](docs/setup-hermes.md) · [Summary providers](docs/setup-summaries.md)
+[Recorder setup](docs/setup.md) · [Muse side chat](docs/setup-muse.md) · [Hermes](docs/setup-hermes.md) · [Summary providers](docs/setup-summaries.md)
 
 ## Contribute
 
-We welcome Pocket and Android compatibility reports, on-device transcription benchmarks, and contributions for new agents and recorders. When reporting an issue, include the app version, phone model and what happened. Use sample audio if a recording is needed.
+We’re especially looking for people to help with two projects.
+
+- **Support more recorders.** Add support for another recording device and test pairing, recording and audio transfer on the hardware.
+- **Bring Open Pocket to iPhone.** Help build the iOS app or test recording, transfers and transcription on your iPhone as builds become available.
+
+We also welcome new agent integrations, on-device transcription benchmarks and [compatibility reports](https://github.com/OmiroAI/openpocket/issues). When reporting an issue, include the app version, phone model and what happened. Use sample audio if a recording is needed.
 
 For a local build, initialize the Muse SDK with `git submodule update --init android/vendor/portal-muse`. With JDK 17, Android SDK 35, a host C++ compiler and `glslc` available, run `./android/gradlew -p android assembleDebug testDebugUnitTest`.
 
