@@ -828,6 +828,7 @@ public class MainActivity extends Activity {
         });
         agents.addView(location);
 
+        content.addView(button("Open-source licenses",()->LicenseDialog.show(this)));
         content.addView(text("Open Pocket · Your recorder, without a subscription.",12,muted));}
     private void updateStorage(){if(storageUsage==null)return;long used=0;for(Recording r:store.recordings())if(r.localPath!=null)used+=new File(r.localPath).length();storageUsage.setText(formatBytes(used)+" on this phone");}
     private String recordingStatus(Recording r,String processing){

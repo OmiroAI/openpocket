@@ -19,6 +19,10 @@ public class BenchInstrumentation extends Instrumentation {
         Context context=getTargetContext();
         if("summary".equals(args.getString("mode"))){summary(context);result.putString("stream","PASS: completed transcript queued and summary persisted with original provider");}
         else if("muse-import".equals(args.getString("mode"))){museImport(context);result.putString("stream","PASS: desktop pairing file reached verification and a rejected grant was discarded");}
+        else if("licenses".equals(args.getString("mode"))){
+            licenses(context);
+            result.putString("stream","PASS: every bundled notice is indexed and readable offline");
+        }
         else if("capture-times".equals(args.getString("mode"))){
             captureTimes(context);
             result.putString("stream","PASS: Pocket time upgrade, mixed-source ordering and time zone changes");
@@ -50,6 +54,20 @@ public class BenchInstrumentation extends Instrumentation {
         else {state(context);result.putString("stream","PASS: persistent state, destination isolation, immutable attempted delivery, retry, and Keystore storage\n");}
         finish(-1,result);
     }catch(Throwable e){result.putString("stream","FAIL: "+e.getClass().getSimpleName()+" "+safe(e)+"\n");finish(0,result);}}
+    private void licenses(Context context) throws IOException {
+        var assets=context.getAssets();
+        Set<String> remaining=new HashSet<>(Arrays.asList(assets.list("licenses")));
+        check(!remaining.isEmpty(),"Missing license directory");
+        for(var notice:LicenseDialog.NOTICES){
+            check(remaining.remove(notice.asset()),"Missing or duplicate notice: "+notice.asset());
+            List<String> blocks=LicenseDialog.read(assets,notice);
+            check(!blocks.isEmpty() && !blocks.get(0).isBlank(),"Empty notice: "+notice.asset());
+            if(notice.asset().equals("ONNX-ThirdPartyNotices.txt"))
+                check(blocks.size()>1,"Long notices should be split for scrolling");
+        }
+        check(remaining.isEmpty(),"Unlisted licenses: "+remaining);
+    }
+
     private void captureTimes(Context context){
         String name="capture-times-"+UUID.randomUUID()+".db";
         TimeZone original=TimeZone.getDefault();
