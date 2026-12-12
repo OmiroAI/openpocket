@@ -3,6 +3,7 @@ package ai.omiro.openpocket
 import android.content.Context
 import dev.wobsoriano.muse.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.ReceiveChannel
 import okhttp3.OkHttpClient
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
@@ -120,48 +121,61 @@ internal object MuseTranscript {
                 if (chats.getString(key, null) != chat)
                     check(chats.edit().putString(key, chat).commit())
                 if (recording != null) {
-                    post(recording.prompt)
-                    awaitReceipt(session, headers, chat, recording)
+                    deliver(session, headers, chat, recording, ::post)
                 }
             } finally { link.cancel() }
         }
     }
 
-    private suspend fun awaitReceipt(session: Session, headers: List<Header>, chat: String, file: MuseTranscriptFile) {
+    private const val CHAT_UNAVAILABLE = "Could not open the Muse recording chat. Check the connection and retry."
+
+    private suspend fun deliver(session: Session, headers: List<Header>, chat: String,
+                                file: MuseTranscriptFile, post: suspend (String) -> Unit) {
         val body = buildJsonObject { put("session_id", chat) }.toString().toByteArray()
-        val stream = session.openStream("POST", "/chat/subscribe", headers + Header("accept", "application/x-ndjson"), body, true)
         // The pinned SDK handles client.invoke on its main chat subscription only.
         val invoke = Session::class.java.getDeclaredMethod("clientInvoked", ChatEvent::class.java).apply { isAccessible = true }
+        val stream = try {
+            session.openStream("POST", "/chat/subscribe", headers + Header("accept", "application/x-ndjson"), body, true)
+        } catch (e: MuseException) { throw BeforeSend(CHAT_UNAVAILABLE) }
         try {
-            coroutineScope {
-                val reader = launch {
-                    val seen = mutableSetOf<String>()
-                    val pending = java.io.ByteArrayOutputStream()
-                    while (isActive) {
-                        when (val frame = stream.inbound.receive()) {
-                            is Inbound.Head -> check(frame.status in 200..299)
-                            Inbound.End -> throw java.io.IOException("Muse closed the recording chat")
-                            is Inbound.Chunk -> try {
-                                for (byte in frame.data) {
-                                    if (byte != 10.toByte()) {
-                                        check(pending.size() < 2 * 1024 * 1024)
-                                        pending.write(byte.toInt())
-                                    } else {
-                                        val event = ChatEvent.parse(pending.toString("UTF-8"))
-                                        pending.reset()
-                                        if (event?.event == "client.invoke" &&
-                                            file.ownsInvocation(event.str("command_id"), event.str("params_json")) &&
-                                            seen.add(event.str("invoke_id"))) invoke.invoke(session, event)
-                                    }
-                                }
-                            } finally { frame.release() }
-                        }
-                    }
-                }
-                try { withTimeout(5 * 60_000L) { file.confirmed.await() } }
-                finally { reader.cancelAndJoin() }
-            }
+            deliver(stream.inbound, file, post, { invoke.invoke(session, it) }, { session.backlog })
         } finally { stream.close(true) }
     }
 
+    internal suspend fun deliver(inbound: ReceiveChannel<Inbound>, file: MuseTranscriptFile,
+                                 post: suspend (String) -> Unit, invoke: (ChatEvent) -> Unit,
+                                 backlog: () -> Long) {
+        val head = withTimeoutOrNull(30_000) { inbound.receiveCatching().getOrNull() }
+        if (head !is Inbound.Head || head.status !in 200..299) throw BeforeSend(CHAT_UNAVAILABLE)
+        withTimeout(5 * 60_000L) {
+            val reader = launch(start = CoroutineStart.UNDISPATCHED) {
+                val seen = mutableSetOf<String>()
+                val pending = java.io.ByteArrayOutputStream()
+                while (isActive) {
+                    when (val frame = inbound.receive()) {
+                        is Inbound.Head -> check(frame.status in 200..299)
+                        Inbound.End -> throw java.io.IOException("Muse closed the recording chat")
+                        is Inbound.Chunk -> try {
+                            for (byte in frame.data) {
+                                if (byte != 10.toByte()) {
+                                    check(pending.size() < 2 * 1024 * 1024)
+                                    pending.write(byte.toInt())
+                                } else {
+                                    val event = ChatEvent.parse(pending.toString("UTF-8"))
+                                    pending.reset()
+                                    if (event?.event == "client.invoke" &&
+                                        file.ownsInvocation(event.str("command_id"), event.str("params_json")) &&
+                                        seen.add(event.str("invoke_id"))) invoke(event)
+                                }
+                            }
+                        } finally { frame.release() }
+                    }
+                }
+            }
+            try {
+                post(file.prompt)
+                file.awaitReply(backlog)
+            } finally { reader.cancelAndJoin() }
+        }
+    }
 }
