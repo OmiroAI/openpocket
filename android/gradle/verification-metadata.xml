@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification">
+    <configuration>
+        <verify-metadata>false</verify-metadata>
+        <verify-signatures>false</verify-signatures>
+        <trusted-artifacts>
+            <!-- Preserve existing verification behavior outside the pinned runtime. -->
+            <trust group="^(?!org[.]k2fsa$).*$" regex="true"/>
+        </trusted-artifacts>
+    </configuration>
+    <components>
+        <component group="org.k2fsa" name="sherpa-onnx" version="1.12.14">
+            <artifact name="sherpa-onnx-1.12.14.aar">
+                <sha256 value="5a629a899888cb2760e245d9d5340858b15591aee7fa13644cf57199ff2829b9"/>
+            </artifact>
+        </component>
+    </components>
+</verification-metadata>
