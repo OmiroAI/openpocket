@@ -595,18 +595,24 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void captureIcon(Button button,int resource,boolean primaryAction){
+    private void addCaptureAction(LinearLayout row,Button button,int resource,boolean primaryAction){
         if(primaryAction)primary(button);
         else button.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x18000000),background(surface,12),null));
         var icon=getDrawable(resource).mutate();
         icon.setTint(primaryAction?Color.WHITE:ink);
-        icon.setBounds(0,0,dp(36),dp(36));
+        icon.setBounds(0,0,dp(28),dp(28));
         button.setTextColor(primaryAction?Color.WHITE:ink);
         button.setTextSize(14);
         button.setGravity(Gravity.CENTER);
         button.setCompoundDrawables(null,icon,null,null);
         button.setCompoundDrawablePadding(dp(2));
+        button.setPadding(dp(4),dp(7),dp(4),dp(6));
+        button.setMinimumHeight(dp(64));
+        // The centered row wraps its contents. Share any shortfall on narrow screens.
+        LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(dp(80),-2,1);
+        if(row.getChildCount()>0)layout.setMarginStart(dp(16));
+        row.addView(button,layout);
     }
 
     private void captureControls(LinearLayout hero) {
@@ -650,30 +656,21 @@ public class MainActivity extends Activity {
             stop.setContentDescription("Stop and save");
             pause.setEnabled(!controlPending);stop.setEnabled(!controlPending);
             LinearLayout actions=new LinearLayout(this);
+            actions.setGravity(Gravity.CENTER);
+            actions.setPadding(0,dp(8),0,0);
             if(phoneSource){
                 Button discard=button("Discard",this::confirmDiscardPhone);
                 discard.setContentDescription("Discard recording");
-                captureIcon(discard,R.drawable.ic_trash,false);
-                LinearLayout.LayoutParams discardLayout=new LinearLayout.LayoutParams(0,-2,1);
-                discardLayout.setMarginEnd(dp(8));
-                actions.addView(discard,discardLayout);
-                actions.setGravity(Gravity.CENTER_VERTICAL);
+                addCaptureAction(actions,discard,R.drawable.ic_trash,false);
             }
-            captureIcon(pause,paused?R.drawable.ic_record_dot:R.drawable.ic_pause,false);
-            captureIcon(stop,R.drawable.ic_stop,true);
-            actions.addView(pause,new LinearLayout.LayoutParams(0,-2,1));
+            addCaptureAction(actions,pause,paused?R.drawable.ic_record_dot:R.drawable.ic_pause,false);
             if(unknown){
                 Button resume=button("Resume",()->pocketControl(PocketBleClient.Control.RESUME));
                 resume.setEnabled(!controlPending);
-                captureIcon(resume,R.drawable.ic_record_dot,false);
-                LinearLayout.LayoutParams resumeLayout=new LinearLayout.LayoutParams(0,-2,1);
-                resumeLayout.setMarginStart(dp(8));
-                actions.addView(resume,resumeLayout);
+                addCaptureAction(actions,resume,R.drawable.ic_record_dot,false);
             }
-            LinearLayout.LayoutParams saveLayout=new LinearLayout.LayoutParams(0,-2,1);
-            saveLayout.setMarginStart(dp(8));
-            actions.addView(stop,saveLayout);
-            hero.addView(actions);
+            addCaptureAction(actions,stop,R.drawable.ic_stop,true);
+            hero.addView(actions,new LinearLayout.LayoutParams(-2,-2));
             return;
         }
         if(!phoneSource && (engine.connecting() || !engine.connected())){

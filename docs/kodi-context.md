@@ -43,3 +43,9 @@ For recorder changes, exercise inventory, acknowledged start/stop and single-fil
 For Bluetooth changes, test cancellation during connection setup and while a command is waiting for its reply. Bound the time for both close and worker exit, then reconnect and check the recorder inventory. A successful retry alone can hide a worker still blocked on the previous session. See the [hardware recovery tests](development.md) and [PR #32](https://github.com/OmiroAI/openpocket/pull/32).
 
 When pairing or chat routing changes, check the architecture guide against the current setup headings and chat selection order. [Open Pocket PR #33](https://github.com/OmiroAI/openpocket/pull/33)
+
+Full-width capture buttons looked crowded with three actions on the phone and
+overly wide with two on Pocket. Keep both rows centered using the shared
+[capture sizing](product/visual-design.md) and check both layouts alongside
+the full-width phone waveform. Verified with simulated recording screens in
+[PR #45](https://github.com/OmiroAI/openpocket/pull/45).
