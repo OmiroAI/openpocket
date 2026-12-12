@@ -21,7 +21,7 @@ final class Store extends SQLiteOpenHelper {
     final CaptureLocation location;
     private final Context app;
     Store(Context context) { this(context,"openpocket.db"); }
-    Store(Context context,String name) { super(context,name,null,14); app=context.getApplicationContext(); location = new CaptureLocation(context); }
+    Store(Context context,String name) { super(context,name,null,15); app=context.getApplicationContext(); location = new CaptureLocation(context); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE destinations(id TEXT PRIMARY KEY,name TEXT NOT NULL,url TEXT NOT NULL,remote_id TEXT NOT NULL)");
         db.execSQL("CREATE TABLE recordings(id TEXT PRIMARY KEY,device TEXT NOT NULL,folder TEXT NOT NULL,file TEXT NOT NULL,state TEXT NOT NULL,local_path TEXT,destination_id TEXT,error TEXT,created_at INTEGER NOT NULL,duration_seconds INTEGER NOT NULL,size INTEGER NOT NULL DEFAULT 0,delivered_at INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,created_iso TEXT NOT NULL,sha256 TEXT,approved INTEGER NOT NULL DEFAULT 1,attempted INTEGER NOT NULL DEFAULT 0,on_pocket INTEGER NOT NULL DEFAULT 1,receipt TEXT,location TEXT)");
@@ -38,7 +38,21 @@ final class Store extends SQLiteOpenHelper {
         addDeliveryIssue(db);
         addDeletionResult(db);
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); if(oldVersion<11)addRecordingMetadata(db); if(oldVersion<12)addTranscriptOffsets(db); if(oldVersion<13)addDeliveryIssue(db); if(oldVersion<14)addDeletionResult(db); }
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) { if(oldVersion<2) db.execSQL("ALTER TABLE recordings ADD COLUMN location TEXT"); if(oldVersion<3)createProcessing(db); else if(oldVersion<4)db.execSQL("ALTER TABLE processing ADD COLUMN progress TEXT"); if(oldVersion<5)ProviderBook.create(db,true); if(oldVersion<6)createAgentContext(db); if(oldVersion<7)addLibraryFields(db); if(oldVersion<8)addRerunDraft(db); if(oldVersion<9)addDeliveryClock(db); if(oldVersion<10)SummaryWorker.schema(db); if(oldVersion<11)addRecordingMetadata(db); if(oldVersion<12)addTranscriptOffsets(db); if(oldVersion<13)addDeliveryIssue(db); if(oldVersion<14)addDeletionResult(db);
+        if(oldVersion<15)correctPocketTimes(db);
+    }
+
+    // Rebuild from the original filename, never from the offset at upgrade time.
+    private static void correctPocketTimes(SQLiteDatabase db){
+        try(Cursor rows=db.rawQuery("SELECT id,file FROM recordings WHERE device!='phone' ORDER BY rowid",null)){
+            while(rows.moveToNext()){
+                Instant start=Protocol.pocketStart(rows.getString(1));
+                if(start==null)continue;
+                db.execSQL("UPDATE recordings SET created_at=?,created_iso=? WHERE id=?",
+                    new Object[]{start.toEpochMilli(),start.toString(),rows.getString(0)});
+            }
+        }
+    }
     private static void addDeletionResult(SQLiteDatabase db){
         db.execSQL("ALTER TABLE recordings ADD COLUMN deletion_message TEXT");
         db.execSQL("ALTER TABLE recordings ADD COLUMN deletion_action TEXT");
@@ -78,10 +92,9 @@ final class Store extends SQLiteOpenHelper {
         "WHEN p.stage='done' AND p.progress='Transcript delivered' THEN coalesce(p.transcript_sent_at,0) " +
         "ELSE 0 END AS confirmed_at FROM recordings r LEFT JOIN processing p ON p.id=r.id";
 
-    List<Recording> recentRecordings(long now){
+    synchronized List<Recording> recentRecordings(){
         ArrayList<Recording> rows=new ArrayList<>();
-        String query="SELECT * FROM ("+RECORDING_ROWS+") WHERE created_at>? AND (confirmed_at=0 OR confirmed_at>?) ORDER BY created_at DESC";
-        try(Cursor c=getReadableDatabase().rawQuery(query,new String[]{Long.toString(now-86400000L),Long.toString(now-3600000L)})){
+        try(Cursor c=getReadableDatabase().rawQuery(RECORDING_ROWS+" ORDER BY r.created_at DESC,r.id DESC LIMIT 3",null)){
             while(c.moveToNext())rows.add(from(c));
         }
         return rows;
@@ -247,7 +260,8 @@ final class Store extends SQLiteOpenHelper {
         if(android.database.DatabaseUtils.longForQuery(getReadableDatabase(),"SELECT count(*) FROM dismissed_recordings WHERE id=?",new String[]{id})!=0)return;
         Recording existing=recording(id);
         if(existing!=null){ContentValues v=new ContentValues();v.put("on_pocket",1);getWritableDatabase().update("recordings",v,"id=?",new String[]{id});return;}
-        long created=Protocol.timestampMillis(file.name);
+        Instant start=Protocol.pocketStart(file.name);
+        long created=start==null?0:start.toEpochMilli();
         ContentValues v=new ContentValues();v.put("id",id);v.put("device",device);v.put("folder",file.folder);v.put("file",file.name);v.put("state","pending");v.put("destination_id",destinationId);v.put("location",location.near(created));v.put("created_at",created);v.put("created_iso",Instant.ofEpochMilli(created).toString());v.put("duration_seconds",file.durationSeconds);v.put("updated_at",System.currentTimeMillis());
         getWritableDatabase().insertOrThrow("recordings",null,v);
     }
@@ -284,7 +298,7 @@ final class Store extends SQLiteOpenHelper {
         try(Cursor c=db.rawQuery(RECORDING_ROWS+" WHERE r.id=?",new String[]{id})) { return c.moveToFirst()?from(c):null; }
     }
     synchronized List<Recording> recordings() {
-        ArrayList<Recording> rows=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery(RECORDING_ROWS+" ORDER BY r.created_at DESC",null)){while(c.moveToNext())rows.add(from(c));}return rows;
+        ArrayList<Recording> rows=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery(RECORDING_ROWS+" ORDER BY r.created_at DESC,r.id DESC",null)){while(c.moveToNext())rows.add(from(c));}return rows;
     }
     private String str(Cursor c,String k){return c.getString(c.getColumnIndexOrThrow(k));}
     private long num(Cursor c,String k){return c.getLong(c.getColumnIndexOrThrow(k));}

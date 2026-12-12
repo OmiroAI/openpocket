@@ -21,7 +21,7 @@ import java.util.*;
 public class MainActivity extends Activity {
     private int ink, muted, paper, accent, soft, surface;
     private Store store;private AppSettings settings;private SecureStore secrets;private SyncEngine engine;
-    private LinearLayout root,content;private ScrollView scroll;private TextView liveStatus;private String status="Ready to connect";private boolean settingsScreen;private boolean attentionOnly;
+    private LinearLayout root,content;private ScrollView scroll;private SyncEngine.Transport displayedTransport;private String status="Ready to connect";private boolean settingsScreen;private boolean attentionOnly;
     private final androidx.lifecycle.Observer<String> processingUpdates=id->{if(!settingsScreen)renderRecordings();};
     private boolean libraryScreen, deliveredOnly, phoneSource, controlPending;
     private MicWaveform waveform;
@@ -62,7 +62,17 @@ public class MainActivity extends Activity {
         ink=getColor(R.color.pocket_ink); muted=getColor(R.color.pocket_muted); paper=getColor(R.color.pocket_page);
         accent=getColor(R.color.pocket_accent); soft=getColor(R.color.pocket_soft); surface=getColor(R.color.pocket_surface);
         engine=SyncEngine.shared(this);store=engine.store;settings=new AppSettings(this);secrets=new SecureStore(this);phoneSource=getPreferences(MODE_PRIVATE).getBoolean("phone_source",settings.device().isBlank());getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);render();new ProcessingSettings(this,store).setup();}
-    private final SyncEngine.Listener syncUpdates=s->runOnUiThread(()->{status=s;updateDownloadLabel();if(engine.transferring())offerSessionNotifications();if(liveStatus!=null && !phoneSource)liveStatus.setText(friendlyStatus(s));if(transferProgress!=null&&s.contains("%")){transferProgress.setVisibility(View.VISIBLE);try{transferProgress.setIndeterminate(false);transferProgress.setProgress(Integer.parseInt(s.substring(s.lastIndexOf("·")+1).replace("%", "").trim()));}catch(Exception ignored){}}if(!settingsScreen){if(s.contains("%"))updateTransferLabel();else renderRecordings();}else updateStorage();});
+    private final SyncEngine.Listener syncUpdates=s->runOnUiThread(()->{
+        status=s;
+        if(engine.transferring())offerSessionNotifications();
+        if(settingsScreen){updateStorage();return;}
+        SyncEngine.DownloadProgress current=engine.activeDownload();
+        if(s.contains("%") && current!=null && transferLabel!=null &&
+                current.id().equals(transferLabel.getTag()) && displayedTransport==current.transport()){
+            updateTransferLabel();
+            updateDownloadLabel();
+        }else renderRecordings();
+    });
     @Override protected void onStart(){super.onStart();engine.listener(syncUpdates);PhoneCaptureService.session.observeForever(captureUpdates);ProcessingWorker.updates.observeForever(processingUpdates);store.scheduleProcessing();if(locationEnabled())store.location.start();if(!BuildConfig.DEBUG||!getIntent().getBooleanExtra("bench",false))engine.visible(true);}
     @Override protected void onStop(){super.onStop();engine.listener(null);ProcessingWorker.updates.removeObserver(processingUpdates);store.location.stop();PhoneCaptureService.session.removeObserver(captureUpdates);stopScan();stopPlayback();engine.visible(false);}
 
@@ -110,57 +120,102 @@ public class MainActivity extends Activity {
         View divider=new View(this);divider.setBackgroundColor(getColor(R.color.pocket_divider));root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         LinearLayout nav=new LinearLayout(this);nav.setBackgroundColor(surface);nav.addView(navItem("Record",!settingsScreen&&!libraryScreen,0),new LinearLayout.LayoutParams(0,-2,1));nav.addView(navItem("Library",!settingsScreen&&libraryScreen,1),new LinearLayout.LayoutParams(0,-2,1));nav.addView(navItem("Settings",settingsScreen,2),new LinearLayout.LayoutParams(0,-2,1));root.addView(nav);
         if(settingsScreen)renderSettings();else renderRecordings();}
-    private String friendlyStatus(String value){
-        if(settings.device().isBlank())return "No Pocket connected";
-        if(value.equals("Ready to connect"))return "Checking connection…";
-        if(value.equals("Pocket connected · queue checked"))return "Pocket connected";
-        if(value.equals("Pocket disconnected · local queue checked"))return "Pocket disconnected";
-        if(value.startsWith("Joining Pocket Wi-Fi"))return "Joining Pocket Wi-Fi…";
-        return value;
+    private String recordingTime(Recording r){
+        Date date=new Date(r.createdAt);
+        String day=android.text.format.DateUtils.isToday(r.createdAt)?"Today":DateFormat.getDateInstance(DateFormat.MEDIUM).format(date);
+        return day+", "+android.text.format.DateFormat.getTimeFormat(this).format(date);
+    }
+    private String downloadName(Recording r){
+        return recordingTime(r)+" · "+RecordingPresentation.duration(r.durationSeconds);
+    }
+    private void switchWifi(String id){
+        new AlertDialog.Builder(this).setTitle("Switch to Wi-Fi?")
+            .setMessage("This recording will start downloading again from the beginning.")
+            .setNegativeButton("Keep Bluetooth",null)
+            .setPositiveButton("Restart on Wi-Fi",(d,w)->{
+                String error=engine.switchToWifi(id);
+                if(error!=null)toast(error);
+            }).show();
+    }
+    private void downloadMenu(View anchor,SyncEngine.DownloadProgress progress){
+        PopupMenu popup=new PopupMenu(this,anchor);
+        if(progress.transport()==SyncEngine.Transport.BLUETOOTH)
+            popup.getMenu().add("Switch to Wi-Fi").setOnMenuItemClickListener(item->{switchWifi(progress.id());return true;});
+        boolean paused=settings.downloadsPaused();
+        popup.getMenu().add(paused?"Resume downloads":"Pause after this recording").setOnMenuItemClickListener(item->{
+            if(paused)withPermission(engine::resumeDownloads);else engine.pauseDownloads(false);
+            return true;
+        });
+        popup.getMenu().add("Stop downloads now").setOnMenuItemClickListener(item->{engine.pauseDownloads(true);return true;});
+        popup.show();
+    }
+    private void downloadCard(){
+        SyncEngine.DownloadProgress progress=engine.transferring()?engine.activeDownload():null;
+        if(progress==null && !settings.downloadsPaused())return;
+        LinearLayout panel=card();
+        panel.setPadding(dp(16),dp(4),dp(8),dp(14));
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        panel.addView(row);
+        if(progress==null){
+            addGlyph(row,R.drawable.ic_pause,accent,22);
+            row.addView(text("Downloads paused",16,ink),new LinearLayout.LayoutParams(0,-2,1));
+            row.addView(button("Resume",()->withPermission(engine::resumeDownloads)),new LinearLayout.LayoutParams(-2,-2));
+            return;
+        }
+        displayedTransport=progress.transport();
+        boolean wifi=displayedTransport!=SyncEngine.Transport.BLUETOOTH;
+        ImageView icon=addGlyph(row,wifi?R.drawable.ic_wifi:R.drawable.ic_bluetooth,muted,20);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        icon.setContentDescription(displayedTransport.label);
+        String batch=settings.downloadsPaused()?"Pausing after this recording":engine.batchLabel();
+        row.addView(text(batch,14,muted),new LinearLayout.LayoutParams(0,-2,1));
+        transferLabel=text("",14,accent);
+        transferLabel.setTag(progress.id());
+        row.addView(transferLabel);
+        ImageButton more=new ImageButton(this);
+        more.setImageResource(R.drawable.ic_more);
+        more.setColorFilter(ink);
+        more.setBackgroundColor(Color.TRANSPARENT);
+        more.setContentDescription("Download controls");
+        more.setOnClickListener(v->downloadMenu(v,progress));
+        row.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        Recording current=store.recording(progress.id());
+        if(current!=null){
+            TextView name=tileText(downloadName(current),16,ink);
+            name.setTypeface(Typeface.DEFAULT_BOLD);
+            panel.addView(name);
+        }
+        transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        transferProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+        LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,dp(6));
+        bar.setMargins(0,dp(8),dp(8),0);
+        panel.addView(transferProgress,bar);
+        updateTransferLabel();
+        if(engine.switchMessage()!=null && !wifi)panel.addView(text(engine.switchMessage(),14,muted));
     }
     private void renderRecordings(){if(content==null||settingsScreen)return;int y=scroll.getScrollY();content.removeAllViews();transferProgress=null;transferLabel=null;downloadTile=null;
-        List<Recording> records=store.recordings();
-        liveStatus=null;
+        List<Recording> records;
         if(!libraryScreen){
-        LinearLayout connection=card();
-        connection.setBackground(background(soft,20));
-        captureControls(connection);
-                boolean busy=status.contains("%")||status.startsWith("Downloading")||status.startsWith("Delivering")||status.startsWith("Joining")||status.startsWith("Discovering")||status.startsWith("Connecting");
-        SyncEngine.DownloadProgress currentTransfer=engine.activeDownload();
-        if(settings.downloadsPaused() || currentTransfer!=null){
-            LinearLayout transfers=card();
-            title(transfers,"Downloads",18);
-            if(settings.downloadsPaused()){
-                transfers.addView(text(engine.transferring()?"Pausing after this recording":"Downloads paused",14,ink));
-                transfers.addView(button("Resume downloads",()->withPermission(engine::resumeDownloads)));
+            LinearLayout connection=card();
+            connection.setBackground(background(soft,20));
+            captureControls(connection);
+            downloadCard();
+            records=store.recentRecordings();
+            LinearLayout header=new LinearLayout(this);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            TextView recent=text("Recent recordings",19,ink);
+            recent.setTypeface(Typeface.DEFAULT_BOLD);
+            header.addView(recent,new LinearLayout.LayoutParams(0,-2,1));
+            if(!records.isEmpty()){
+                Button all=button("See all",()->{libraryScreen=true;attentionOnly=false;deliveredOnly=false;render();});
+                all.setBackgroundColor(Color.TRANSPARENT);
+                header.addView(all,new LinearLayout.LayoutParams(-2,-2));
             }
-            if(engine.transferring()){
-                if(!settings.downloadsPaused())transfers.addView(button("Pause after this recording",()->engine.pauseDownloads(false)));
-                transfers.addView(button("Stop downloads now",()->engine.pauseDownloads(true)));
-            }
-            if(currentTransfer!=null && engine.transferring()){
-                Recording current=store.recording(currentTransfer.id());
-                String name=current==null?"Recording":(current.title==null || current.title.isBlank()?current.file:current.title);
-                if(engine.batchTotal()>1)transfers.addView(text("Recording "+engine.batchIndex()+" of "+engine.batchTotal(),14,ink));
-                transferLabel=text("",14,ink);
-                transferLabel.setTag(name);
-                transfers.addView(transferLabel);
-                updateTransferLabel();
-                transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-                transferProgress.setIndeterminate(currentTransfer.percent().isEmpty());
-                if(!currentTransfer.percent().isEmpty())transferProgress.setProgress(Integer.parseInt(currentTransfer.percent().replace("%","")));
-                transfers.addView(transferProgress,new LinearLayout.LayoutParams(-1,dp(4)));
-            }
-        }
-        if (!phoneSource && !settings.device().isBlank()) {
-            showPocketStorage(connection);
-            Button check=button("Check for recordings",()->withPermission(engine::syncNow));
-            check.setEnabled(!busy);
-            connection.addView(check);
-        }
-        title(content,"Recent recordings",19);
-        records=store.recentRecordings(System.currentTimeMillis());
+            content.addView(header);
         } else {
+            records=store.recordings();
+            downloadCard();
             LinearLayout filters=new LinearLayout(this);
             filter(filters,"All",!attentionOnly && !deliveredOnly,0);
             filter(filters,"Needs attention",attentionOnly,1);
@@ -175,12 +230,12 @@ public class MainActivity extends Activity {
         }
         if(records.isEmpty()){
             LinearLayout empty=card();
-            title(empty,attentionOnly && libraryScreen?"All caught up":deliveredOnly && libraryScreen?"No deliveries yet":libraryScreen?"No recordings yet":"No recent recordings",18);
+            title(empty,attentionOnly && libraryScreen?"All caught up":deliveredOnly && libraryScreen?"No deliveries yet":"No recordings yet",18);
             empty.addView(text(libraryScreen && (attentionOnly || deliveredOnly)?"Recordings with this status appear here.":
                 "Record on this phone or connect your Pocket. Your recordings and transcripts appear here.",14,muted));
         }
         String previousDay="";
-        for(Recording r:records){String day=DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(r.createdAt));if(!day.equals(previousDay)){eyebrow(content,day);previousDay=day;}
+        for(Recording r:records){String day=DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(r.createdAt));if(libraryScreen && !day.equals(previousDay)){eyebrow(content,day);previousDay=day;}
             addRecordingTile(r);
         }
         scroll.post(()->scroll.scrollTo(0,y));
@@ -193,18 +248,19 @@ public class MainActivity extends Activity {
     }
 
     private void addRecordingTile(Recording r){
-        String name=r.title.isBlank()?(r.device.equals("phone")?"Phone recording":"Pocket recording"):r.title;
-        String captured=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(new Date(r.createdAt));
+        boolean untitledPocket=r.title.isBlank() && !r.device.equals("phone");
+        String name=untitledPocket?downloadName(r):r.title.isBlank()?"Phone recording":r.title;
+        String captured=recordingTime(r);
         String processing=store.processingStatus(r.id);
         String state=recordingStatus(r,processing);
         String summary=store.summaryStatus(r.id,settings.summaries());
         FrameLayout tile=new FrameLayout(this);
-        tile.setMinimumHeight(dp(52));
+        tile.setMinimumHeight(dp(62));
         tile.setPadding(dp(12),dp(2),dp(4),dp(2));
         tile.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x18701fa3),background(surface,10),null));
         LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,-2);
-        bounds.setMargins(0,dp(2),0,dp(2));
+        bounds.setMargins(0,dp(4),0,dp(4));
         content.addView(tile,bounds);
         LinearLayout identity=column();
         identity.setPadding(0,0,dp(8),0);
@@ -222,10 +278,12 @@ public class MainActivity extends Activity {
         metadata.setGravity(Gravity.CENTER_VERTICAL);
         metadata.setPadding(0,dp(6),0,0);
         identity.addView(metadata);
-        metadata.addView(tileText(time,12,muted));
-        tileDivider(metadata);
-        metadata.addView(tileText(duration,12,muted));
-        tileDivider(metadata);
+        if(!untitledPocket){
+            metadata.addView(tileText(libraryScreen?time:recordingTime(r),12,muted));
+            tileDivider(metadata);
+            metadata.addView(tileText(duration,12,muted));
+            tileDivider(metadata);
+        }
         if(r.onPocket)addGlyph(metadata,R.drawable.ic_pocket,muted,16);
         if(r.localPath!=null)addGlyph(metadata,R.drawable.ic_phone,muted,16);
         if(!r.onPocket && r.localPath==null)addGlyph(metadata,R.drawable.ic_audio_removed,muted,16);
@@ -271,7 +329,7 @@ public class MainActivity extends Activity {
         tileAction(tile,R.drawable.ic_more,"More recording actions",v->recordingActions(v,r));
         tile.setFocusable(true);
         tile.setScreenReaderFocusable(true);
-        tile.setOnClickListener(v->readTranscript(r,captured));
+        tile.setOnClickListener(v->readTranscript(r));
     }
 
     private void tileDivider(LinearLayout row){
@@ -314,7 +372,7 @@ public class MainActivity extends Activity {
     private void updateTransferLabel(){
         SyncEngine.DownloadProgress progress=engine.activeDownload();
         if(transferLabel==null || progress==null)return;
-        transferLabel.setText(transferLabel.getTag()+" · "+progress.transport().label+(progress.percent().isEmpty()?"":" · "+progress.percent()));
+        transferLabel.setText(progress.transport()==SyncEngine.Transport.PREPARING_WIFI?"Preparing Wi-Fi…":progress.percent());
         if(transferProgress!=null){
             transferProgress.setIndeterminate(progress.percent().isEmpty());
             if(!progress.percent().isEmpty())transferProgress.setProgress(Integer.parseInt(progress.percent().replace("%","")));
@@ -328,7 +386,7 @@ public class MainActivity extends Activity {
         SyncEngine.DownloadProgress progress=engine.downloadProgress(downloadTile.id());
         String percent=progress==null?"":progress.percent();
         downloadTile.percent().setText(percent);
-        downloadTile.percent().setVisibility(percent.isEmpty()?View.GONE:View.VISIBLE);
+        downloadTile.percent().setVisibility(transferLabel!=null || percent.isEmpty()?View.GONE:View.VISIBLE);
         ImageView icon=downloadTile.transport();
         icon.setVisibility(progress==null || progress.transport()==SyncEngine.Transport.PREPARING_WIFI?View.GONE:View.VISIBLE);
         if(progress!=null){
@@ -378,7 +436,7 @@ public class MainActivity extends Activity {
     private String deletionIdentity(Recording r){
         String name=r.title.isBlank()?(r.device.equals("phone")?"Phone recording":"Pocket recording"):r.title;
         return name+" · "+RecordingPresentation.duration(r.durationSeconds)+"\n"+
-            java.text.DateFormat.getDateTimeInstance().format(new Date(r.createdAt))+" · "+audioLocation(r);
+            recordingTime(r)+" · "+audioLocation(r);
     }
 
     private void chooseDeletion(Recording r){
@@ -536,18 +594,24 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void captureIcon(Button button,int resource,boolean primaryAction){
+    private void addCaptureAction(LinearLayout row,Button button,int resource,boolean primaryAction){
         if(primaryAction)primary(button);
         else button.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x18000000),background(surface,12),null));
         var icon=getDrawable(resource).mutate();
         icon.setTint(primaryAction?Color.WHITE:ink);
-        icon.setBounds(0,0,dp(36),dp(36));
+        icon.setBounds(0,0,dp(28),dp(28));
         button.setTextColor(primaryAction?Color.WHITE:ink);
-        button.setTextSize(12);
+        button.setTextSize(14);
         button.setGravity(Gravity.CENTER);
         button.setCompoundDrawables(null,icon,null,null);
         button.setCompoundDrawablePadding(dp(2));
+        button.setPadding(dp(4),dp(7),dp(4),dp(6));
+        button.setMinimumHeight(dp(64));
+        // The centered row wraps its contents. Share any shortfall on narrow screens.
+        LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(dp(80),-2,1);
+        if(row.getChildCount()>0)layout.setMarginStart(dp(16));
+        row.addView(button,layout);
     }
 
     private void captureControls(LinearLayout hero) {
@@ -563,6 +627,10 @@ public class MainActivity extends Activity {
         if(active) {
             boolean paused=phoneSource ? capture.paused : engine.lastControl==PocketBleClient.Control.PAUSE;
             long elapsed=phoneSource ? capture.duration() : engine.captureDurationMillis();
+            String label=phoneSource?"Recording on this phone":"Recording on Pocket";
+            if(paused)label=phoneSource?"Phone recording paused":"Pocket recording paused";
+            if(!phoneSource && engine.lastControl==null)label="Pocket is active";
+            captureTitle(hero,label);
             if(elapsed>=0) {
                 Chronometer timer=new Chronometer(this);
                 timer.setBase(SystemClock.elapsedRealtime()-elapsed);
@@ -572,8 +640,6 @@ public class MainActivity extends Activity {
                 if(!paused)timer.start();
                 hero.addView(timer);
             }
-            title(hero,paused ? (phoneSource ? "This phone recording paused" : "Pocket recording paused") : phoneSource ? "Recording on this phone" :
-                engine.lastControl==null ? "Pocket is active" : "Recording on Pocket",20);
             if(phoneSource && waveform!=null){
                 if(waveform.getParent() instanceof ViewGroup parent)parent.removeView(waveform);
                 waveform.paused(capture.paused);
@@ -585,52 +651,47 @@ public class MainActivity extends Activity {
                 if(phoneSource)pausePhone();
                 else pocketControl(paused?PocketBleClient.Control.RESUME:PocketBleClient.Control.PAUSE);
             });
-            Button stop=button(phoneSource?"Save":"Stop and save",()->{if(phoneSource)stopPhone();else pocketControl(PocketBleClient.Control.STOP);});
+            Button stop=button("Save",()->{if(phoneSource)stopPhone();else pocketControl(PocketBleClient.Control.STOP);});
+            stop.setContentDescription("Stop and save");
             pause.setEnabled(!controlPending);stop.setEnabled(!controlPending);
             LinearLayout actions=new LinearLayout(this);
+            actions.setGravity(Gravity.CENTER);
+            actions.setPadding(0,dp(8),0,0);
             if(phoneSource){
                 Button discard=button("Discard",this::confirmDiscardPhone);
                 discard.setContentDescription("Discard recording");
-                captureIcon(discard,R.drawable.ic_trash,false);
-                LinearLayout.LayoutParams discardLayout=new LinearLayout.LayoutParams(0,-2,1);
-                discardLayout.setMarginEnd(dp(8));
-                actions.addView(discard,discardLayout);
-                actions.setGravity(Gravity.CENTER_VERTICAL);
+                addCaptureAction(actions,discard,R.drawable.ic_trash,false);
             }
-            captureIcon(pause,paused?R.drawable.ic_record_dot:R.drawable.ic_pause,false);
-            captureIcon(stop,R.drawable.ic_stop,true);
-            actions.addView(pause,new LinearLayout.LayoutParams(0,-2,1));
+            addCaptureAction(actions,pause,paused?R.drawable.ic_record_dot:R.drawable.ic_pause,false);
             if(unknown){
                 Button resume=button("Resume",()->pocketControl(PocketBleClient.Control.RESUME));
                 resume.setEnabled(!controlPending);
-                captureIcon(resume,R.drawable.ic_record_dot,false);
-                LinearLayout.LayoutParams resumeLayout=new LinearLayout.LayoutParams(0,-2,1);
-                resumeLayout.setMarginStart(dp(8));
-                actions.addView(resume,resumeLayout);
+                addCaptureAction(actions,resume,R.drawable.ic_record_dot,false);
             }
-            LinearLayout.LayoutParams saveLayout=new LinearLayout.LayoutParams(0,-2,1);
-            saveLayout.setMarginStart(dp(8));
-            actions.addView(stop,saveLayout);
-            hero.addView(actions);
+            addCaptureAction(actions,stop,R.drawable.ic_stop,true);
+            hero.addView(actions,new LinearLayout.LayoutParams(-2,-2));
             return;
         }
-        liveStatus=text(phoneSource?"Phone microphone":friendlyStatus(status),14,muted);
-        liveStatus.setGravity(Gravity.CENTER);
-        LinearLayout statusLine=new LinearLayout(this);
-        statusLine.setGravity(Gravity.CENTER);
-        statusLine.addView(liveStatus);
-        if(!phoneSource){
-            ProgressBar check=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
-            boolean checking=status.startsWith("Checking") || status.startsWith("Discovering") || status.startsWith("Connecting");
-            check.setVisibility(checking?View.VISIBLE:View.INVISIBLE);
-            statusLine.addView(check,new LinearLayout.LayoutParams(dp(16),dp(16)));
-        }
-        hero.addView(statusLine);
-        if(!phoneSource && !engine.connected()){
-            title(hero,settings.device().isBlank()?"Connect your Pocket":"Pocket is out of reach",19);
-            Button connect=button(settings.device().isBlank()?"Find Pocket":"Reconnect",()->
-                withPermission(settings.device().isBlank()?this::scan:engine::syncNow));
-            primary(connect);hero.addView(connect);
+        if(!phoneSource && (engine.connecting() || !engine.connected())){
+            boolean unpaired=settings.device().isBlank();
+            boolean connecting=!unpaired && engine.connecting();
+            captureTitle(hero,unpaired?"Connect your Pocket":connecting?"Connecting to Pocket…":"Pocket is out of reach");
+            String hint=unpaired?"Turn on your recorder and keep it nearby.":connecting?
+                "Attempt "+engine.connectionAttempt()+" of "+SyncEngine.MAX_ATTEMPTS:
+                "Bring it nearby and wake it up.";
+            if(!unpaired && !connecting){
+                if(!hasPermissions())hint="Allow Nearby devices access to connect.";
+                else if(getSystemService(BluetoothManager.class).getAdapter()==null || !getSystemService(BluetoothManager.class).getAdapter().isEnabled())hint="Turn on Bluetooth, then tap Reconnect.";
+            }
+            TextView help=text(hint,14,muted);
+            help.setGravity(Gravity.CENTER);
+            hero.addView(help);
+            if(connecting)hero.addView(new ProgressBar(this),new LinearLayout.LayoutParams(dp(36),dp(36)));
+            else{
+                Button connect=button(unpaired?"Find Pocket":"Reconnect",()->withPermission(unpaired?this::scan:engine::syncNow));
+                primary(connect);
+                hero.addView(connect);
+            }
             return;
         }
         ImageButton record=new ImageButton(this);
@@ -647,9 +708,33 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams orb=new LinearLayout.LayoutParams(dp(78),dp(78));
         orb.setMargins(0,dp(8),0,dp(8));
         hero.addView(record,orb);
-        TextView caption=text(controlPending?"Waiting for Pocket…":name,19,ink);
+        captureTitle(hero,controlPending?"Waiting for Pocket…":name);
+        if(!phoneSource){
+            FrameLayout footer=new FrameLayout(this);
+            long[] space=settings.storage();
+            String info=space==null?"Connected":"Connected · "+formatBytes(space[0]*Protocol.STORAGE_UNIT_BYTES)+" free";
+            TextView summary=text(info,14,muted);
+            summary.setGravity(Gravity.CENTER);
+            summary.setPadding(dp(44),0,dp(44),0);
+            footer.addView(summary,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+            ImageButton check=new ImageButton(this);
+            check.setImageResource(R.drawable.ic_refresh);
+            check.setColorFilter(accent);
+            check.setBackgroundColor(Color.TRANSPARENT);
+            check.setContentDescription("Check for recordings");
+            check.setVisibility(engine.transferring()?View.GONE:View.VISIBLE);
+            check.setEnabled(!status.startsWith("Discovering"));
+            check.setOnClickListener(v->withPermission(engine::syncNow));
+            footer.addView(check,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.END));
+            hero.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+        }
+    }
+
+    private void captureTitle(LinearLayout hero,String label){
+        TextView caption=text(label,18,ink);
         caption.setGravity(Gravity.CENTER);
-        caption.setTypeface(null,Typeface.BOLD);
+        caption.setTypeface(Typeface.DEFAULT_BOLD);
+        caption.setPadding(0,dp(12),0,dp(8));
         hero.addView(caption);
     }
 
@@ -724,8 +809,8 @@ public class MainActivity extends Activity {
         else { store.location.stop(); store.location.forget(); }
     }
     @Override protected void onResume(){super.onResume();if(settingsScreen && content!=null)renderSettings();}
-    private void renderSettings(){liveStatus=null;content.removeAllViews();
-        LinearLayout recorder=card();title(recorder,"Pocket",19);showPocketStorage(recorder);recorderFeedback=text(settings.device().isBlank()?"No recorder selected":"Recorder saved · reconnects automatically",14,muted);recorder.addView(recorderFeedback);recorder.addView(button(settings.device().isBlank()?"Find Pocket":"Change recorder",()->withPermission(this::scan)));
+    private void renderSettings(){content.removeAllViews();
+        LinearLayout recorder=card();title(recorder,"Pocket",19);showPocketStorage(recorder);recorderFeedback=text(settings.device().isBlank()?"No recorder selected":"Recorder saved · up to 3 connection attempts when you open the app",14,muted);recorder.addView(recorderFeedback);recorder.addView(button(settings.device().isBlank()?"Find Pocket":"Change recorder",()->withPermission(this::scan)));
         LinearLayout advanced=column();advanced.setVisibility(View.GONE);deviceInput=field(advanced,"Recorder address",settings.device(),false);bindingInput=field(advanced,hasBinding()?"Binding key saved · leave blank to keep it":"Binding key","",true);advanced.addView(button("Save recorder",()->withPermission(()->saveRecorder(deviceInput.getText().toString().trim().toUpperCase(Locale.US),bindingInput.getText().toString().trim()))));Button details=button("Device details",()->{advanced.setVisibility(advanced.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);});details.setBackgroundColor(Color.TRANSPARENT);recorder.addView(details);recorder.addView(advanced);
         Switch fast=new Switch(this);fast.setText("Prefer Wi-Fi downloads");fast.setTextSize(15);fast.setTextColor(ink);fast.setMinHeight(dp(56));fast.setChecked(settings.preferWifi());fast.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent,0xff999faa}));fast.setOnCheckedChangeListener((v,on)->{settings.preferWifi(on);if(on)permission();});recorder.addView(fast);recorder.addView(text("Falls back to Bluetooth if Wi-Fi is unavailable. Some VPNs can interrupt the direct connection to Pocket.",13,muted));
 
@@ -743,6 +828,7 @@ public class MainActivity extends Activity {
         });
         agents.addView(location);
 
+        content.addView(button("Open-source licenses",()->LicenseDialog.show(this)));
         content.addView(text("Open Pocket · Your recorder, without a subscription.",12,muted));}
     private void updateStorage(){if(storageUsage==null)return;long used=0;for(Recording r:store.recordings())if(r.localPath!=null)used+=new File(r.localPath).length();storageUsage.setText(formatBytes(used)+" on this phone");}
     private String recordingStatus(Recording r,String processing){
@@ -855,12 +941,12 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel",null).setPositiveButton("It’s missing, continue",(dialog,which)->action.run()).show();
     }
 
-    private void readTranscript(Recording recording,String captured){
+    private void readTranscript(Recording recording){
         LinearLayout body=column();body.setPadding(dp(24),dp(12),dp(24),dp(24));
         LinearLayout identity=column();
         body.addView(identity);
         detailIdentity(identity,recording.id);
-        body.addView(text(recordingCaption(recording,captured)+" · "+RecordingPresentation.duration(recording.durationSeconds),14,muted));
+        body.addView(text(recordingCaption(recording,recordingTime(recording))+" · "+RecordingPresentation.duration(recording.durationSeconds),14,muted));
         TextView storage=text(audioLocation(recording),14,muted);
         body.addView(storage);
         LinearLayout deletion=column();
@@ -912,11 +998,11 @@ public class MainActivity extends Activity {
                         details.addView(button("Retry download",()->engine.retry(recording.id)));
                     }else {
                         SyncEngine.DownloadProgress progress=engine.downloadProgress(current.id);
-                        details.addView(text(progress==null?recordingStatus(current,null):(progress.transport()==SyncEngine.Transport.PREPARING_WIFI?"Preparing Wi-Fi":"Downloading over "+progress.transport().label+(progress.percent().isEmpty()?"":" · "+progress.percent())),16,ink));
+                        details.addView(text(progress==null?recordingStatus(current,null):(progress.transport()==SyncEngine.Transport.PREPARING_WIFI?"Preparing Wi-Fi":engine.batchLabel()+" · "+progress.transport().label+(progress.percent().isEmpty()?"":" · "+progress.percent())),16,ink));
                         if(progress!=null && progress.transport()==SyncEngine.Transport.BLUETOOTH){
                             String message=engine.switchMessage();
                             if(message!=null)details.addView(text(message,14,ink));
-                            details.addView(button("Switch to Wi-Fi",()->{String error=engine.switchToWifi(current.id);if(error!=null)toast(error);}));
+                            details.addView(button("Switch to Wi-Fi",()->switchWifi(current.id)));
                         }
                     }
                     return;

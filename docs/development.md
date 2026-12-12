@@ -31,6 +31,12 @@ For destructive checks, capture a baseline and identify a newly created fixture
 before deleting it. Report physical-radio results separately from database and
 synthetic fault-injection tests.
 
+## Third-party notices
+
+Check the [dependency inventory](../THIRD_PARTY_NOTICES.md) against `./android/gradlew -p android :app:dependencies --configuration releaseRuntimeClasspath`, the pinned CMake sources and the actual APK. Inspect native libraries embedded in AARs too. Model downloads have separate terms.
+
+Keep license files in the [app](../android/app/src/main/assets/licenses/Attributions.txt) or [Gemma](../android/gemma/src/main/assets/licenses/llama-cpp.txt) module’s `src/main/assets/licenses/` directory. Register each file in [LicenseDialog](../android/app/src/main/java/ai/omiro/openpocket/LicenseDialog.java). On the [isolated bench installation](hardware-qa.md), run [BenchInstrumentation](../android/app/src/androidTest/java/ai/omiro/openpocket/BenchInstrumentation.java) with `-e mode licenses` to check that each packaged notice appears once and opens offline. In **Settings → Open-source licenses**, check scrolling in the ONNX Runtime third-party notices.
+
 ## Release signing
 
 Preview APKs are downloadable CI artifacts. For a stable update identity, the

@@ -6,6 +6,8 @@ Install the preview APK or build from source using the README. In Settings choos
 
 Choose a transcription provider in the setup guide. Use Whisper on the phone, connect a Whisper API, or keep audio only. In Settings you can also enable summaries and connect an agent to receive transcripts. See [standalone processing](architecture/standalone.md) for the provider choices and delivery workflow.
 
+Record and Library show start times for both sources in your phone’s current time zone. When you travel, recordings may appear under a different day.
+
 On the Record screen choose the phone microphone or Pocket. Pause, resume and save from the recording controls. Saving a phone recording or downloading a Pocket recording starts its configured processing. Open Library to read the transcript or share the audio.
 
 Enable **Share approximate recording location with agent** in Settings to attach rounded coordinates to new recordings. The app samples location while open and matches a fix within two minutes of recording start. Older recordings and unavailable fixes have no location. Attached coordinates appear in Details and travel in the delivery metadata.

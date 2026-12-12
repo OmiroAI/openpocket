@@ -2,7 +2,7 @@
 
 ## Current Android workflow
 
-The recording prototype is implemented with native Views. **Record** puts a Pocket / This phone selector above one microphone action and shows the latest recording below. Active recordings identify the device, including when paused, and expose a direct Pause or Resume action and a prominent Save action. When Pocket is active but its pause state is unknown, both Pause and Resume are available directly and the uncertainty is labeled. Pocket commands wait for the recorder's acknowledgement; controls are disabled while a command is pending. Capture actions pair icons with labels and use at least 48 dp touch targets. **Library** opens to all recordings with one-tap filters for Needs attention and Delivered. Active processing shows a short verb beside its glyph and loader. **Settings** puts the default transcription provider first and keeps transcript routing independent.
+The recording prototype is implemented with native Views. **Record** puts a Pocket / This phone selector above one microphone action and shows the three newest recordings from either source, including delivered and older entries. **See all** opens the full Library. Active recordings identify the device, including when paused, and expose a direct Pause or Resume action and a prominent Save action. When Pocket is active but its pause state is unknown, both Pause and Resume are available directly and the uncertainty is labeled. Pocket commands wait for the recorder's acknowledgement; controls are disabled while a command is pending. Center the capture buttons below the timer or full-width phone waveform. Use 28 dp icons above labels, 80 × 64 dp buttons and 16 dp gaps. Let buttons grow vertically for larger text and share the available width on narrow screens. **Library** opens to all recordings with one-tap filters for Needs attention and Delivered. Active processing shows a short verb beside its glyph and loader. **Settings** puts the default transcription provider first and keeps transcript routing independent.
 
 New installations open a short setup dialog. One tap selects the offline default and starts the verified download. Choosing an API reveals only its address, model and optional key. Maybe later leaves capture available. Existing installations retain their workflow. The visual palette and semantic status colors live in `android/app/src/main/res/values/theme.xml` so another palette can retain the same hierarchy and controls.
 
@@ -10,7 +10,7 @@ New installations open a short setup dialog. One tap selects the offline default
 
 Recent recordings and Library share a two-line tile. More sits at the top trailing corner with a 48 dp touch target. The second line groups start time, duration (such as 12m 18s), audio location and processing status with centered dots and 4 dp of space on either side. Leave 6 dp below the title. Tap the row to open details. More exposes retry and deletion actions.
 
-Queued work shows the step glyph and a muted clock. The running task appears last on the metadata line with a 16 dp purple step glyph and a 12 dp loader. Transcribing and Summarizing use a muted gray label. A file transfer shows its percentage when known and a muted gray Bluetooth or Wi-Fi glyph identifying the current connection. The recording’s accessibility description includes the transport name and available progress. Completion uses the step glyph alone in Pocket purple. A failure keeps the step glyph and adds the shared amber warning. The transcript remains readable throughout. When delivery is configured, the AI summary waits for review and the delivery attempt to finish. Automatic retries retain the pending summary. A terminal delivery error releases the summary and remains visible for retry. Without a delivery destination, summarization starts after transcription. A later manual send waits for any summary already running on the same recording. The row announces its state and audio location to accessibility services.
+Queued work shows the step glyph and a muted clock. The running task appears last on the metadata line with a 16 dp purple step glyph and a 12 dp loader. Transcribing and Summarizing use a muted gray label. A file transfer shows a muted Bluetooth or Wi-Fi glyph. The separate download card carries the percentage for the current recording and the batch position. Untitled Pocket rows use date, start time and duration as their heading. The recording’s accessibility description includes the transport name and available progress. Completion uses the step glyph alone in Pocket purple. A failure keeps the step glyph and adds the shared amber warning. The transcript remains readable throughout. When delivery is configured, the AI summary waits for review and the delivery attempt to finish. Automatic retries retain the pending summary. A terminal delivery error releases the summary and remains visible for retry. Without a delivery destination, summarization starts after transcription. A later manual send waits for any summary already running on the same recording. The row announces its state and audio location to accessibility services.
 
 Recording details show agent delivery issues above playback and the transcript. Show the recorded reason, retry the saved destination, or fix that recording’s destination and retry. When Muse has not acknowledged a send, ask the user to check the chat before resending. A pending Muse send offers no resend until its outcome is known. Older failures can lack a specific reason.
 
@@ -124,8 +124,7 @@ batch. The current file transfer finishes before a queued bulk action starts.
 
 ## Recorder capacity and transfer failures
 
-Pocket storage is separate from download progress and phone storage. The connection
-card and Pocket settings show device-reported percentage full, used/total/free
+Pocket storage is separate from download progress and phone storage. The connected Pocket card shows free space and a refresh action. Pocket settings show device-reported percentage full, used/total/free
 space in decimal MB/GB, and the last-check time. Refresh while connected; invalidate after a confirmed
 recorder deletion or failed capacity query. A disconnected cached value retains its
 check time. Unknown or invalid capacity is shown as unavailable, never zero/fullness
@@ -140,6 +139,6 @@ entries retain the same distinction. Download progress counts locally saved file
 even while their uploads wait. These labels do not assert Tailscale caused every
 network failure; the server or another part of the network may also be unavailable.
 
-### Bottom navigation update
+### Download controls
 
-Sync shows recorder connectivity and recordings awaiting delivery, including transfer progress and retries. Its check control stays in place during discovery and a small spinner occupies a reserved space beside the status. Delivered opens the history of confirmed agent receipts, with playback for available phone copies. Settings holds recorder and agent configuration. This three-destination layout supersedes the original two-screen navigation.
+Record and Library share the active download card. Its menu offers pause after this recording, immediate stop and a confirmed switch to Wi-Fi during Bluetooth transfers. Switching restarts the current download. Resume stays visible while paused. The card closes when the queue finishes.

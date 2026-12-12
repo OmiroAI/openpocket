@@ -23,6 +23,8 @@ Subscribe to control notifications before issuing commands. Commands use `APP&..
 
 For first-time pairing, generate a recorder-specific 16-character hex key and send `APP&SK&<key>`. After `MCU&SK&OK`, send `APP&T&<epoch_seconds>` and wait for `MCU&T&OK`. This sequence succeeded on an unpaired recorder with Pixel 7 Pro. Require positive acknowledgment before selecting the new recorder. Store the binding key securely. Never put real keys in source, logs, fixtures, or analytics. The key's first eight characters form the documented SoftAP password.
 
+Open Pocket interprets the 14 digits in a recording filename as UTC. The filename has no offset, and enrollment sends Unix seconds. Preserve the literal folder and filename for device commands. Convert the recording instant to the phone’s current time zone only for display. A recorder whose clock was set incorrectly can still report the wrong time. To verify a firmware version, compare a newly recorded test file’s name with the UTC start time and its Library entry with the phone’s local start time.
+
 ## Discovery and status
 
 | Command | Expected response | Purpose |

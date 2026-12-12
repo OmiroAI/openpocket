@@ -2,6 +2,16 @@
 
 The existing app already captures phone audio, downloads Pocket files, stores local recording metadata in SQLite, and protects credentials with Android Keystore. Previously the API accepted audio and a Python worker coordinated transcription and agent processing. The mobile workflow keeps the existing capture paths and moves chunk checkpoints, transcripts, provider selection and routing into the phone. Android keeps legacy delivery records locally and sends new transcripts through its configured agent integration.
 
+## Record and Library
+
+[MainActivity](../../android/app/src/main/java/ai/omiro/openpocket/MainActivity.java) shares capture controls and the download card across recording sources. [Store](../../android/app/src/main/java/ai/omiro/openpocket/Store.java) selects the newest three rows for Record. [SyncEngine](../../android/app/src/main/java/ai/omiro/openpocket/SyncEngine.java) limits automatic reconnection and reports batch progress. See the [visual design](../product/visual-design.md), [sync workflow](../protocol/sync-workflow.md) and [recent recordings bench](../../android/app/src/androidTest/java/ai/omiro/openpocket/BenchInstrumentation.java).
+
+### Recording times
+
+[Protocol](../../android/app/src/main/java/ai/omiro/openpocket/Protocol.java) interprets [Pocket filenames](../protocol/recorder.md#binding-and-clock) as UTC. Phone capture already supplies an absolute start time. Store sorts both sources by epoch milliseconds. Schema 15 rebuilds existing Pocket start times from valid filenames, including entries whose original has been deleted. Phone timestamps, recording IDs and delivery history stay unchanged.
+
+The app groups and displays recordings in the phone’s current time zone, using the offset applicable when each recording began. Transcript exports use local time. New Muse messages include the local offset and webhook timestamps remain UTC. See [ProtocolTest](../../android/app/src/test/java/ai/omiro/openpocket/ProtocolTest.java) and the [capture-times upgrade check](../../android/app/src/androidTest/java/ai/omiro/openpocket/BenchInstrumentation.java).
+
 ## Phone recording
 
 While recording on this phone, the waveform shows recent microphone levels. Pause freezes the waveform and timer. Save finishes the recording. The trash icon opens a confirmation; discarding removes the current audio before a Library entry or transcription job is created.

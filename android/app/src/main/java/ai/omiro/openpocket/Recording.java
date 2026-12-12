@@ -9,6 +9,10 @@ final class Recording {
     boolean pendingDownloadFrom(String address){
         return onPocket && localPath==null && "pending".equals(state) && address.equalsIgnoreCase(device);
     }
+    String localStartWithOffset(){
+        return java.time.Instant.ofEpochMilli(createdAt).atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+    }
     boolean delivered(){return deliveredAt>0;}
 
     Recording(String id,String device,String folder,String file,String state,String localPath,

@@ -1,7 +1,9 @@
 package ai.omiro.openpocket;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.ResolverStyle;
 import java.time.format.DateTimeFormatter;
 import java.util.regex.Pattern;
 
@@ -11,7 +13,8 @@ final class Protocol {
     static final String CONTROL = "001120a3-2233-4455-6677-889912345678";
     private static final Pattern FOLDER = Pattern.compile("[0-9]{4}-[0-9]{2}(-[0-9]{2})?");
     private static final Pattern FILE = Pattern.compile("[0-9]{14}");
-    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("uuuuMMddHHmmss", java.util.Locale.ROOT)
+        .withResolverStyle(ResolverStyle.STRICT);
 
     /** A silent or partial folder listing cannot establish that a file disappeared. */
     static final class IncompleteInventory extends IllegalStateException {
@@ -94,10 +97,11 @@ final class Protocol {
         try { return Long.parseLong(p[2]); }
         catch (NumberFormatException exception) { return -1; }
     }
-    static long timestampMillis(String file) {
-        if (!file(file)) return 0;
-        try { return LocalDateTime.parse(file, STAMP).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(); }
-        catch (RuntimeException exception) { return 0; }
+    // Pocket names encode the recorder clock, independent of the importing phone's zone.
+    static Instant pocketStart(String file) {
+        if (!file(file)) return null;
+        try { return LocalDateTime.parse(file, STAMP).toInstant(ZoneOffset.UTC); }
+        catch (java.time.format.DateTimeParseException invalid) { return null; }
     }
     static String remoteStem(String device, String file) {
         String safeDevice=device.replaceAll("[^0-9A-Fa-f]", "").toLowerCase();

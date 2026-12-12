@@ -37,7 +37,8 @@ final class RecordingShare {
     static Intent transcriptFile(Context app, Recording r, String text, String description, String summary) throws IOException {
         String name = r.title.isBlank() ? (r.device.equals("phone") ? "Phone recording" : "Pocket recording") : r.title;
         java.util.Date date = new java.util.Date(r.createdAt);
-        String displayDate = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(date);
+        String displayDate = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(date)
+            + ", " + android.text.format.DateFormat.getTimeFormat(app).format(date);
         String fileDate = new java.text.SimpleDateFormat("yyyy-MM-dd_HHmmss", java.util.Locale.US).format(date);
         File directory = new File(app.getCacheDir(), "shared-transcripts");
         Files.createDirectories(directory.toPath());
