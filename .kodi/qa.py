@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = [
     ROOT / "README.md",
     ROOT / "AGENTS.md",
+    ROOT / "THIRD_PARTY_NOTICES.md",
     ROOT / "docs/README.md",
     ROOT / "docs/security.md",
     ROOT / "docs/protocol/recorder.md",

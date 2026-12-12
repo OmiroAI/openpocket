@@ -11,6 +11,7 @@ People can record on their phone or Pocket, transcribe locally or with a provide
 - Read the [README](README.md), [documentation index](docs/README.md) and [reviewed lessons](docs/kodi-context.md). Implement only documented product requirements. Check the relevant code and tests before editing. Flag conflicts between older proposals and current behavior.
 - Work on a task branch, preserve uncommitted work and keep commits focused. Fix the underlying cause with the simplest sound change. Reuse existing components and leave unrelated refactoring out of the patch.
 - Keep product decisions, protocol observations and integration contracts in `docs/`. Update the relevant guide in the same PR when behavior changes. Explain what users can do today and distinguish planned support. Start with [standalone processing](docs/architecture/standalone.md) for workflow ownership and [visual design](docs/product/visual-design.md) for Android UI.
+- When adding or updating dependencies or models, check the resolved Android runtime, native libraries inside archives and model terms. Update [third-party notices](THIRD_PARTY_NOTICES.md) and the bundled license texts in the same PR. Flag unresolved distribution or source requirements before release. Run the [license checks](docs/development.md#third-party-notices).
 
 ## Protect recordings and user choices
 

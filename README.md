@@ -118,6 +118,6 @@ With JDK 17, Android SDK 35, a host C++ compiler and `glslc` available, run the 
 
 Open Pocket is released under the [MIT license](LICENSE). It uses existing device interfaces without modifying the recorder's hardware or firmware. Transcription, summarization and agent integrations are implemented independently of the manufacturer's cloud services.
 
-Third-party product names are used to identify compatibility. All trademarks belong to their respective owners. Third-party libraries, SDKs and AI models are subject to their respective licenses and terms.
+Third-party product names are used to identify compatibility. All trademarks belong to their respective owners. Third-party libraries, SDKs and AI models are subject to their respective licenses and terms. See [Third-party notices](THIRD_PARTY_NOTICES.md) or open **Settings → Open-source licenses** in the app.
 
 Compatibility may vary across devices and firmware versions. Users are responsible for complying with applicable laws and third-party terms.

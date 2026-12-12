@@ -1,0 +1,26 @@
+Open Pocket is distributed under the MIT license. The following components retain their own terms. See the corresponding entries in this menu for the license texts.
+
+Android and networking
+Apache License 2.0
+• AndroidX Core, WorkManager, Lifecycle, Room, SQLite, Startup, Tracing, annotations and supporting libraries — The Android Open Source Project
+• Kotlin, kotlinx.coroutines, kotlinx.serialization and JetBrains annotations — JetBrains
+• OkHttp and Okio — Square
+• Guava ListenableFuture — Google
+The Public Suffix List distributed with OkHttp is covered by the Mozilla Public License 2.0. Source: https://publicsuffix.org/list/public_suffix_list.dat
+
+Bouncy Castle — The Legion of the Bouncy Castle Inc.
+See the Bouncy Castle license.
+
+Muse
+Portal Muse's Android module is a modified Kotlin port of Meta's Muse Gadget SDK. Copyright (c) Meta Platforms, Inc. and affiliates. Apache License 2.0.
+https://github.com/wobsoriano/portal-muse/tree/07418566feb806f717875a534a61d37af8eacd57/android/muse
+See also the hey-muse MIT notice for code derived from the Go port.
+
+Local processing
+• whisper.cpp and llama.cpp, including their ggml code — The ggml authors, MIT. Open Pocket limits host shader compiler concurrency when building whisper.cpp.
+• Vulkan-Headers — Copyright 2015-2023 The Khronos Group Inc., Apache License 2.0 for the headers used.
+• Android NDK runtime — see LLVM and Android NDK notices.
+• sherpa-onnx — Apache License 2.0. Its Android package includes native components with additional terms, including eSpeak NG under the GNU General Public License.
+• ONNX Runtime — Microsoft Corporation, MIT. See also its separate third-party notices.
+
+The model download entries describe optional weights obtained separately. Model terms are independent of the runtime libraries.
