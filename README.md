@@ -43,13 +43,8 @@ Pocket transfers recordings directly to your phone over Bluetooth or Wi-Fi. Reco
 3. Choose **This phone** to record immediately, or pair your recorder under **Settings → Find Pocket**. Open **Library** to read a transcript. To share finished notes automatically, connect your agent in Settings.
 
 <p align="center">
-  <a href="docs/assets/screenshots/pocket-recording.png"><img src="docs/assets/screenshots/pocket-recording.png" alt="Recording on Pocket with a timer and centered Pause and Save buttons" width="32%"></a>
   <a href="docs/assets/screenshots/record.png"><img src="docs/assets/screenshots/record.png" alt="Phone recording in progress with elapsed time, waveform, and discard, pause, and save controls" width="32%"></a>
-</p>
-
-<p align="center">
   <a href="docs/assets/screenshots/pocket.png"><img src="docs/assets/screenshots/pocket.png" alt="Downloading the second of five Pocket recordings over Bluetooth, 64% complete" width="32%"></a>
-  <a href="docs/assets/screenshots/library.png"><img src="docs/assets/screenshots/library.png" alt="Library of recordings with duration and processing status" width="32%"></a>
   <a href="docs/assets/screenshots/details.png"><img src="docs/assets/screenshots/details.png" alt="Recording details with an example transcript" width="32%"></a>
 </p>
 
