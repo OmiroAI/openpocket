@@ -250,7 +250,7 @@ public class MainActivity extends Activity {
     private void addRecordingTile(Recording r){
         boolean untitledPocket=r.title.isBlank() && !r.device.equals("phone");
         String name=untitledPocket?downloadName(r):r.title.isBlank()?"Phone recording":r.title;
-        String captured=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(new Date(r.createdAt));
+        String captured=recordingTime(r);
         String processing=store.processingStatus(r.id);
         String state=recordingStatus(r,processing);
         String summary=store.summaryStatus(r.id,settings.summaries());
@@ -434,10 +434,9 @@ public class MainActivity extends Activity {
         menu.show();
     }
     private String deletionIdentity(Recording r){
-        boolean untitledPocket=r.title.isBlank() && !r.device.equals("phone");
-        String name=untitledPocket?downloadName(r):r.title.isBlank()?"Phone recording":r.title;
+        String name=r.title.isBlank()?(r.device.equals("phone")?"Phone recording":"Pocket recording"):r.title;
         return name+" · "+RecordingPresentation.duration(r.durationSeconds)+"\n"+
-            java.text.DateFormat.getDateTimeInstance().format(new Date(r.createdAt))+" · "+audioLocation(r);
+            recordingTime(r)+" · "+audioLocation(r);
     }
 
     private void chooseDeletion(Recording r){

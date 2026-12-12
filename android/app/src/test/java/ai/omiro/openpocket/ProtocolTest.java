@@ -4,6 +4,19 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class ProtocolTest {
+    @Test public void pocketStartIsIndependentOfImportZone(){
+        java.util.TimeZone original=java.util.TimeZone.getDefault();
+        try{
+            for(String zone:new String[]{"Asia/Singapore","America/New_York","UTC"}){
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(zone));
+                assertEquals(java.time.Instant.parse("2026-03-08T02:30:00Z"),Protocol.pocketStart("20260308023000"));
+                assertEquals(java.time.Instant.parse("2026-11-01T01:30:00Z"),Protocol.pocketStart("20261101013000"));
+            }
+        }finally{java.util.TimeZone.setDefault(original);}
+        assertNull(Protocol.pocketStart("20260230000000"));
+        assertNull(Protocol.pocketStart("not-a-timestamp"));
+    }
+
     @Test public void parsesBothListShapesAndRejectsPaths() {
         assertEquals(9, Protocol.listed("MCU&F&2026-10-06&20261006112010&9", "2026-10-06").durationSeconds);
         assertEquals("20261006112010", Protocol.listed("MCU&F&20261006112010&9", "2026-10-06").name);

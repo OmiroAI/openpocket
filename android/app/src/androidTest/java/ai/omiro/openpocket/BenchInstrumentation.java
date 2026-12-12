@@ -19,6 +19,10 @@ public class BenchInstrumentation extends Instrumentation {
         Context context=getTargetContext();
         if("summary".equals(args.getString("mode"))){summary(context);result.putString("stream","PASS: completed transcript queued and summary persisted with original provider");}
         else if("muse-import".equals(args.getString("mode"))){museImport(context);result.putString("stream","PASS: desktop pairing file reached verification and a rejected grant was discarded");}
+        else if("capture-times".equals(args.getString("mode"))){
+            captureTimes(context);
+            result.putString("stream","PASS: Pocket time upgrade, mixed-source ordering and time zone changes");
+        }
         else if("recent".equals(args.getString("mode"))){
             recent(context);
             result.putString("stream","PASS: latest three include older and delivered recordings");
@@ -46,6 +50,37 @@ public class BenchInstrumentation extends Instrumentation {
         else {state(context);result.putString("stream","PASS: persistent state, destination isolation, immutable attempted delivery, retry, and Keystore storage\n");}
         finish(-1,result);
     }catch(Throwable e){result.putString("stream","FAIL: "+e.getClass().getSimpleName()+" "+safe(e)+"\n");finish(0,result);}}
+    private void captureTimes(Context context){
+        String name="capture-times-"+UUID.randomUUID()+".db";
+        TimeZone original=TimeZone.getDefault();
+        long start=java.time.Instant.parse("2026-07-01T16:30:00Z").toEpochMilli();
+        try{
+            try(Store store=new Store(context,name)){
+                var db=store.getWritableDatabase();
+                for(String id:List.of("old","phone","invalid")){
+                    db.execSQL("INSERT INTO recordings(id,device,folder,file,state,created_at,duration_seconds,updated_at,created_iso,on_pocket) "+
+                        "VALUES(?,?,'2026-07-01',?,'downloaded',?,1,1,'legacy',0)",
+                        new Object[]{id,id.equals("phone")?"phone":"pocket",id.equals("invalid")?"20260230000000":"20260701163000",
+                            id.equals("phone")?start-1000:start-28800000});
+                }
+                db.setVersion(14);
+            }
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            try(Store store=new Store(context,name)){
+                Recording old=store.recording("old");
+                check(old.createdAt==start && old.createdIso.equals("2026-07-01T16:30:00Z") && !old.onPocket,"Upgrade lost Pocket time or location");
+                check(old.localStartWithOffset().equals("2026-07-01T12:30:00-04:00"),"Summer offset");
+                check(store.recording("invalid").createdIso.equals("legacy"),"Invalid name changed");
+                check(store.recording("phone").createdAt==start-1000 && store.recording("phone").createdIso.equals("legacy"),"Phone time changed");
+                TimeZone.setDefault(TimeZone.getTimeZone("Asia/Singapore"));
+                store.discover("pocket",new PocketFile("2026-07-01","20260701163001",5),null);
+                List<Recording> rows=store.recentRecordings();
+                check(rows.get(0).createdAt==start+1000 && rows.get(1).id.equals("old") && rows.get(2).id.equals("phone"),"Mixed-source ordering");
+                check(old.localStartWithOffset().equals("2026-07-02T00:30:00+08:00"),"Local midnight");
+            }
+        }finally{TimeZone.setDefault(original);context.deleteDatabase(name);}
+    }
+
     private void recent(Context context){
         String name="recent-"+UUID.randomUUID()+".db";
         try(Store store=new Store(context,name)){
