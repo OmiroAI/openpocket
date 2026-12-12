@@ -4,9 +4,7 @@ Turn a conversation into a note your personal agent can use. Open Pocket is an o
 
 <p align="center">
   <a href="https://heypocket.com/">
-  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-burgundy-device.webp?width=640" alt="Pocket recorder in burgundy" width="280">
-  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-starlight-device.webp?width=640" alt="Pocket recorder in starlight" width="280">
-  <img src="https://heypocket.com/cdn/shop/files/le-picker-straight-v6-olive-device.webp?width=640" alt="Pocket recorder in olive" width="280">
+    <img src="docs/assets/open-pocket.jpg" alt="A phone showing Open Pocket’s recording controls beside a pink Pocket recorder" width="900">
   </a>
 </p>
 
