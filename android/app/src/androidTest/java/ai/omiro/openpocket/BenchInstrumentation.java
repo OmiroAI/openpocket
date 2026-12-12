@@ -445,7 +445,7 @@ public class BenchInstrumentation extends Instrumentation {
         int port=Integer.parseInt(args.getString("fixturePort","0"));
         String fixture="http://127.0.0.1:"+port;
         new SecureStore(context).put("processing:"+key,new JSONObject().put("local",!remote)
-            .put("gpu",args.containsKey("gpu")).put("phrases","Lake Wānaka").put("model","base-q5_1").put("agent",remote?"Hermes":"None")
+            .put("gpu",args.containsKey("gpu")).put("phrases","Lake Wānaka").put("model",args.getString("model","base-q5_1")).put("agent",remote?"Hermes":"None")
             .put("agentInstructions","List decisions").put("reviewBeforeSend",remote)
             .put("whisperUrl",fixture+"/whisper").put("agentUrl",fixture+"/agent").put("agentToken","fixture-secret").toString());
         try(Store store=new Store(context)){

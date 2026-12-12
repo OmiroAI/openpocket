@@ -31,6 +31,13 @@ public final class ProcessingWorker extends Worker {
             .setInputData(new Data.Builder().putString("id",id).build()).build();
         WorkManager.getInstance(app).enqueueUniqueWork("process:"+id,policy,work);
     }
+    private Transcriber transcriber(JSONObject config, java.util.function.IntConsumer progress) throws Exception {
+        if (!config.getBoolean("local")) return ProcessingHttp.whisper(config);
+        String model = config.getString("model");
+        if (LocalSenseVoice.ID.equals(model)) return new LocalSenseVoice(getApplicationContext(), progress);
+        return new LocalWhisper(getApplicationContext(), model, config.optBoolean("gpu"), config.optString("phrases"), progress);
+    }
+
     private static final class QueuePaused extends Exception {}
     @Override public Result doWork(){
         String id=getInputData().getString("id");
@@ -53,9 +60,8 @@ public final class ProcessingWorker extends Worker {
                         if(isStopped())return Result.retry();
                         activeRecording=id;
                         updates.postValue(id);
-                        try(Transcriber provider=config.getBoolean("local")?
-                            new LocalWhisper(getApplicationContext(),config.getString("model"),config.optBoolean("gpu"),config.optString("phrases"),
-                                percent->progress(db,id,"Downloading model · "+percent+"%")):ProcessingHttp.whisper(config)){
+                        java.util.function.IntConsumer downloading = percent -> progress(db,id,"Downloading model · "+percent+"%");
+                        try(Transcriber provider=transcriber(config,downloading)){
                             String column=rerun?"rerun_draft":"transcript";
                             String ends=rerun?"draft_ends":"transcript_ends";
                             String joined="trim("+column+" || ' ' || ?1)";

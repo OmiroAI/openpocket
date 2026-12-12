@@ -85,7 +85,7 @@ final class ProcessingSettings {
         Button local = activity.button("Use this phone", () -> {});
         activity.primary(local);
         form.addView(local);
-        label(form, "Your audio stays here. Download the 57 MiB speech model once from Hugging Face, then use it offline.");
+        label(form, "Your audio stays here. Choose a speech model to download once and use offline.");
         Button api = activity.button("Use a Whisper API", () -> {});
         form.addView(api);
         label(form, "Send audio to a service you choose. You’ll need its web address.");
@@ -96,15 +96,8 @@ final class ProcessingSettings {
         welcome.setCancelable(false);
         welcome.show();
         local.setOnClickListener(v -> {
-            try {
-                var catalog = WhisperModels.load(activity);
-                var model = catalog.variants.get(catalog.selection(""));
-                book.save(null, localConfig("On this phone", model.id, false), true);
-                ModelDownloadWorker.enqueue(activity, model.id);
-                welcome.dismiss();
-                activity.refreshScreen();
-                summarySetup(true);
-            } catch (Exception e) { activity.toast("Could not set up transcription. Try again."); }
+            welcome.dismiss();
+            edit(null, true, true);
         });
         api.setOnClickListener(v -> {
             welcome.dismiss();
@@ -172,14 +165,15 @@ final class ProcessingSettings {
 
     private void modelStatus(LinearLayout card, String id) throws Exception {
         boolean gemma=Gemma.ID.equals(id);
-        var model=gemma?null:WhisperModels.load(activity).require(id);
-        long bytes=gemma?Gemma.BYTES:model.bytes;
-        String modelLabel=gemma?"Gemma 3 1B · 769 MiB":model.toString();
+        boolean senseVoice=LocalSenseVoice.ID.equals(id);
+        var model=gemma || senseVoice ? null :WhisperModels.load(activity).require(id);
+        long bytes=gemma?Gemma.BYTES:senseVoice?0:model.bytes;
+        String modelLabel=gemma?"Gemma 3 1B · 769 MiB":senseVoice?LocalSenseVoice.LABEL:model.toString();
         Button status = activity.button("", () -> ModelDownloadWorker.enqueue(activity, id));
         card.addView(status);
         LiveData<List<WorkInfo>> work = WorkManager.getInstance(activity).getWorkInfosForUniqueWorkLiveData("download:"+id);
         Observer<List<WorkInfo>> update = list -> {
-            boolean ready = new File(activity.getFilesDir(),id+".bin").length()==bytes;
+            boolean ready = senseVoice ? LocalSenseVoice.installed(activity) : new File(activity.getFilesDir(),id+".bin").length()==bytes;
             WorkInfo info = list == null || list.isEmpty() ? null : list.get(0);
             if (list!=null) for (WorkInfo entry : list) if (!entry.getState().isFinished()) info=entry;
             boolean queued = info!=null && !info.getState().isFinished();
@@ -205,10 +199,41 @@ final class ProcessingSettings {
             LinearLayout form = form();
             label(form, local ? "Audio stays on this phone. Model files come from Hugging Face and are checked before use." :
                 "This service receives your audio and any spelling hints. Use a hosted or self-hosted Whisper-compatible API.");
-            EditText name = activity.field(form,"Provider name",choice==null ? (local?"On this phone":"Whisper API") : choice.name(),false);
+            String defaultName = choice==null ? (local?"On this phone":"Whisper API") : choice.name();
+            EditText name = local && onboarding ? null : activity.field(form,"Provider name",defaultName,false);
             var catalog = WhisperModels.load(activity);
-            Spinner variant = local ? select(form,"Speech model",catalog.variants,catalog.selection(old.optString("model"))) : null;
-            Spinner processor = local ? select(form,"Run on",List.of("CPU · recommended","GPU when available · Vulkan"),old.optBoolean("gpu")?1:0) : null;
+            var ids = new java.util.ArrayList<String>();
+            var labels = new java.util.ArrayList<String>();
+            for (var item : catalog.variants) {
+                ids.add(item.id);
+                labels.add("Whisper " + item.toString());
+            }
+            ids.add(1, LocalSenseVoice.ID);
+            labels.add(1, LocalSenseVoice.LABEL);
+            String saved = old.optString("model");
+            String fallback = catalog.variants.get(catalog.selection("")).id;
+            int initial = ids.indexOf(ids.contains(saved) ? saved : fallback);
+            Spinner variant = local ? select(form,"Speech model",labels,initial) : null;
+            TextView note = new TextView(activity);
+            note.setTextSize(15);
+            note.setPadding(0,0,0,activity.dp(8));
+            LinearLayout options = new LinearLayout(activity);
+            options.setOrientation(LinearLayout.VERTICAL);
+            if (local) {
+                form.addView(note);
+                form.addView(options);
+            }
+            Spinner processor = local ? select(options,"Run on",List.of("CPU · recommended","GPU when available · Vulkan"),old.optBoolean("gpu")?1:0) : null;
+            if (local) {
+                variant.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                    public void onNothingSelected(AdapterView<?> parent) {}
+                    public void onItemSelected(AdapterView<?> parent, View row, int position, long id) {
+                        boolean sense = LocalSenseVoice.ID.equals(ids.get(position));
+                        note.setText(sense ? LocalSenseVoice.LANGUAGES : "Multilingual transcription. Base Q5 is the smallest download.");
+                        options.setVisibility(sense || onboarding ? View.GONE : View.VISIBLE);
+                    }
+                });
+            }
             EditText url = local ? null : activity.field(form,"Transcription endpoint",old.optString("whisperUrl"),false);
             if (url!=null) url.setHint("https://example.org/v1/audio/transcriptions");
             EditText model = local ? null : activity.field(form,"API model",old.optString("remoteModel",old.optString("model","whisper-1")),false);
@@ -220,13 +245,13 @@ final class ProcessingSettings {
             use.setEnabled(!first && (choice==null || !choice.active()));
             if (!onboarding) form.addView(use);
             AlertDialog editor = dialog(local?"On this phone":"Whisper API",form,local?"Save and download":"Save",() -> {
-                String title = name.getText().toString().trim();
+                String title = name == null ? defaultName : name.getText().toString().trim();
                 if (title.isEmpty()) throw new IllegalArgumentException("Enter a name for this provider.");
                 try {
                     JSONObject config;
                     if (local) {
-                        var selected = (WhisperModels.Variant)variant.getSelectedItem();
-                        config = localConfig(title, selected.id, processor.getSelectedItemPosition()==1);
+                        String selected = ids.get(variant.getSelectedItemPosition());
+                        config = localConfig(title, selected, !LocalSenseVoice.ID.equals(selected) && processor.getSelectedItemPosition()==1);
                     } else {
                         String endpoint = endpoint(url);
                         String remoteModel=model.getText().toString().trim();

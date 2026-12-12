@@ -28,7 +28,7 @@ Pocket transfers recordings directly to your phone over Bluetooth or Wi-Fi. Reco
 
 | What you want to do | On your phone | With a service you choose |
 | --- | --- | --- |
-| Transcribe audio | Whisper Base Q5 (57 MiB), Base Q8 (78 MiB), Small Q5 (181 MiB), Medium Q5 (514 MiB), Large V3 Q5 (1,031 MiB), or Large V3 Turbo Q5 (547 MiB) | Hosted Whisper via a compatible audio transcription API |
+| Transcribe audio | SenseVoice Small (228 MiB), Whisper Base Q5 (57 MiB), Base Q8 (78 MiB), Small Q5 (181 MiB), Medium Q5 (514 MiB), Large V3 Q5 (1,031 MiB), or Large V3 Turbo Q5 (547 MiB) | Hosted Whisper via a compatible audio transcription API |
 | Summarize a transcript | Gemma 3 1B IT (769 MiB) | Qwen or OpenAI GPT models via a compatible chat API. To use an eligible ChatGPT subscription, connect the Codex bridge. |
 | Send notes to an agent | Manually share to Muse, Grokbot, Telegram, etc. with **Share transcript**. | Automatically send to Hermes via a signed webhook, or Muse via a dedicated Open Pocket side chat |
 
@@ -37,7 +37,7 @@ Pocket transfers recordings directly to your phone over Bluetooth or Wi-Fi. Reco
 ## Try it
 
 1. Install the signed APK from the [latest Android release](https://github.com/OmiroAI/openpocket/releases/latest) on an arm64 phone running Android 13 or later.
-2. Choose **Use this phone** to download the 57 MiB Whisper model. Once downloaded, transcription works offline. You can also [host transcription locally on your computer](docs/host-transcription.md) or connect a hosted Whisper API.
+2. Choose **Use this phone** and pick a model. Whisper Base Q5 is the 57 MiB default. SenseVoice Small supports Mandarin, Cantonese, English, Japanese and Korean. Once downloaded, transcription works offline. You can also [host transcription locally on your computer](docs/host-transcription.md) or connect a hosted Whisper API.
 3. Choose **This phone** to record immediately, or pair your recorder under **Settings → Find Pocket**. Open **Library** to read a transcript. To share finished notes automatically, connect your agent in Settings.
 
 <p align="center">
