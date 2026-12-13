@@ -25,13 +25,10 @@ The [app build](android/app/build.gradle) includes the following libraries direc
 | [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/b12919) and its ggml code | b12919 | [MIT](android/gemma/src/main/assets/licenses/llama-cpp.txt). Also includes the [JSON for Modern C++ notice](android/gemma/src/main/assets/licenses/jsonhpp.txt). |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers/blob/v1.4.304/LICENSE.md) | 1.4.304 | Apache 2.0 for the headers used. Copyright 2015–2023 The Khronos Group Inc. |
 | [Android NDK](https://developer.android.com/ndk) | 27.2.12479018 | [LLVM and toolchain notices](android/app/src/main/assets/licenses/NDK-toolchain.txt) |
-| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.14) | 1.12.14 Android AAR | Apache 2.0 for sherpa-onnx. [Additional native notices](android/app/src/main/assets/licenses/sherpa-onnx.txt) |
-| [ONNX Runtime](https://github.com/microsoft/onnxruntime/tree/v1.17.1) | 1.17.1, inside the AAR | [MIT](android/app/src/main/assets/licenses/ONNX-Runtime.txt) and [Microsoft’s third-party notices](android/app/src/main/assets/licenses/ONNX-ThirdPartyNotices.txt) |
-| [eSpeak NG fork](https://github.com/csukuangfj/espeak-ng/tree/f6fed6c58b5e0998b8e68c6610125e2d07d595a7) | f6fed6c5, [pinned by sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/blob/v1.12.14/cmake/espeak-ng-for-piper.cmake) | [GNU GPL v3](android/app/src/main/assets/licenses/GPL-3.0.txt) and [component notices](android/app/src/main/assets/licenses/sherpa-onnx.txt) |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.14) | 1.12.14 [Android source build](android/sherpa/CMakeLists.txt) with TTS disabled | Apache 2.0 for sherpa-onnx. [Additional native notices](android/app/src/main/assets/licenses/sherpa-onnx.txt) |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime/tree/v1.17.1) | 1.17.1, arm64 Android library | [MIT](android/app/src/main/assets/licenses/ONNX-Runtime.txt) and [Microsoft’s third-party notices](android/app/src/main/assets/licenses/ONNX-ThirdPartyNotices.txt) |
 
-**Before distributing an APK**, review the eSpeak NG inclusion. The pinned Android archive contains compiled eSpeak NG code in its JNI library even though Open Pocket uses sherpa-onnx for recognition. Check the applicable licensing and corresponding-source requirements for the combined binary, or use a verified build without that component. The license files alone do not resolve this question.
-
-The [sherpa-onnx build recipes](https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.14/cmake) identify further dependencies. The bundled notices cover kaldi-decoder, kaldi-native-fbank, kaldifst, OpenFst, KISS FFT, simple-sentencepiece, cppinyin, Darts-clone, cppjieba, limonp, hclust-cpp, Piper Phonemize, uni-algo and Unicode data.
+The [sherpa-onnx build recipes](https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.14/cmake) identify further dependencies. The bundled notices cover kaldi-decoder, kaldi-native-fbank, kaldifst, OpenFst, KISS FFT, simple-sentencepiece, Darts-clone, cppjieba, limonp and Eigen.
 
 ## Optional model downloads
 
