@@ -33,7 +33,7 @@ synthetic fault-injection tests.
 
 ## SenseVoice Android build
 
-The [Sherpa module](../android/sherpa/build.gradle) extracts the offline Kotlin bindings and native sources from the same [SHA-256 verified archive](../android/gradle/verification-metadata.xml). Its [CMake build](../android/sherpa/CMakeLists.txt) compiles sherpa-onnx v1.12.14 with `SHERPA_ONNX_ENABLE_TTS=OFF` and links ONNX Runtime 1.17.1. The first build needs network access for the sources and runtime. Whisper builds separately.
+The [Sherpa module](../android/sherpa/build.gradle) extracts the offline Kotlin bindings and native sources from the same [SHA-256 verified archive](../android/gradle/verification-metadata.xml). Its [CMake build](../android/sherpa/CMakeLists.txt) compiles sherpa-onnx v1.12.14 with `SHERPA_ONNX_ENABLE_TTS=OFF` and links ONNX Runtime 1.17.1. The first build needs network access for the sources and runtime. Whisper builds separately. Its [host shader generator](../core/whisper/limit-shader-compilers.cmake) runs one compiler at a time to bound memory use. Use a fresh native build directory when verifying changes to the generator.
 
 After assembling the APK, run `python3 tools/check_sherpa.py android/app/build/outputs/apk/debug/app-debug.apk` from the repository root. Repeat with the release APK before distribution. The check looks for offline recognizer entry points, ONNX Runtime and known TTS markers in packaged libraries. Also inspect the Sherpa CMake cache and link inputs when changing dependencies. Verify [offline transcription](architecture/standalone.md) with SenseVoice Small and a Whisper model on the isolated bench installation.
 
