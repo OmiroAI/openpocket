@@ -5,9 +5,9 @@ dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_P
     exclusiveContent {
         forRepository {
             ivy {
-                name = 'SherpaOnnxReleases'
-                url = uri('https://github.com/k2-fsa/sherpa-onnx/releases/download')
-                patternLayout { artifact 'v[revision]/[artifact]-[revision].[ext]' }
+                name = 'SherpaOnnxSource'
+                url = uri('https://github.com/k2-fsa/sherpa-onnx/archive/refs/tags')
+                patternLayout { artifact 'v[revision].[ext]' }
                 metadataSources { artifact() }
             }
         }
@@ -17,3 +17,4 @@ dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_P
 rootProject.name = 'OpenPocket'
 include ':app'
 include ':gemma'
+include ':sherpa'

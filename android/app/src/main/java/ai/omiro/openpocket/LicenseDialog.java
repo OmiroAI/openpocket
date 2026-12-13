@@ -22,7 +22,6 @@ final class LicenseDialog {
         new Notice("Downloaded models and terms", "Models.txt"),
         new Notice("Apache License 2.0 · Android, Muse and others", "PortalMuse-LICENSE.txt"),
         new Notice("Bouncy Castle", "BouncyCastle.txt"),
-        new Notice("eSpeak NG · GNU General Public License v3", "GPL-3.0.txt"),
         new Notice("hey-muse", "hey-muse.txt"),
         new Notice("JSON for Modern C++", "jsonhpp.txt"),
         new Notice("llama.cpp", "llama-cpp.txt"),

@@ -1,6 +1,6 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android' version '2.2.10'
+    id 'org.jetbrains.kotlin.android'
     id 'org.jetbrains.kotlin.plugin.serialization' version '2.2.10'
 }
 kotlin { jvmToolchain(17) }
@@ -57,7 +57,7 @@ android {
 }
 
 dependencies {
-    implementation 'org.k2fsa:sherpa-onnx:1.12.14@aar'
+    implementation project(':sherpa')
     implementation project(':gemma')
     implementation 'androidx.core:core:1.9.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0'
