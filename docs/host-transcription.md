@@ -2,6 +2,8 @@
 
 Your computer can transcribe recordings while your phone handles capture and playback. Open Pocket sends audio chunks and any spelling hints to your computer over HTTPS, then saves the returned transcript in your phone’s library. This is useful if you want to use your computer’s CPU or keep speech processing on hardware you control. Your computer must be awake and reachable during transcription. Summary and agent settings are separate.
 
+For an ASUS Ascent GX10, follow the [GB10 GPU setup for Whisper](host-whisper-gx10.md).
+
 This walkthrough uses whisper.cpp on macOS or Linux and Tailscale for a private connection from Android. You’ll need Git, CMake, a C++ compiler, curl, and internet access for the initial downloads. A GPU is optional. On macOS, install the Xcode Command Line Tools and CMake. On Ubuntu, the corresponding packages are `git cmake build-essential curl`.
 
 ## 1. Start Whisper on your computer
