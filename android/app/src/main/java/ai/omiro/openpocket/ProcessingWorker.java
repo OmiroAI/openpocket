@@ -53,6 +53,7 @@ public final class ProcessingWorker extends Worker {
                 Recording r=store.recording(id);
                 if(stage.equals("transcribe")){
                     if(r==null || r.localPath==null)return Result.success();
+                    int chunkSeconds=uploadSeconds(config);
                     AppSettings settings=new AppSettings(getApplicationContext());
                     if(settings.transcriptionPaused())return Result.success();
                     synchronized(MODEL_SLOT){
@@ -68,13 +69,13 @@ public final class ProcessingWorker extends Worker {
                             // Commit code-point offsets with the text. A resumed pre-upgrade
                             // transcript keeps NULL offsets because its earlier boundaries are unknown.
                             String checkpoint="UPDATE processing SET chunks=chunks+1,"+column+"="+joined+
-                                ","+ends+"=(CASE WHEN chunks=0 THEN '' ELSE "+ends+" || ',' END) || length("+joined+")"+
+                                ","+ends+"=(CASE WHEN chunks=0 THEN '"+chunkSeconds+";' ELSE "+ends+" || ',' END) || length("+joined+") || ':' || ?4"+
                                 " WHERE id=?2 AND chunks=?3 AND stage='transcribe'";
                             var pipeline=new ai.omiro.openpocket.core.TranscriptPipeline(provider,completed,
-                                (index,text)->db.execSQL(checkpoint,new Object[]{text,id,index}),this::isStopped);
-                            AudioChunks.read(r.localPath,(index,samples,count)->{
+                                (index,text,count)->db.execSQL(checkpoint,new Object[]{text,id,index,(index*(long)chunkSeconds*16000)+count}),this::isStopped,chunkSeconds);
+                            AudioChunks.read(r.localPath,chunkSeconds,(index,samples,count)->{
                                 if(settings.transcriptionPaused())throw new QueuePaused();
-                                if(index>=completed)progress(db,id,"Transcribing · "+Math.min(r.durationSeconds,index*(long)AudioChunks.CHUNK_SECONDS)+" of "+r.durationSeconds+" sec");
+                                if(index>=completed)progress(db,id,"Transcribing · "+Math.min(r.durationSeconds,index*(long)chunkSeconds)+" of "+r.durationSeconds+" sec");
                                 pipeline.accept(index,samples,count);
                             });
                         }finally{activeRecording=null;updates.postValue(id);}
@@ -156,6 +157,9 @@ public final class ProcessingWorker extends Worker {
                 return Result.failure();
             }
         }
+    }
+    static int uploadSeconds(JSONObject config){
+        return !config.optBoolean("local") && config.optInt("uploadSeconds",30)==180 ? 180 : 30;
     }
     private static void progress(SQLiteDatabase db,String id,String value){
         db.execSQL("UPDATE processing SET progress=? WHERE id=?",new Object[]{value,id});

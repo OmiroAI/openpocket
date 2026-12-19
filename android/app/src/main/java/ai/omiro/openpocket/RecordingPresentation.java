@@ -3,8 +3,14 @@ package ai.omiro.openpocket;
 /** Shared, deterministic presentation and bulk-action eligibility. */
 final class RecordingPresentation {
     static int transcriptionPercent(int completedChunks,long durationSeconds){
+        return transcriptionPercent(completedChunks,durationSeconds,30);
+    }
+    static int transcriptionPercent(int completedChunks,long durationSeconds,int chunkSeconds){
+        return transcriptionPercentSeconds(Math.max(0,completedChunks)*(long)chunkSeconds,durationSeconds);
+    }
+    static int transcriptionPercentSeconds(long seconds,long durationSeconds){
         if(durationSeconds<=0)return -1;
-        return (int)Math.min(99,Math.max(0,completedChunks)*100L*AudioChunks.CHUNK_SECONDS/durationSeconds);
+        return (int)Math.min(99,Math.max(0,seconds)*100L/durationSeconds);
     }
     static String duration(long seconds) {
         long s=Math.max(0,seconds), h=s/3600, m=s/60%60;

@@ -107,7 +107,8 @@ final class ProviderBook {
             if(!row.moveToFirst())return false;
             JSONObject combined=new JSONObject(route.toString());
             JSONObject original=read(row.getString(0));
-            for(String key:List.of("local","model","gpu","whisperUrl","whisperToken","phrases")){
+            combined.remove("uploadSeconds"); // Missing on legacy jobs means 30 seconds.
+            for(String key:List.of("local","model","gpu","whisperUrl","whisperToken","phrases","uploadSeconds")){
                 if(original.has(key))combined.put(key,original.get(key));
             }
             db.execSQL("UPDATE processing SET profile=?,error=NULL WHERE id=?",new Object[]{snapshot(combined),id});

@@ -8,7 +8,7 @@ import java.nio.*;
 final class AudioChunks {
     static final int CHUNK_SECONDS=30;
     interface Consumer { void accept(int index,float[] samples,int count) throws Exception; }
-    static void read(String path, Consumer sink) throws Exception {
+    static void read(String path, int seconds, Consumer sink) throws Exception {
         MediaExtractor source=new MediaExtractor();
         MediaCodec codec=null;
         try {
@@ -25,7 +25,7 @@ final class AudioChunks {
             codec.configure(format,null,null,0); codec.start();
             int rate=format.getInteger(MediaFormat.KEY_SAMPLE_RATE), channels=format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
             int used=0,chunk=0,phase=0;
-            float[] samples=new float[16000*CHUNK_SECONDS];
+            float[] samples=new float[16000*seconds];
             boolean ended=false;
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             while(true){
