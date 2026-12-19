@@ -1007,7 +1007,7 @@ public class MainActivity extends Activity {
                     }
                     return;
                 }
-                try(var c=store.getReadableDatabase().rawQuery("SELECT stage,chunks,rerun_draft IS NOT NULL,error FROM processing WHERE id=?",new String[]{recording.id})){
+                try(var c=store.getReadableDatabase().rawQuery("SELECT stage,chunks,rerun_draft IS NOT NULL,error,profile,CASE WHEN rerun_draft IS NOT NULL THEN draft_ends ELSE transcript_ends END FROM processing WHERE id=?",new String[]{recording.id})){
                     if(c.moveToFirst() && "transcribe".equals(c.getString(0))){
                         if(!c.isNull(3)){
                             details.removeAllViews();
@@ -1026,8 +1026,11 @@ public class MainActivity extends Activity {
                         }
                         wasTranscribing=true;
                         int chunks=c.getInt(1);
-                        long seconds=Math.min(recording.durationSeconds,chunks*(long)AudioChunks.CHUNK_SECONDS);
-                        int percent=RecordingPresentation.transcriptionPercent(chunks,recording.durationSeconds);
+                        int chunkSeconds=30;
+                        try { chunkSeconds=ProcessingWorker.uploadSeconds(new org.json.JSONObject(new SecureStore(MainActivity.this).get("processing:"+c.getString(4)))); }
+                        catch(Exception missingProfile) {}
+                        long seconds=Math.min(recording.durationSeconds,TranscriptReader.completedSeconds(c.getString(5),chunks,chunkSeconds));
+                        int percent=RecordingPresentation.transcriptionPercentSeconds(seconds,recording.durationSeconds);
                         String status=store.processingStatus(recording.id);
                         if(status.startsWith("Transcribing"))status=c.getInt(2)!=0?"Transcribing again":"Transcribing";
                         String measure=percent<0?"":" · "+percent+"%";

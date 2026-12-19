@@ -8,10 +8,17 @@ public class TranscriptPipelineTest {
     @Test public void mossTurnsKeepTimingAndChunkIdentity() throws Exception {
         var commits=new ArrayList<String>();
         var pipeline=new TranscriptPipeline((pcm,n)->"[0.48][S01]Hello.[1.66][2.00][S02]Hi.[3.25]",1,
-            (index,text)->commits.add(text),()->false);
+            (index,text,count)->commits.add(text),()->false);
         pipeline.accept(1,new float[0],0);
         assertEquals("\n\nChunk 2 (starts at 0:30; speaker labels and times are local to this chunk)\n"+
             "[0.48–1.66] S01: Hello.\n[2.00–3.25] S02: Hi.",commits.get(0));
+    }
+    @Test public void longerChunksUseTheirActualStart() throws Exception {
+        var commits=new ArrayList<String>();
+        var pipeline=new TranscriptPipeline((pcm,n)->"[0.1][S01]Hello[1.0]",1,
+            (index,text,count)->commits.add(text),()->false,180);
+        pipeline.accept(1,new float[16000],16000);
+        assertTrue(commits.get(0).contains("starts at 3:00"));
     }
     @Test public void incompleteMossTextIsNotDiscarded() {
         assertEquals("[0.1][S01]unfinished",MossTranscript.format("[0.1][S01]unfinished",0));
@@ -19,15 +26,39 @@ public class TranscriptPipelineTest {
     }
     @Test public void restartSkipsCommittedAudio() throws Exception {
         var commits=new ArrayList<Integer>();
-        var pipeline=new TranscriptPipeline((pcm,n)->"words",1,(index,text)->commits.add(index),()->false);
+        var pipeline=new TranscriptPipeline((pcm,n)->"words",1,(index,text,count)->commits.add(index),()->false);
         pipeline.accept(0,new float[0],0);
         pipeline.accept(1,new float[0],0);
         assertEquals(java.util.List.of(1),commits);
     }
+    @Test public void interruptedLongChunkRetriesOnceAtSamePosition() throws Exception {
+        var commits=new ArrayList<Integer>();
+        boolean[] stopped={false};
+        int[] calls={0};
+        var interrupted=new TranscriptPipeline((pcm,n)->{calls[0]++; stopped[0]=true; return "words";},1,
+            (index,text,count)->commits.add(index),()->stopped[0],180);
+        interrupted.accept(0,new float[0],0);
+        assertThrows(InterruptedException.class,()->interrupted.accept(1,new float[0],0));
+        assertTrue(commits.isEmpty());
+        var resumed=new TranscriptPipeline((pcm,n)->{calls[0]++; return "words";},1,
+            (index,text,count)->commits.add(index),()->false,180);
+        resumed.accept(0,new float[0],0);
+        resumed.accept(1,new float[16000],16000);
+        resumed.accept(1,new float[16000],16000);
+        assertEquals(2,calls[0]);
+        assertEquals(java.util.List.of(1),commits);
+    }
+    @Test public void partialSamplesReachCheckpoint() throws Exception {
+        var counts=new ArrayList<Integer>();
+        var pipeline=new TranscriptPipeline((pcm,n)->"last",1,
+            (index,text,count)->counts.add(count),()->false,180);
+        pipeline.accept(1,new float[320000],320000);
+        assertEquals(java.util.List.of(320000),counts);
+    }
     @Test public void cancellationDuringInferencePreservesCursor() {
         boolean[] stopped={false};
         var pipeline=new TranscriptPipeline((pcm,n)->{stopped[0]=true;return "words";},0,
-            (index,text)->fail("Cancelled chunk committed"),()->stopped[0]);
+            (index,text,count)->fail("Cancelled chunk committed"),()->stopped[0]);
         assertThrows(InterruptedException.class,()->pipeline.accept(0,new float[0],0));
     }
 }

@@ -9,6 +9,9 @@ public final class MossTranscript {
         "\\[([0-9]+(?:\\.[0-9]+)?)\\]\\[(S[0-9]+)\\](.*?)\\[([0-9]+(?:\\.[0-9]+)?)\\]", Pattern.DOTALL);
 
     public static String format(String text, int chunk) {
+        return format(text,chunk,30);
+    }
+    public static String format(String text, int chunk, int chunkSeconds) {
         Matcher matcher = TURN.matcher(text);
         StringBuilder turns = new StringBuilder();
         int end = 0;
@@ -20,7 +23,7 @@ public final class MossTranscript {
             end = matcher.end();
         }
         if (turns.length() == 0 || !text.substring(end).isBlank()) return text;
-        long seconds = (long) chunk * 30;
+        long seconds = (long) chunk * chunkSeconds;
         return "\n\nChunk " + (chunk + 1) + " (starts at " + (seconds / 60) + ":" +
             String.format(java.util.Locale.ROOT, "%02d", seconds % 60) +
             "; speaker labels and times are local to this chunk)\n" + turns;

@@ -238,6 +238,7 @@ final class ProcessingSettings {
             if (url!=null) url.setHint("https://example.org/v1/audio/transcriptions");
             EditText model = local ? null : activity.field(form,"API model",old.optString("remoteModel",old.optString("model","whisper-1")),false);
             EditText token = local ? null : activity.field(form,"API key (optional)",old.optString("whisperToken"),true);
+            Spinner duration = local ? null : select(form,"Audio seconds per request",List.of("30 seconds", "180 seconds"),old.optInt("uploadSeconds",30)==180?1:0);
             CheckBox use = new CheckBox(activity);
             use.setText("Use by default for new recordings");
             boolean first = book.choices().isEmpty();
@@ -257,7 +258,8 @@ final class ProcessingSettings {
                         String remoteModel=model.getText().toString().trim();
                         if (remoteModel.isEmpty()) throw new IllegalArgumentException("Enter the model name your API expects.");
                         config=new JSONObject().put("name",title).put("local",false).put("whisperUrl",endpoint)
-                            .put("model",remoteModel).put("remoteModel",remoteModel).put("whisperToken",token.getText().toString().trim());
+                            .put("model",remoteModel).put("remoteModel",remoteModel).put("whisperToken",token.getText().toString().trim())
+                            .put("uploadSeconds",duration.getSelectedItemPosition()==1?180:30);
                     }
                     book.save(choice==null?null:choice.id(),config,use.isChecked()||onboarding);
                     if(local)ModelDownloadWorker.enqueue(activity, config.getString("model"));

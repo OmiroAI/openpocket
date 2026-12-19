@@ -29,6 +29,8 @@ public class RecordingPresentationTest {
         assertEquals("1h 0m 2s",RecordingPresentation.compactDuration(3602));
     }
     @Test public void percentageUsesCommittedAudioAndReservesCompletion(){
+        assertEquals(90,RecordingPresentation.transcriptionPercent(1,200,180));
+        assertEquals(99,RecordingPresentation.transcriptionPercent(2,200,180));
         assertEquals(-1,RecordingPresentation.transcriptionPercent(1,0));
         assertEquals(0,RecordingPresentation.transcriptionPercent(0,10));
         assertEquals(42,RecordingPresentation.transcriptionPercent(1,70));
