@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity {
                         int chunkSeconds=30;
                         try { chunkSeconds=ProcessingWorker.uploadSeconds(new org.json.JSONObject(new SecureStore(MainActivity.this).get("processing:"+c.getString(4)))); }
                         catch(Exception missingProfile) {}
-                        long seconds=TranscriptReader.completedSeconds(c.getString(5),chunks,chunkSeconds);
+                        long seconds=Math.min(recording.durationSeconds,TranscriptReader.completedSeconds(c.getString(5),chunks,chunkSeconds));
                         int percent=RecordingPresentation.transcriptionPercentSeconds(seconds,recording.durationSeconds);
                         String status=store.processingStatus(recording.id);
                         if(status.startsWith("Transcribing"))status=c.getInt(2)!=0?"Transcribing again":"Transcribing";
