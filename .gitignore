@@ -36,3 +36,7 @@ runtime/
 .cxx/
 
 .kotlin/
+
+# iPhone packages and recordings
+*.ipa
+*.caf
