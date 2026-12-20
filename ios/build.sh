@@ -23,9 +23,11 @@ for engine in SpeechEngine SummaryEngine; do
     otool -L "$binary"
     otool -D "$binary" | grep -F "@rpath/$engine.framework/$engine"
     plutil -lint "$app/Frameworks/$engine.framework/Info.plist"
+    if [[ "$engine" == SpeechEngine ]]; then
+        swiftc ../App/Recording.swift ../App/AudioReader.swift ../Tests/DecoderTest.swift -o decoder-checks
+        ./decoder-checks SpeechEngine/_deps/speech-src/samples/jfk.mp3
+    fi
 done
-swiftc ../App/Recording.swift ../App/AudioReader.swift ../Tests/DecoderTest.swift -o decoder-checks
-./decoder-checks SpeechEngine/_deps/speech-src/samples/jfk.mp3
 "${compiler[@]}" -O ../App/*.swift -F "$app/Frameworks" \
     -framework SpeechEngine -framework SummaryEngine -Xlinker -rpath \
     -Xlinker @executable_path/Frameworks -o "$app/OpenPocket"

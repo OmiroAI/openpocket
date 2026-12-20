@@ -48,12 +48,12 @@ enum Model: String, CaseIterable {
 
 enum Inference {
     static func transcribe(_ url: URL, gpu: Bool) throws -> String {
-        let file = try AudioReader.open(url)
+        let file = try AudioReader(url)
         guard let ctx = op_speech_open(Model.whisper.local.path, gpu ? 1 : 0) else {
             throw Problem("Couldn’t open Whisper. Try CPU mode.")
         }
         defer { op_speech_close(ctx) }
-        return try AudioReader.sections(file) { samples, frames in
+        return try file.sections() { samples, frames in
             guard let result = op_transcribe(ctx, samples, frames) else {
                 throw Problem("Couldn’t transcribe this section. Retry in CPU mode.")
             }

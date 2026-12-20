@@ -159,7 +159,7 @@ final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate, AVAudi
         try audio.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         do {
             let decoded = try AudioReader.validate(url)
-            guard decoded.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatMPEGLayer3 else {
+            guard decoded == kAudioFormatMPEGLayer3 else {
                 throw Problem("Unexpected Pocket audio format.")
             }
         } catch { try? files.removeItem(at: url); throw error }
