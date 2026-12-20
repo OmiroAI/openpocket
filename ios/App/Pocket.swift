@@ -97,13 +97,19 @@ final class Pocket: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeri
         if central.state == .unknown || central.state == .resetting { return }
         guard central.state == .poweredOn else { stop("Enable Bluetooth and allow access in Settings."); return }
         guard case .scanning = phase else { return }
-        central.scanForPeripherals(withServices: [Self.service])
+        // Some recorders advertise their name without the full service UUID.
+        // Always discover the expected service and both characteristics before enrollment.
+        central.scanForPeripherals(withServices: nil)
         deadline(45)
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         guard case .scanning = phase, !devices.contains(peripheral) else { return }
+        let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? ""
+        guard services.contains(Self.service) || name.hasPrefix("PKT") ||
+              name.localizedCaseInsensitiveContains("Pocket") else { return }
         devices.append(peripheral)
     }
 

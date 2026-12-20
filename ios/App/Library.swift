@@ -38,7 +38,7 @@ final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate, AVAudi
                 where ["caf", "mp3"].contains(url.pathExtension) {
                 guard let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
                       !notes.contains(where: { $0.id == id }),
-                      (try? Inference.read(url)) != nil else { continue }
+                      (try? AudioReader.validate(url)) != nil else { continue }
                 let date = try url.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
                 notes.append(Recording(id: id, date: date, source: url.pathExtension == "mp3" ? "Recovered" : nil))
             }
@@ -137,7 +137,7 @@ final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate, AVAudi
         do {
             if discard { try files.removeItem(at: recorder.url); return }
             guard let id = UUID(uuidString: recorder.url.deletingPathExtension().lastPathComponent) else { return }
-            _ = try Inference.read(recorder.url)
+            _ = try AudioReader.validate(recorder.url)
             try add(Recording(id: id, date: date, source: nil))
         } catch { problem = error.localizedDescription }
     }
@@ -158,7 +158,7 @@ final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate, AVAudi
         let url = file(note)
         try audio.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         do {
-            let decoded = try Inference.read(url)
+            let decoded = try AudioReader.validate(url)
             guard decoded.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatMPEGLayer3 else {
                 throw Problem("Unexpected Pocket audio format.")
             }

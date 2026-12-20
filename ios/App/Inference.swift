@@ -47,43 +47,19 @@ enum Model: String, CaseIterable {
 }
 
 enum Inference {
-    static func read(_ url: URL) throws -> AVAudioFile {
-        let file = try AVAudioFile(forReading: url)
-        guard file.length > 0, file.processingFormat.channelCount == 1,
-              file.processingFormat.sampleRate == 16000 else {
-            throw Problem("This recording needs mono audio at 16 kHz.")
-        }
-        return file
-    }
-
     static func transcribe(_ url: URL, gpu: Bool) throws -> String {
-        let file = try read(url)
+        let file = try AudioReader.open(url)
         guard let ctx = op_speech_open(Model.whisper.local.path, gpu ? 1 : 0) else {
             throw Problem("Couldn’t open Whisper. Try CPU mode.")
         }
         defer { op_speech_close(ctx) }
-        var parts = [String]()
-        let length = file.length
-        while file.framePosition < length {
-            try Task.checkCancellation()
-            let count = min(16000 * 120, length - file.framePosition)
-            let part = try autoreleasepool { () throws -> String in
-                guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
-                                                    frameCapacity: AVAudioFrameCount(count)) else {
-                    throw Problem("Insufficient memory for audio.")
-                }
-                try file.read(into: buffer)
-                guard buffer.frameLength > 0, let samples = buffer.floatChannelData?[0],
-                      let result = op_transcribe(ctx, samples, Int32(buffer.frameLength)) else {
-                    throw Problem("Couldn’t transcribe this section. Retry in CPU mode.")
-                }
-                defer { free(result) }
-                return String(cString: result).trimmingCharacters(in: .whitespacesAndNewlines)
+        return try AudioReader.sections(file) { samples, frames in
+            guard let result = op_transcribe(ctx, samples, frames) else {
+                throw Problem("Couldn’t transcribe this section. Retry in CPU mode.")
             }
-            if !part.isEmpty { parts.append(part) }
+            defer { free(result) }
+            return String(cString: result)
         }
-        guard !parts.isEmpty else { throw Problem("Whisper didn’t detect speech.") }
-        return parts.joined(separator: "\n\n")
     }
 
     static func summarize(_ text: String, gpu: Bool) throws -> String {
