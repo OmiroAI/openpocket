@@ -1,5 +1,6 @@
 # Documentation
 
+- [iPhone installation, building and verification](iphone.md)
 - `protocol/`: [recorder interface](protocol/recorder.md), [hardware reference](protocol/hardware.md), and [sync workflow](protocol/sync-workflow.md).
 - `product/`: [MVP v0.5 requirements](product/mvp-v0.5.md) and user flows.
 - [Recording states and icons in 0.5.0](product/recording-states.md) traces capture, download, processing, and deletion.

@@ -5,7 +5,10 @@ on:
 permissions:
   contents: read
 jobs:
+  iphone:
+    uses: ./.github/workflows/iphone.yml
   release:
+    needs: iphone
     runs-on: ubuntu-latest
     environment: android-release
     permissions:
@@ -42,7 +45,11 @@ jobs:
           "$tools/apksigner" sign --ks "$store" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out open-pocket.apk "$RUNNER_TEMP/aligned.apk"
           "$tools/apksigner" verify --verbose open-pocket.apk
           sha256sum open-pocket.apk > SHA256SUMS
+      - uses: actions/download-artifact@v4
+        with:
+          name: iphone
+      - run: sha256sum open-pocket.ipa open-pocket.json open-pocket-icon.png >> SHA256SUMS
       - name: Publish signed APK and checksum
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" open-pocket.apk SHA256SUMS --verify-tag --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" open-pocket.apk open-pocket.ipa open-pocket.json open-pocket-icon.png SHA256SUMS --verify-tag --generate-notes

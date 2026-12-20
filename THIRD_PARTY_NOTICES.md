@@ -43,3 +43,7 @@ The APK includes model download information. It fetches the weights separately w
 ## Development tools
 
 The repository includes the [Gradle 8.11.1 wrapper](https://github.com/gradle/gradle/tree/v8.11.1/gradle/wrapper) under Apache 2.0. [JUnit 4.13.2](https://github.com/junit-team/junit4/blob/r4.13.2/LICENSE-junit.txt) is a test dependency. Neither is part of the Android runtime.
+
+## iPhone beta
+
+The [iPhone build](ios/Native/CMakeLists.txt) uses the same pinned whisper.cpp and llama.cpp revisions as Android. **Settings → Open source** includes the [whisper.cpp](android/app/src/main/assets/licenses/whisper.cpp.txt), [llama.cpp](android/gemma/src/main/assets/licenses/llama-cpp.txt) and [JSON](android/gemma/src/main/assets/licenses/jsonhpp.txt) notices. The app downloads Whisper Base Q5 and optional Gemma 3 1B IT separately under the model terms above.
