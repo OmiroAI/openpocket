@@ -12,6 +12,7 @@ public final class PhoneCaptureService extends Service {
     static final MutableLiveData<PhoneCaptureService> session=new MutableLiveData<>();
     private static final int NOTIFICATION=21;
     MediaRecorder mic;
+    LivePhoneCapture live;
     boolean paused;
     private boolean saving;
     private File file;
@@ -30,11 +31,14 @@ public final class PhoneCaptureService extends Service {
             return START_NOT_STICKY;
         }
         try {
-            if("start".equals(action) && mic==null){
+            if("start".equals(action) && mic==null && live==null){
                 elapsed=SystemClock.elapsedRealtime();
                 startForeground(NOTIFICATION,notification());
                 File dir=new File(getFilesDir(),"recordings");
                 if(!dir.isDirectory()&&!dir.mkdirs())throw new java.io.IOException();
+                String profile=intent.getStringExtra("liveProfile");
+                if(profile!=null)live=new LivePhoneCapture(this,dir,profile);
+                else {
                 file=File.createTempFile("phone-",".m4a",dir);
                 mic=new MediaRecorder(this);
                 mic.setAudioSource(MediaRecorder.AudioSource.MIC);
@@ -42,10 +46,11 @@ public final class PhoneCaptureService extends Service {
                 mic.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
                 mic.setOutputFile(file);
                 mic.prepare();mic.start();
+                }
                 elapsed=SystemClock.elapsedRealtime();started=System.currentTimeMillis();pausedMillis=0;paused=false;
-            }else if(mic==null){stopSelf(id);return START_NOT_STICKY;}
-            else if("pause".equals(action)&&!paused){mic.pause();pauseAt=SystemClock.elapsedRealtime();paused=true;}
-            else if("resume".equals(action)&&paused){mic.resume();pausedMillis+=SystemClock.elapsedRealtime()-pauseAt;paused=false;}
+            }else if(mic==null && live==null){stopSelf(id);return START_NOT_STICKY;}
+            else if("pause".equals(action)&&!paused){if(live!=null)live.paused=true;else mic.pause();pauseAt=SystemClock.elapsedRealtime();paused=true;}
+            else if("resume".equals(action)&&paused){if(live!=null)live.paused=false;else mic.resume();pausedMillis+=SystemClock.elapsedRealtime()-pauseAt;paused=false;}
             else if("save".equals(action)||"discard".equals(action)){
                 finishRecording("discard".equals(action));return START_NOT_STICKY;
             }
@@ -59,6 +64,16 @@ public final class PhoneCaptureService extends Service {
     }
     private void release(){if(mic!=null){mic.release();mic=null;}session.setValue(null);}
     private void finishRecording(boolean discard){
+        if(live!=null){
+            LivePhoneCapture active=live;live=null;saving=true;session.setValue(null);
+            getSystemService(NotificationManager.class).notify(NOTIFICATION,SessionNotification.create(this,"phone-recording","Saving recording and finishing transcription").build());
+            new Thread(()->{
+                try{active.finish(discard,SyncEngine.shared(this).store,started);}
+                catch(Exception e){getMainExecutor().execute(()->Toast.makeText(this,"Audio retained locally; saving needs attention",Toast.LENGTH_LONG).show());}
+                finally{getMainExecutor().execute(()->stopSelf());}
+            },"finish-live-recording").start();
+            return;
+        }
         File audio=file;
         long seconds=duration()/1000;
         try{
@@ -82,6 +97,6 @@ public final class PhoneCaptureService extends Service {
             finally{getMainExecutor().execute(()->{session.setValue(null);stopSelf();});}
         },"save-recording").start();
     }
-    @Override public void onDestroy(){if(mic!=null)finishRecording(false);super.onDestroy();}
+    @Override public void onDestroy(){if(mic!=null || live!=null)finishRecording(false);super.onDestroy();}
     @Override public IBinder onBind(Intent i){return null;}
 }

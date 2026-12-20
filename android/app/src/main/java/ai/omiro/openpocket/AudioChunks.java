@@ -9,6 +9,22 @@ final class AudioChunks {
     static final int CHUNK_SECONDS=30;
     interface Consumer { void accept(int index,float[] samples,int count) throws Exception; }
     static void read(String path, int seconds, Consumer sink) throws Exception {
+        if(path.endsWith(".pcm")) {
+            ai.omiro.openpocket.core.PcmChunks.read(path,16000*seconds,0,true,sink::accept);
+            return;
+        }
+        if(path.endsWith(".wav")) {
+            try(java.io.RandomAccessFile wav=new java.io.RandomAccessFile(path,"r")) {
+                byte[] header=new byte[44];wav.readFully(header);
+                java.nio.ByteBuffer h=java.nio.ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                if(h.getInt(0)==0x46464952 && h.getInt(8)==0x45564157 && h.getInt(12)==0x20746d66 && h.getInt(16)==16 &&
+                    h.getShort(20)==1 && h.getShort(22)==1 && h.getInt(24)==16000 && h.getShort(34)==16 && h.getInt(36)==0x61746164 &&
+                    Integer.toUnsignedLong(h.getInt(40))==wav.length()-44) {
+                    ai.omiro.openpocket.core.PcmChunks.read(path,16000*seconds,0,true,44,sink::accept);
+                    return;
+                }
+            }
+        }
         MediaExtractor source=new MediaExtractor();
         MediaCodec codec=null;
         try {
