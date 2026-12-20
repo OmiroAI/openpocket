@@ -1,3 +1,5 @@
+import Foundation
+#if !MOCK_HARDWARE
 import CoreBluetooth
 import Security
 import Combine
@@ -25,6 +27,8 @@ private enum Binding {
         return key
     }
 }
+
+#endif
 
 // CoreBluetooth callbacks and UI commands share the main queue. Only one request is outstanding.
 final class Pocket: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
@@ -81,16 +85,19 @@ final class Pocket: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeri
     private func deadline(_ seconds: TimeInterval = 20) {
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            if case .receiving(let item) = self.phase, let transfer = self.transfer,
-               transfer.received >= transfer.expected {
-                do {
-                    guard let save = self.save, let device = self.device else { throw Problem("Disconnected") }
-                    try save(transfer.finish(), item, device.identifier)
-                    self.stop("Imported. Open Library to transcribe.")
-                } catch { self.stop(error.localizedDescription) }
-            } else { self.stop("Pocket didn’t respond. Move closer and try again.") }
+            self?.timeout()
         }
+    }
+
+    func timeout() {
+        if case .receiving(let item) = self.phase, let transfer = self.transfer,
+           transfer.received >= transfer.expected {
+            do {
+                guard let save = self.save, let device = self.device else { throw Problem("Disconnected") }
+                try save(transfer.finish(), item, device.identifier)
+                self.stop("Imported. Open Library to transcribe.")
+            } catch { self.stop(error.localizedDescription) }
+        } else { self.stop("Pocket didn’t respond. Move closer and try again.") }
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {

@@ -6,6 +6,7 @@ mkdir -p ios/build
 cd ios/build
 swiftc ../App/Recording.swift ../Tests/main.swift -o checks
 ./checks
+../Tests/mock.sh
 compiler=(xcrun --sdk iphoneos swiftc -swift-version 5 -target arm64-apple-ios17.0
           -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -module-name OpenPocket
           -import-objc-header ../Native/Engines.h)

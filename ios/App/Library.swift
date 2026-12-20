@@ -1,5 +1,8 @@
+import Foundation
+#if !MOCK_HARDWARE
 import AVFoundation
-import SwiftUI
+import Combine
+#endif
 
 @MainActor
 final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
@@ -17,12 +20,13 @@ final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate, AVAudi
     var player: AVAudioPlayer?
     private var recorder: AVAudioRecorder?
     private var task: Task<String, Error>?
-    private let root = URL.applicationSupportDirectory
+    private let root: URL
     private var index: URL { root.appendingPathComponent("recordings.json") }
     private let files = FileManager.default
     private var writable = false
 
-    override init() {
+    init(root: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]) {
+        self.root = root
         super.init()
         do {
             var folder = root
