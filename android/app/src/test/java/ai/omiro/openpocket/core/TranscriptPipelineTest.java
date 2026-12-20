@@ -5,6 +5,62 @@ import static org.junit.Assert.*;
 import java.util.ArrayList;
 
 public class TranscriptPipelineTest {
+    @Test public void interruptionAfterInferenceDoesNotAdvanceCheckpoint() throws Exception {
+        var saved=new ArrayList<String>();
+        boolean[] stopped={false};
+        var pipeline=new TranscriptPipeline((pcm,n)->{stopped[0]=true;return "words";},0,
+            (index,text,count)->saved.add(text),()->stopped[0]);
+        assertThrows(InterruptedException.class,()->pipeline.accept(0,new float[2],2));
+        assertTrue(saved.isEmpty());
+        stopped[0]=false;
+        var retry=new TranscriptPipeline((pcm,n)->"words",0,
+            (index,text,count)->saved.add(text),()->false);
+        retry.accept(0,new float[2],2);
+        retry.accept(0,new float[2],2);
+        assertEquals(java.util.List.of("words"),saved);
+    }
+    @Test public void restartAfterCommittedCheckpointSkipsRepeatedChunk() throws Exception {
+        var saved=new ArrayList<String>();
+        int[] cursor={0};
+        int[] calls={0};
+        var first=new TranscriptPipeline((pcm,n)->{calls[0]++;return "first";},cursor[0],
+            (index,text,count)->{saved.add(text);cursor[0]=index+1;},()->false);
+        first.accept(0,new float[2],2);
+        var resumed=new TranscriptPipeline((pcm,n)->{calls[0]++;return "last";},cursor[0],
+            (index,text,count)->{saved.add(text);cursor[0]=index+1;},()->false);
+        resumed.accept(0,new float[2],2);
+        resumed.accept(1,new float[1],1);
+        assertEquals(java.util.List.of("first","last"),saved);
+        assertEquals(2,calls[0]);
+    }
+    @Test public void interruptedCheckpointCanRetrySameChunk() throws Exception {
+        var saved=new ArrayList<String>();
+        boolean[] fail={true};
+        var pipeline=new TranscriptPipeline((pcm,n)->"words",0,(index,text,count)->{
+            if(fail[0]){fail[0]=false;throw new java.io.IOException("checkpoint interrupted");}
+            saved.add(text);
+        },()->false);
+        assertThrows(java.io.IOException.class,()->pipeline.accept(0,new float[2],2));
+        assertTrue(saved.isEmpty());
+        pipeline.accept(0,new float[2],2);
+        pipeline.accept(0,new float[2],2);
+        assertEquals(java.util.List.of("words"),saved);
+    }
+    @Test public void failedResponseRetryAndDuplicateInputCommitEachChunkOnce() throws Exception {
+        var saved=new ArrayList<String>();
+        int[] calls={0};
+        var pipeline=new TranscriptPipeline((pcm,n)->{
+            if(++calls[0]==1)throw new java.io.IOException("response lost");
+            return n==2?"first":"last";
+        },0,(index,text,count)->saved.add(text),()->false);
+        assertThrows(java.io.IOException.class,()->pipeline.accept(0,new float[2],2));
+        assertTrue(saved.isEmpty());
+        pipeline.accept(0,new float[2],2);
+        pipeline.accept(0,new float[2],2);
+        pipeline.accept(1,new float[1],1);
+        assertEquals(java.util.List.of("first","last"),saved);
+        assertEquals(3,calls[0]);
+    }
     @Test public void mossTurnsKeepTimingAndChunkIdentity() throws Exception {
         var commits=new ArrayList<String>();
         var pipeline=new TranscriptPipeline((pcm,n)->"[0.48][S01]Hello.[1.66][2.00][S02]Hi.[3.25]",1,

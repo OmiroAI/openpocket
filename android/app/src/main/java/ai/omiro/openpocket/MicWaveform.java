@@ -8,15 +8,18 @@ import android.view.View;
 
 /** Scrolling envelope of peak microphone levels from the active recorder. */
 final class MicWaveform extends View {
-    private final MediaRecorder recorder;
+    private final java.util.function.IntSupplier amplitude;
     private final float[] levels=new float[56];
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean paused;
     private int next;
 
     MicWaveform(Context context,MediaRecorder recorder,int color){
+        this(context,recorder::getMaxAmplitude,color);
+    }
+    MicWaveform(Context context,java.util.function.IntSupplier amplitude,int color){
         super(context);
-        this.recorder=recorder;
+        this.amplitude=amplitude;
         paint.setColor(color);
         paint.setStrokeCap(Paint.Cap.ROUND);
         setContentDescription("Live microphone level");
@@ -32,7 +35,7 @@ final class MicWaveform extends View {
         super.onDraw(canvas);
         if(!paused){
             try {
-                double peak=recorder.getMaxAmplitude()/32767.0;
+                double peak=amplitude.getAsInt()/32767.0;
                 levels[next]=(float)Math.sqrt(Math.min(1,Math.max(0,peak)));
                 next=(next+1)%levels.length;
             } catch(IllegalStateException released){return;}

@@ -29,6 +29,7 @@ public class MainActivity extends Activity {
     private final androidx.lifecycle.Observer<PhoneCaptureService> captureUpdates=capture->{
         MediaRecorder mic=capture==null?null:capture.mic;
         if(mic!=waveformSource){waveformSource=mic;waveform=mic==null?null:new MicWaveform(this,mic,accent);}
+        if(capture!=null && capture.live!=null)waveform=new MicWaveform(this,()->capture.live==null?0:capture.live.amplitude,accent);
         if(capture!=null)offerSessionNotifications();
         if(!settingsScreen)renderRecordings();
     };
@@ -42,7 +43,22 @@ public class MainActivity extends Activity {
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},11);return;
         }
-        startForegroundService(new Intent(this,PhoneCaptureService.class).setAction("start"));
+        try {
+            String profile=store.processingProfile();
+            if(profile==null){beginPhone(null);return;}
+            org.json.JSONObject config=new org.json.JSONObject(secrets.get("processing:"+profile));
+            String disclosure=config.optBoolean("local") ? "Completed audio chunks will be transcribed on this phone while recording." :
+                "Completed audio chunks will be sent to your selected remote transcription service while recording. This starts before you tap Stop.";
+            new AlertDialog.Builder(this).setTitle("Transcribe while recording?")
+                .setMessage(disclosure+" Transcription failures do not stop capture. You can also transcribe after saving.")
+                .setPositiveButton("Transcribe during capture",(d,w)->beginPhone(profile))
+                .setNegativeButton("Transcribe after saving",(d,w)->beginPhone(null)).setNeutralButton("Cancel",null).show();
+        }catch(Exception e){toast("Could not read transcription provider");}
+    }
+    private void beginPhone(String profile){
+        Intent start=new Intent(this,PhoneCaptureService.class).setAction("start");
+        if(profile!=null)start.putExtra("liveProfile",profile);
+        startForegroundService(start);
     }
     private void commandPhone(String action){startService(new Intent(this,PhoneCaptureService.class).setAction(action));}
     private void stopPhone(){commandPhone("save");}
@@ -631,6 +647,7 @@ public class MainActivity extends Activity {
             if(paused)label=phoneSource?"Phone recording paused":"Pocket recording paused";
             if(!phoneSource && engine.lastControl==null)label="Pocket is active";
             captureTitle(hero,label);
+            if(phoneSource && capture.live!=null)hero.addView(text(capture.live.remote()?"Audio sent to remote transcription during capture":"Transcribing on this phone during capture",14,muted));
             if(elapsed>=0) {
                 Chronometer timer=new Chronometer(this);
                 timer.setBase(SystemClock.elapsedRealtime()-elapsed);

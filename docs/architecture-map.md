@@ -1,0 +1,2 @@
+
+- Phone live transcription: [LivePhoneCapture](../android/app/src/main/java/ai/omiro/openpocket/LivePhoneCapture.java) owns capture and the Stop handoff to Store/ProcessingWorker. [PCM tests](../android/app/src/test/java/ai/omiro/openpocket/core/PcmChunksTest.java), [checkpoint tests](../android/app/src/test/java/ai/omiro/openpocket/core/TranscriptPipelineTest.java); [workflow](architecture/standalone.md#transcription-during-phone-capture).

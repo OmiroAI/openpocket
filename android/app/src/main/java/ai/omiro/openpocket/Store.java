@@ -266,8 +266,12 @@ final class Store extends SQLiteOpenHelper {
         getWritableDatabase().insertOrThrow("recordings",null,v);
     }
     synchronized void savePhone(java.io.File file, long started, long seconds, String destination, boolean approved) throws Exception {
+        savePhone(file,started,seconds,destination,approved,null,0,"","");
+    }
+    synchronized void savePhone(java.io.File file,long started,long seconds,String destination,boolean approved,String profile,int chunks,String transcript,String ends) throws Exception {
         ContentValues row = new ContentValues();
-        row.put("id", "phone:" + UUID.randomUUID());
+        String id="phone:"+UUID.randomUUID();
+        row.put("id", id);
         row.put("device", "phone");
         row.put("folder", "");
         row.put("file", file.getName());
@@ -283,7 +287,16 @@ final class Store extends SQLiteOpenHelper {
         row.put("size", file.length());
         row.put("sha256", AgentApi.digest(file));
         row.put("updated_at", System.currentTimeMillis());
-        getWritableDatabase().insertOrThrow("recordings", null, row);
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.insertOrThrow("recordings", null, row);
+            if(profile!=null){
+                db.execSQL("INSERT OR IGNORE INTO processing(id,profile) VALUES(?,?)",new Object[]{id,profile});
+                db.execSQL("UPDATE processing SET profile=?,chunks=?,transcript=?,transcript_ends=? WHERE id=?",new Object[]{profile,chunks,transcript,ends.isEmpty()?null:ends,id});
+            }
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
         scheduleProcessing();
     }
     synchronized void bindUnassigned(String destinationId) {
