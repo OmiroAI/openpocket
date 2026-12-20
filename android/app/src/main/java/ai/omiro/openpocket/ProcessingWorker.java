@@ -38,7 +38,6 @@ public final class ProcessingWorker extends Worker {
         return new LocalWhisper(context, model, config.optBoolean("gpu"), config.optString("phrases"), progress);
     }
 
-    private static final class QueuePaused extends Exception {}
     @Override public Result doWork(){
         String id=getInputData().getString("id");
         try(Store store=new Store(getApplicationContext())){
@@ -73,11 +72,25 @@ public final class ProcessingWorker extends Worker {
                                 " WHERE id=?2 AND chunks=?3 AND stage='transcribe'";
                             var pipeline=new ai.omiro.openpocket.core.TranscriptPipeline(provider,completed,
                                 (index,text,count)->db.execSQL(checkpoint,new Object[]{text,id,index,(index*(long)chunkSeconds*16000)+count}),this::isStopped,chunkSeconds);
-                            AudioChunks.read(r.localPath,chunkSeconds,(index,samples,count)->{
-                                if(settings.transcriptionPaused())throw new QueuePaused();
-                                if(index>=completed)progress(db,id,"Transcribing · "+Math.min(r.durationSeconds,index*(long)chunkSeconds)+" of "+r.durationSeconds+" sec");
-                                pipeline.accept(index,samples,count);
-                            });
+                            boolean local=config.getBoolean("local");
+                            String format=config.optString("uploadFormat");
+                            try(var uploads=local?null:new SavedUploads(pipeline,completed,settings::transcriptionPaused)){
+                                AudioChunks.read(r.localPath,chunkSeconds,(index,samples,count)->{
+                                    if(isStopped())throw new InterruptedException();
+                                    if(settings.transcriptionPaused())throw new SavedUploads.Paused();
+                                    if(index<completed)return;
+                                    Runnable report=()->progress(db,id,"Transcribing · "+Math.min(r.durationSeconds,index*(long)chunkSeconds)+" of "+r.durationSeconds+" sec");
+                                    if(local){
+                                        report.run();
+                                        pipeline.accept(index,samples,count);
+                                    }else{
+                                        uploads.accept(index,count,()->{
+                                            UploadAudio audio=UploadAudio.saved(format,r.localPath,index,samples,count);
+                                            return ()->{report.run();return ProcessingHttp.upload(config,audio);};
+                                        });
+                                    }
+                                });
+                            }
                         }finally{activeRecording=null;updates.postValue(id);}
                     }
                     if(isStopped())return Result.success();
@@ -138,7 +151,7 @@ public final class ProcessingWorker extends Worker {
                 }
                 updates.postValue(id);
                 return Result.success();
-            } catch(QueuePaused paused){
+            } catch(SavedUploads.Paused paused){
                 return Result.success();
             } catch(Exception failure){
                 if(isStopped())return Result.retry();

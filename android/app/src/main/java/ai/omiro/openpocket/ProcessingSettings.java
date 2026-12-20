@@ -239,6 +239,8 @@ final class ProcessingSettings {
             EditText model = local ? null : activity.field(form,"API model",old.optString("remoteModel",old.optString("model","whisper-1")),false);
             EditText token = local ? null : activity.field(form,"API key (optional)",old.optString("whisperToken"),true);
             Spinner duration = local ? null : select(form,"Audio seconds per request",List.of("30 seconds", "180 seconds"),old.optInt("uploadSeconds",30)==180?1:0);
+            Spinner format = local ? null : select(form,"Saved audio uploads",List.of("WAV", "FLAC or WAV", "MP3, FLAC or WAV"),
+                switch(old.optString("uploadFormat")){case "mp3" -> 2; case "flac" -> 1; default -> 0;});
             CheckBox use = new CheckBox(activity);
             use.setText("Use by default for new recordings");
             boolean first = book.choices().isEmpty();
@@ -259,6 +261,7 @@ final class ProcessingSettings {
                         if (remoteModel.isEmpty()) throw new IllegalArgumentException("Enter the model name your API expects.");
                         config=new JSONObject().put("name",title).put("local",false).put("whisperUrl",endpoint)
                             .put("model",remoteModel).put("remoteModel",remoteModel).put("whisperToken",token.getText().toString().trim())
+                            .put("uploadFormat",List.of("wav","flac","mp3").get(format.getSelectedItemPosition()))
                             .put("uploadSeconds",duration.getSelectedItemPosition()==1?180:30);
                     }
                     book.save(choice==null?null:choice.id(),config,use.isChecked()||onboarding);
