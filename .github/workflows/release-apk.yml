@@ -46,3 +46,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" open-pocket.apk SHA256SUMS --verify-tag --generate-notes
+
+  # The primary Android release never waits for experimental iPhone support.
+  iphone:
+    uses: ./.github/workflows/iphone.yml
+  attach-iphone:
+    needs: [release, iphone]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: iphone
+      - name: Attach experimental iPhone files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum open-pocket.ipa open-pocket.json open-pocket-icon.png > SHA256SUMS-iphone
+          gh release upload "$GITHUB_REF_NAME" open-pocket.ipa open-pocket.json open-pocket-icon.png SHA256SUMS-iphone

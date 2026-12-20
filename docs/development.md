@@ -54,4 +54,8 @@ commit. Choose a version higher than the latest published version. Tag builds de
 the Android version name and increasing version code from major, minor and patch
 (for example, 0.6.2 produces 6002). Routine releases need no version edit,
 version-only PR or Kodi submission. The release workflow signs and verifies the APK
-and automatically publishes a GitHub release containing the APK and SHA256SUMS.
+and publishes the APK with SHA256SUMS independently of iPhone CI. The
+experimental [iPhone build](iphone.md) runs on macOS without Android signing
+credentials. Once both jobs succeed, a separate job attaches the unsigned IPA,
+update source, icon and SHA256SUMS-iphone. A failed iPhone build leaves the
+Android release available.

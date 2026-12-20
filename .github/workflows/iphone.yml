@@ -1,0 +1,25 @@
+name: iPhone
+on:
+  pull_request:
+    paths: ['ios/**', '.github/workflows/iphone.yml', '.github/workflows/release-apk.yml']
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: command -v ninja || brew install ninja
+      - run: ios/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone
+          if-no-files-found: error
+          path: |
+            ios/build/open-pocket.ipa
+            ios/build/open-pocket.json
+            ios/build/open-pocket-icon.png

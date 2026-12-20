@@ -1,6 +1,6 @@
 # Standalone processing
 
-The existing app already captures phone audio, downloads Pocket files, stores local recording metadata in SQLite, and protects credentials with Android Keystore. Previously the API accepted audio and a Python worker coordinated transcription and agent processing. The mobile workflow keeps the existing capture paths and moves chunk checkpoints, transcripts, provider selection and routing into the phone. Android keeps legacy delivery records locally and sends new transcripts through its configured agent integration.
+The Android app already captures phone audio, downloads Pocket files, stores local recording metadata in SQLite, and protects credentials with Android Keystore. Previously the API accepted audio and a Python worker coordinated transcription and agent processing. The mobile workflow keeps the existing capture paths and moves chunk checkpoints, transcripts, provider selection and routing into the phone. Android keeps legacy delivery records locally and sends new transcripts through its configured agent integration.
 
 ## Record and Library
 
@@ -93,3 +93,7 @@ Once a Pocket download starts, its current batch can finish over Bluetooth or Wi
 For device verification, switch apps during a recording, pause and resume from the notification, lock the screen, then stop and play the saved file. Repeat with a batch of recorder downloads and check that each file plays and the transfer notification clears. Check cancellation during transfer and verify that returning to Record restores the controls.
 
 The Record and Library overflow menus pause transcription and summary queues independently. ProcessingWorker checks the saved transcription pause before opening the model and between audio chunks. SummaryWorker checks the summary pause before accepting work. Both queues retain their provider snapshots and resume eligible recordings. Transcript delivery runs independently. A full library deletion cancels the recording’s summary job as well as unfinished transcription.
+
+## Experimental iPhone support
+
+[Library](../../ios/App/Library.swift) owns local capture, playback and persistent processing requests. [Pocket](../../ios/App/Pocket.swift) uses CoreBluetooth and Keychain with the [recorder protocol](../protocol/recorder.md). [Recording](../../ios/App/Recording.swift) validates directory counts and packet lengths. [Simulated devices](../../ios/Tests/Hardware.swift) exercise [capture, recovery and import](../../ios/Tests/Flows.swift) without hardware. [Portable checks](../../ios/Tests/main.swift) cover reconstruction, timestamps, long text and job persistence. [AudioReader](../../ios/App/AudioReader.swift) reads until decoder EOF, covered by the [macOS MP3 check](../../ios/Tests/DecoderTest.swift). [Inference](../../ios/App/Inference.swift) runs one stage at a time and commits transcripts before summaries. The [native frameworks](../../ios/Native/CMakeLists.txt) isolate the pinned ggml revisions. Metal is requested by default with manual CPU mode. Core ML encoders, SenseVoice, WhisperKit and Apple system models remain candidates for later evaluation. See [iPhone setup and hardware checks](../iphone.md).

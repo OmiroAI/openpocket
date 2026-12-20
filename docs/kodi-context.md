@@ -53,3 +53,7 @@ the full-width phone waveform. Verified with simulated recording screens in
 For Muse file delivery, a chat post acknowledgment confirms only the prompt. Verify that Muse requested the complete synthetic file and returned its final receipt. Exercise both a short note and multichunk UTF-8 text, and keep unrelated side-chat requests out of the active transfer. The pinned SDK dispatches commands asynchronously. When upgrading it, verify that the recording subscription opens before the prompt and that the receipt handler still runs inside the invocation’s timeout. Test an immediate read and a delayed reply before closing the session. See [PR #44](https://github.com/OmiroAI/openpocket/pull/44) and the [Muse setup and delivery guide](setup-muse.md).
 
 For [Android shader build failures](https://github.com/OmiroAI/openpocket/pull/47), look for failed compiler launches before the missing Vulkan identifiers. The pinned host generator retained completed workers even with a concurrency cap. Keep shader generation synchronous and compare both generated shader files on a clean native build when updating the generator.
+
+## Compressed recording length
+
+[PR #52](https://github.com/OmiroAI/openpocket/pull/52) review found that an estimated MP3 frame count can exceed decodable audio. For iPhone imports, finish on the decoder’s zero-frame read and keep completed transcript sections. Propagate read errors. The macOS decoder check in `ios/build.sh` compares multi-section and single-section reads of the pinned Whisper MP3 sample.
