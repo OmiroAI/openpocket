@@ -2,7 +2,7 @@
 
 Turn a conversation into a note your personal agent can use. Open Pocket is an open-source mobile app. Press the button on a Pocket recorder or record with your phone, transcribe using an on-device model (**Whisper, SenseVoice**), a self-hosted model or a cloud API, then open the transcript in your library or share it with your personal AI agent (**Hermes, Muse, Grok Bot**, or your own).
 
-[**Download for Android**](https://github.com/OmiroAI/openpocket/releases/latest) · [iPhone beta guide](docs/iphone.md)
+[**Download for Android**](https://github.com/OmiroAI/openpocket/releases/latest) · [Experimental iPhone guide](docs/iphone.md)
 
 <p align="center">
   <a href="docs/assets/open-pocket.png">
@@ -92,7 +92,7 @@ No external AI service is required. If you connect one, data is shared according
 Open Pocket is a community project from SuperNerds. We would particularly appreciate help in the following areas.
 
 - **Support more recorders.** Add support for other recording devices and test pairing, recording and audio transfers on real hardware.
-- **Test the iPhone beta.** Help verify sideloading, pairing and on-device inference.
+- **Test the experimental iPhone app.** Help verify sideloading, pairing and on-device inference.
 - **Expand on-device AI.** Integrate new models, improve performance and benchmark different phones.
 - **Connect more agents.** Add integrations with other personal AI agents and knowledge management tools.
 
