@@ -1,5 +1,6 @@
 import CoreBluetooth
 import Security
+import Combine
 
 private enum Binding {
     static func key(for id: UUID) throws -> String {
@@ -15,7 +16,8 @@ private enum Binding {
            key.matches("[a-f0-9]{16}") { return key }
         let error = Problem("Can’t access the pairing key. Unlock your phone and retry.")
         guard status == errSecItemNotFound else { throw error }
-        let key = UUID().uuidString.replacingOccurrences(of: "-", with: "").suffix(16).lowercased()
+        var random = SystemRandomNumberGenerator()
+        let key = String(format: "%016llx", random.next() as UInt64)
         query.removeValue(forKey: kSecReturnData as String)
         query[kSecValueData as String] = Data(key.utf8)
         query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
@@ -47,6 +49,7 @@ final class Pocket: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeri
     private var inventory = Inventory()
     private var pending = [String]()
     private var transfer: Transfer?
+    private var selection = Inventory()
 
     func scan() {
         stop()
@@ -179,6 +182,7 @@ final class Pocket: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeri
 
     func download(_ item: PocketItem) {
         guard case .ready = phase else { return }
+        selection = Inventory()
         status = "Preparing transfer…"
         items = []
         send("LIST&" + item.folder, .selecting(item))
@@ -219,7 +223,10 @@ final class Pocket: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeri
         case .listing(let folder):
             if try inventory.entry(line, in: folder) { nextFolder() }
         case .selecting(let item):
-            if try inventory.entry(line, in: item.folder) {
+            if try selection.entry(line, in: item.folder) {
+                guard selection.items[item.id] != nil else {
+                    stop("That recording is no longer listed. Reconnect to refresh."); return
+                }
                 send("U&" + item.folder + "&" + item.id + "&0", .opening(item))
             }
         case .opening(let item) where line.hasPrefix("MCU&U&"):

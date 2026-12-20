@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.22)
 project(PocketNative LANGUAGES C CXX)
 include(FetchContent)
 set(CMAKE_CXX_STANDARD 17)
+# Objective-C class names live in a process-wide namespace, even in distinct frameworks.
+add_compile_definitions(GGMLMetalClass=${ENGINE}MetalClass)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
@@ -31,6 +33,8 @@ target_link_libraries(${ENGINE} PRIVATE ${runtime})
 if(APPLE)
     set_target_properties(${ENGINE} PROPERTIES FRAMEWORK TRUE
         MACOSX_FRAMEWORK_IDENTIFIER ai.omiro.openpocket.${ENGINE}
+        MACOSX_FRAMEWORK_BUNDLE_NAME ${ENGINE}
+        MACOSX_FRAMEWORK_BUNDLE_VERSION 1 MACOSX_FRAMEWORK_SHORT_VERSION_STRING 1.0
         BUILD_WITH_INSTALL_RPATH TRUE INSTALL_NAME_DIR "@rpath"
         BUILD_WITH_INSTALL_NAME_DIR TRUE)
     target_link_options(${ENGINE} PRIVATE "LINKER:-exported_symbol,_op_*")

@@ -176,6 +176,11 @@ struct Details: View {
                     Section("Gemma summary") { Text(summary).textSelection(.enabled) }
                 }
                 if let text = note.transcript {
+                    if note.summary == nil && !library.models.contains(.gemma) {
+                        Section("Local excerpt") {
+                            Text(String(text.prefix(280)) + (text.count > 280 ? "…" : ""))
+                        }
+                    }
                     Section("Transcript") {
                         ShareLink(item: text) { Label("Share transcript", systemImage: "square.and.arrow.up") }
                         if note.summary == nil && !note.pending {

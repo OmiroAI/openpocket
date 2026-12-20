@@ -2,7 +2,7 @@ import AVFoundation
 import SwiftUI
 
 @MainActor
-final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate {
+final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
     @Published var notes = [Recording]()
     @Published var problem: String?
     @Published var capture: Date?
@@ -72,21 +72,27 @@ final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback)
             player = try AVAudioPlayer(contentsOf: file(note))
+            player?.delegate = self
             guard player?.play() == true else { throw Problem("Playback failed.") }
             playing = note.id
         } catch { playing = nil; problem = error.localizedDescription }
     }
 
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in
+            if self.player === player { self.playing = nil }
+        }
+    }
+
     func start() async {
-        guard writable, !starting, recorder == nil else { return }
+        guard writable else { problem = "Reopen the app to unlock Library."; return }
+        guard !starting, recorder == nil else { return }
         starting = true
         defer { starting = false }
         player?.stop()
         playing = nil
         let session = AVAudioSession.sharedInstance()
-        let allowed = await withCheckedContinuation { continuation in
-            session.requestRecordPermission { continuation.resume(returning: $0) }
-        }
+        let allowed = await AVAudioApplication.requestRecordPermission()
         guard allowed else { problem = "Allow microphone access in Settings to record."; return }
         do {
             try session.setCategory(.record)
@@ -126,6 +132,7 @@ final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate {
         recorder.stop()
         self.recorder = nil
         capture = nil
+        defer { schedule() }
         try? AVAudioSession.sharedInstance().setActive(false)
         do {
             if discard { try files.removeItem(at: recorder.url); return }
@@ -178,6 +185,8 @@ final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate {
     func suspend() {
         foreground = false
         task?.cancel()
+        op_speech_cancel(1)
+        op_summary_cancel(1)
     }
 
     func schedule() {
@@ -189,6 +198,8 @@ final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate {
         let gpu = !UserDefaults.standard.bool(forKey: "cpu")
         let url = file(note)
         current = note.id
+        op_speech_cancel(0)
+        op_summary_cancel(0)
         let work = Task.detached(priority: .utility) {
             if let text = note.transcript { return try Inference.summarize(text, gpu: gpu) }
             return try Inference.transcribe(url, gpu: gpu)
@@ -209,7 +220,9 @@ final class Library: NSObject, ObservableObject, AVAudioRecorderDelegate {
                 try persist()
             } catch is CancellationError {
                 // The persisted request resumes on foreground entry.
-            } catch { errors[note.id] = error.localizedDescription }
+            } catch {
+                if !work.isCancelled { errors[note.id] = error.localizedDescription }
+            }
         }
     }
 }

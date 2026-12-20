@@ -38,7 +38,11 @@ enum Model: String, CaseIterable {
         guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == digest else {
             throw Problem("File verification failed. Download the model again.")
         }
-        try FileManager.default.moveItem(at: file, to: local)
+        if FileManager.default.fileExists(atPath: local.path) {
+            _ = try FileManager.default.replaceItemAt(local, withItemAt: file)
+        } else {
+            try FileManager.default.moveItem(at: file, to: local)
+        }
     }
 }
 
