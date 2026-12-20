@@ -6,6 +6,10 @@ mkdir -p ios/build
 cd ios/build
 swiftc ../App/Recording.swift ../Tests/main.swift -o checks
 ./checks
+compiler=(xcrun --sdk iphoneos swiftc -swift-version 5 -target arm64-apple-ios17.0
+          -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -module-name OpenPocket
+          -import-objc-header ../Native/Engines.h)
+"${compiler[@]}" -typecheck ../App/*.swift
 app=Payload/OpenPocket.app
 mkdir -p "$app/Frameworks"
 for engine in SpeechEngine SummaryEngine; do
@@ -15,11 +19,12 @@ for engine in SpeechEngine SummaryEngine; do
         -DGGML_METAL=ON
     cmake --build "$engine" --target "$engine" --parallel 3
     ditto "$engine/$engine.framework" "$app/Frameworks/$engine.framework"
-    otool -L "$app/Frameworks/$engine.framework/$engine"
+    binary="$app/Frameworks/$engine.framework/$engine"
+    otool -L "$binary"
+    otool -D "$binary" | grep -F "@rpath/$engine.framework/$engine"
+    plutil -lint "$app/Frameworks/$engine.framework/Info.plist"
 done
-xcrun --sdk iphoneos swiftc -swift-version 5 -O -target arm64-apple-ios17.0 \
-    -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -module-name OpenPocket \
-    -import-objc-header ../Native/Engines.h ../App/*.swift -F "$app/Frameworks" \
+"${compiler[@]}" -O ../App/*.swift -F "$app/Frameworks" \
     -framework SpeechEngine -framework SummaryEngine -Xlinker -rpath \
     -Xlinker @executable_path/Frameworks -o "$app/OpenPocket"
 cp "$root/android/app/src/main/assets/licenses/whisper.cpp.txt" \
@@ -31,3 +36,4 @@ if [[ "${GITHUB_REF_TYPE:-}" == tag ]]; then export VERSION="${GITHUB_REF_NAME#v
 python3 ../package.py
 plutil -lint "$app/Info.plist"
 unzip -tq open-pocket.ipa
+python3 ../Tests/package_check.py .
