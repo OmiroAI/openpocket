@@ -21,10 +21,13 @@ public final class TranscriptPipeline {
         this.cancellation=cancellation;
     }
     public void accept(int index,float[] pcm,int count) throws Exception {
+        accept(index,count,()->provider.transcribe(pcm,count));
+    }
+    public void accept(int index,int count,java.util.concurrent.Callable<String> request) throws Exception {
         if(cancellation.stopped())throw new InterruptedException();
         if(index<next)return;
         if(index!=next)throw new IllegalStateException("Out-of-order audio");
-        String text=provider.transcribe(pcm,count);
+        String text=request.call();
         if(cancellation.stopped())throw new InterruptedException();
         checkpoint.commit(index,MossTranscript.format(text,index,seconds),count);
         next++;

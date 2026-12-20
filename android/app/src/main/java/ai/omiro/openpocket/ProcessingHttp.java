@@ -4,7 +4,6 @@ import ai.omiro.openpocket.core.Transcriber;
 import org.json.JSONObject;
 import java.io.*;
 import java.net.*;
-import java.nio.*;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
@@ -17,40 +16,37 @@ final class ProcessingHttp {
         return c;
     }
     static Transcriber whisper(JSONObject config) {
-        return (samples,count)->{
-            String boundary=UUID.randomUUID().toString();
-            HttpURLConnection c=open(config.getString("whisperUrl"),config.optString("whisperToken"));
-            try {
-                c.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
-                try(DataOutputStream out=new DataOutputStream(c.getOutputStream())){
-                    for(String[] pair:new String[][]{{"model",config.getString("model")},{"response_format","json"}}){
-                        out.writeBytes("--"+boundary+"\r\nContent-Disposition: form-data; name=\""+pair[0]+"\"\r\n\r\n");
-                        out.write(pair[1].getBytes(StandardCharsets.UTF_8));out.writeBytes("\r\n");
-                    }
-                    String phrases = config.optString("phrases");
-                    if (!phrases.isBlank()) {
-                        out.writeBytes("--"+boundary+"\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n");
-                        out.write(phrases.getBytes(StandardCharsets.UTF_8));
-                        out.writeBytes("\r\n");
-                    }
-                    out.writeBytes("--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"chunk.wav\"\r\nContent-Type: audio/wav\r\n\r\n");
-                    ByteBuffer wav=ByteBuffer.allocate(44+count*2).order(ByteOrder.LITTLE_ENDIAN);
-                    wav.putInt(0x46464952).putInt(36+count*2).putInt(0x45564157).putInt(0x20746d66).putInt(16)
-                       .putShort((short)1).putShort((short)1).putInt(16000).putInt(32000).putShort((short)2).putShort((short)16)
-                       .putInt(0x61746164).putInt(count*2);
-                    for(int i=0;i<count;i++) wav.putShort((short)(samples[i]*32767));
-                    out.write(wav.array());out.writeBytes("\r\n--"+boundary+"--\r\n");
+        return (samples,count)->upload(config,UploadAudio.encode(samples,count,false));
+    }
+
+    static String upload(JSONObject config,UploadAudio audio) throws Exception {
+        String boundary=UUID.randomUUID().toString();
+        HttpURLConnection c=open(config.getString("whisperUrl"),config.optString("whisperToken"));
+        try {
+            c.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
+            try(DataOutputStream out=new DataOutputStream(c.getOutputStream())){
+                for(String[] pair:new String[][]{{"model",config.getString("model")},{"response_format","json"}}){
+                    out.writeBytes("--"+boundary+"\r\nContent-Disposition: form-data; name=\""+pair[0]+"\"\r\n\r\n");
+                    out.write(pair[1].getBytes(StandardCharsets.UTF_8));out.writeBytes("\r\n");
                 }
-                if(c.getResponseCode()/100!=2) throw new Rejected(c.getResponseCode());
-                try(InputStream in=c.getInputStream()){
-                    byte[] data=in.readNBytes(1_000_001);
-                    if(data.length>1_000_000)throw new IOException("Response too large");
-                    Object text=new JSONObject(new String(data,StandardCharsets.UTF_8)).get("text");
-                    if(!(text instanceof String))throw new IOException("Invalid transcript");
-                    return (String)text;
+                String phrases = config.optString("phrases");
+                if (!phrases.isBlank()) {
+                    out.writeBytes("--"+boundary+"\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n");
+                    out.write(phrases.getBytes(StandardCharsets.UTF_8));
+                    out.writeBytes("\r\n");
                 }
-            } finally { c.disconnect(); }
-        };
+                out.writeBytes("--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"chunk."+audio.extension()+"\"\r\nContent-Type: "+audio.mime()+"\r\n\r\n");
+                out.write(audio.bytes());out.writeBytes("\r\n--"+boundary+"--\r\n");
+            }
+            if(c.getResponseCode()/100!=2) throw new Rejected(c.getResponseCode());
+            try(InputStream in=c.getInputStream()){
+                byte[] data=in.readNBytes(1_000_001);
+                if(data.length>1_000_000)throw new IOException("Response too large");
+                Object text=new JSONObject(new String(data,StandardCharsets.UTF_8)).get("text");
+                if(!(text instanceof String))throw new IOException("Invalid transcript");
+                return (String)text;
+            }
+        } finally { c.disconnect(); }
     }
     static final class Rejected extends IOException {
         final int status;
